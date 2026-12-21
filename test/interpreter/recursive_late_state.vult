@@ -1,0 +1,46 @@
+// Calls to a function of the same chain (itself or a companion) that are checked before the
+// function declares its state receive the context too.
+
+fun acc(x : real) : real {
+   mem s : real;
+   s = s + x;
+   return s;
+}
+
+// The state comes from a call after the recursive call
+fun rec_call(x : real, n : int) : real {
+   if (n <= 0) {
+      return x;
+   }
+   return rec_call(x, n - 1) + acc(x);
+}
+
+// The mem is declared after the recursive call
+fun rec_mem(x : real, n : int) : real {
+   if (n <= 0) {
+      return x;
+   }
+   val y = rec_mem(x, n - 1);
+   mem s : real;
+   s = s + x;
+   return y + s;
+}
+
+// A companion calls the function before declaring the state of the chain
+fun twice(x : real) : real {
+   return x * 2.0;
+}
+and accumulate(x : real) : real {
+   val y = twice(x);
+   mem total : real;
+   total = total + y;
+   return total;
+}
+
+fun main() : int {
+   val a = rec_call(1.5, 2);    // 1.5 + 1.5 + 3.0 = 6.0
+   val b = rec_mem(1.5, 2);     // 6.0
+   val c = accumulate(0.5);     // 1.0
+   val d = accumulate(0.5);     // 1.0 (another instance)
+   return int(a + b + c + d);   // 14
+}

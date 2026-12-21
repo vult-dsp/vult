@@ -163,8 +163,10 @@ let rec pure_exp pure_functions (e : exp) =
       true
 
 (* A call that can be computed once: the function and its arguments are pure. A pure builtin
-   applied to a call with state, e.g. real(c()), is not. *)
-let cacheable_call pure_functions (e : exp) = match e.e with ECall _ -> pure_exp pure_functions e | _ -> false
+   applied to a call with state, e.g. real(c()), is not. A call whose value is discarded has type
+   void and gives no value to keep. *)
+let cacheable_call pure_functions (e : exp) =
+  match (e.e, e.t.t) with _, TVoid _ -> false | ECall _, _ -> pure_exp pure_functions e | _ -> false
 
 let add_count counts e =
   let count = Option.value ~default:0 (ExpMap.find_opt e counts) in

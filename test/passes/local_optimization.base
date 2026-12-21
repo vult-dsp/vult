@@ -71,3 +71,9 @@ fun Local_optimization_read_delayed(const buffer : real[64], const position : in
    return (buffer : real[64])[(_wrap_temp_0 : int)];
 }
 
+fun Local_optimization_discarded(const x : real) : real {
+   _ = (Local_optimization_square((x : real)) : void);
+   _ = (Local_optimization_square((x : real)) : void);
+   return (x : real);
+}
+

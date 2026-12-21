@@ -51,6 +51,8 @@ module Map = struct
 
   let is_empty (t : 'a t) : bool = Maps.Map.is_empty t
 
+  let mem (key : string) (t : 'a t) : bool = Maps.Map.mem key t
+
   let fold (f : string -> 'a -> 'b -> 'b) (s : 'b) (t : 'a t) : 'b = Maps.Map.fold f t s
 
   let map (f : 'a -> 'b) (t : 'a t) : 'b t = Maps.Map.map f t
@@ -151,6 +153,9 @@ type env =
   ; type_index: int (* Gives each declared type its position in the generated code *)
   ; subst: Subst.t
   ; loop_counters: string Map.t (* The renamed counters of the 'iter' loops and the names written by the user *)
+  ; specializations: path Map.t
+        (* The specializations of generic functions created by the elaboration, by their
+           structural signature. Code elaborated later against the program (e.g. -eval) reuses them. *)
   ; warnings: Error.warning list }
 
 (* Legacy type aliases for backward compatibility during transition *)
@@ -836,6 +841,22 @@ let createContextWithIndex (env : env) name loc (index : int) : env =
   let env = setModule env {m with types= Map.update report type_name t m.types} in
   {env with location= InContext (m.name, Some {context= {path}; members= Map.empty})}
 
+(* Records the specialization of a generic function created for a structural signature *)
+let addSpecialization (env : env) (signature : string) (path : path) : env =
+  {env with specializations= Map.add signature path env.specializations}
+
+(* The specialization created for a structural signature, if any *)
+let findSpecialization (env : env) (signature : string) : path option = Map.find signature env.specializations
+
+(* True when the module already has a function with the given name, a type with that name, or
+   the context type '<name>_type' that a function with that name would declare *)
+let isFunctionNameTaken (env : env) (module_name : string) (name : string) : bool =
+  match Map.find module_name env.modules with
+  | Some m ->
+      Map.mem name m.functions || Map.mem name m.types || Map.mem (name ^ "_type") m.types
+  | None ->
+      false
+
 let createContextForFunction (env : env) name loc : env =
   let env, index = nextTypeIndex env in
   createContextWithIndex env name loc index
@@ -1372,6 +1393,7 @@ let empty ?(extensions : extension list = []) () : env =
   ; type_index= 0
   ; subst= Subst.empty ()
   ; loop_counters= Map.empty
+  ; specializations= Map.empty
   ; warnings= [] }
 
 (* Replaces the variables in the types stored in the environment by their bindings *)

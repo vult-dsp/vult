@@ -1,0 +1,24 @@
+// A specialization must not take the name of a function written by the user: 'g' specialized
+// for int would be 'g_int' and its companion 'g_get_int'.
+fun g(x : 't) : int {
+   mem c : int;
+   c = c + 1;
+   return c;
+}
+and g_get() : int {
+   return c * 10;
+}
+
+fun g_int(x : int) : int {
+   return 1000;
+}
+
+fun g_get_int() : int {
+   return 2000;
+}
+
+fun main() : int {
+   val a = i:g(1);       // 1
+   val b = i:g_get();    // 10
+   return a + b + g_int(5) + g_get_int(); // 3011
+}

@@ -25,20 +25,15 @@
 (** Disambiguation of emitted names whose readable encodings are not injective. *)
 
 (** Picks an emitted name for the entity identified by [owner], starting from the readable
-    [base] name. [taken] reports the owner of a name that is already in use. When the
-    candidate is taken by a different owner, the name is extended with a digest of the owner
-    key; equality is always decided by the owner key, so even a digest collision falls
-    through to the next counter value. The chosen name is not registered: the caller records
-    it in its own table. *)
-let disambiguate ~(taken : string -> string option) (owner : string) (base : string) : string =
+    [base] name. [available] tells whether a candidate can be used by this owner: it is free or
+    it already belongs to it. When it cannot, the name is extended with a digest of the owner
+    key; even a digest collision falls through to the next counter value. The chosen name is
+    not registered: the caller records it in its own table. *)
+let disambiguate ~(available : string -> bool) (owner : string) (base : string) : string =
   let rec claim candidate n =
-    match taken candidate with
-    | None ->
-        candidate
-    | Some existing when String.equal existing owner ->
-        candidate
-    | Some _ ->
-        let tag = String.sub (Digest.to_hex (Digest.string (owner ^ "#" ^ string_of_int n))) 0 8 in
-        claim (Printf.sprintf "%s_%s" base tag) (n + 1)
+    if available candidate then candidate
+    else
+      let tag = String.sub (Digest.to_hex (Digest.string (owner ^ "#" ^ string_of_int n))) 0 8 in
+      claim (Printf.sprintf "%s_%s" base tag) (n + 1)
   in
   claim base 0

@@ -1,0 +1,19 @@
+// Used by the eval_generics tests: the expression evaluated against this program must not
+// take the user function 'g_int' for the specialization of 'g', and the companions of the
+// specializations created by the program must be found.
+fun g(x : 't) : 't {
+   mem s : 't;
+   s = s + x;
+   return s;
+}
+and g_get() : int {
+   return 7;
+}
+
+fun g_real(x : real) : real {
+   return 1000.0;
+}
+
+fun uses_g() : int {
+   return g(1);
+}

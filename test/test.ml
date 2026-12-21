@@ -289,6 +289,10 @@ let interpreter =
   ; ("companion_cross_module.vult", 1000)
   ; ("companion_return_infer.vult", 700)
   ; ("spec_name_collision.vult", 1100)
+  ; ("spec_name_user_function.vult", 3011)
+  ; ("generics_companion_instances.vult", 1123)
+  ; ("generics_tuple_return.vult", 42)
+  ; ("recursive_late_state.vult", 14)
   ; ("generics_lhs_index_call.vult", 600)
   ; ("generics_multiple_types.vult", 600)
   ; ("generics_nested.vult", 600)
@@ -1160,7 +1164,12 @@ module EvalGenericTest = struct
   let get () =
     "eval_generics"
     >::: [ "reused_specialization" >:: run "type_intrinsics.vult" "Type_intrinsics.get_max(0)" "2147483647"
-         ; "new_specialization" >:: run "generics_comprehensive.vult" "Generics_comprehensive.change(true)" "true" ]
+         ; "new_specialization" >:: run "generics_comprehensive.vult" "Generics_comprehensive.change(true)" "true"
+         ; "user_function_named_as_specialization" >:: run "eval_spec_reuse.vult" "Eval_spec_reuse.g(1.5)" "1.5"
+         ; "companion_of_reused_specialization"
+           >:: run "eval_spec_reuse.vult" "Eval_spec_reuse.g(1) + Eval_spec_reuse.g_get()" "8"
+         ; "companion_before_reused_specialization"
+           >:: run "eval_spec_reuse.vult" "Eval_spec_reuse.g_get() + Eval_spec_reuse.g(2)" "9" ]
 end
 
 (* Unit tests of the unification used by the type inference *)

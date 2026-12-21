@@ -1,0 +1,26 @@
+// An anonymous companion call is bound to the most recent anonymous instance of its parent.
+// In this module, the specializations 'p243_int' and 'p243_real' have names whose hashes collide
+// in the bits that were used to name the instances, which made the companion take the instance
+// of the other specialization.
+fun p243(x : 't) : int {
+   mem c : int;
+   c = c + 1;
+   if (x > typedefault('t)) {
+      c = c + 10;
+   }
+   return c;
+}
+and p243_get() : int {
+   return c;
+}
+
+fun test_collision() : int {
+   val a = p243(1);     // 11
+   val b = p243(-2.0);  // 1
+   val d = p243(3);     // 11, the most recent instance
+   return p243_get() * 100 + a + b + d; // 1123
+}
+
+fun main() : int {
+   return test_collision();
+}

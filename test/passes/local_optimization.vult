@@ -38,3 +38,10 @@ fun wrap(position:int) {
 fun read_delayed(buffer:array(real,64), position:int) {
    return buffer[(position + 1) % 64];
 }
+
+// Repeated calls whose value is discarded are not cached in a temporary.
+fun discarded(x:real) {
+   _ = square(x);
+   _ = square(x);
+   return x;
+}

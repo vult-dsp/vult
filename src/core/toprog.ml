@@ -47,8 +47,10 @@ let full_path_key (p : Syntax.path) : string =
    flatten to the same name, the later one gets the name extended with a digest of its full
    path (see [Util.Names.disambiguate]). *)
 let claim_type_name (state : state) (full : string) (base : string) : state * string =
-  let taken candidate = Maps.Map.find_opt candidate state.type_names in
-  let name = Util.Names.disambiguate ~taken full base in
+  let available candidate =
+    match Maps.Map.find_opt candidate state.type_names with Some owner -> String.equal owner full | None -> true
+  in
+  let name = Util.Names.disambiguate ~available full base in
   ({state with type_names= Maps.Map.add name full state.type_names}, name)
 
 let list mapper (env : env) (state : state) (l : 'a list) =

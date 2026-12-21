@@ -1,0 +1,22 @@
+// Generic functions that return tuples store the elements in their context, like regular functions
+fun pair(x : 't, y : 'u) {
+   mem count : int;
+   count = count + 1;
+   return x, y;
+}
+and pair_count() : int {
+   return count;
+}
+
+fun swap(x : 't, y : 't) {
+   return y, x;
+}
+
+fun main() : int {
+   val a, b = pair(1, 2.0);
+   val c, d = i1:pair(3.0, 4);
+   val e, f = i1:pair(5.0, 6);
+   val g, h = swap(7.0, 8.0);
+   val total = real(a) + b + c + real(d) + e + real(f) + 10.0 * real(i1:pair_count()) + g - h;
+   return int(total); // 42
+}

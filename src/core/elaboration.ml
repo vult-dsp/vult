@@ -69,22 +69,6 @@ let ctxTypeNameOf (env : env) (def : Typed.function_def) : string option =
   | _ ->
       None
 
-(* Search the current function for the most recent auto-generated instance of the given
-   specialized function. Returns the tick and the instance name. *)
-let findAnonymousInstance (env : env) (spec_def : Typed.function_def) : (int * string) option =
-  let number =
-    Printf.sprintf "%.2x%.2x"
-      (0xFF land Hashtbl.hash (pathString spec_def.name))
-      (0xFF land Hashtbl.hash (pathString (Env.getContext env)))
-  in
-  let rec loop n =
-    if n < 0 then None
-    else
-      let name = "inst_" ^ string_of_int n ^ number in
-      if checkMemExists env name then Some (n, name) else loop (n - 1)
-  in
-  loop (Env.currentFunctionTick env)
-
 (* Key identifying a call site within a function: used to reuse the same generated instance
    name when the same call expression is processed more than once *)
 let callSiteKey (env : env) (loc : Loc.t) : string =
@@ -254,6 +238,10 @@ let rec rename_companion_chain (suffix : string) (def : Syntax.function_def) : S
 
 module StrMap = Util.Maps.Map
 
+(* A specialization created by a previous elaboration of the program and reused by this one *)
+type reused_specialization =
+  {owner_module: string (* The module of the generic function *); generic_name: string; def: Typed.function_def}
+
 (* State for tracking instantiated generic functions during post-processing. It is threaded
    through the elaboration together with the environment. *)
 type instantiation_state =
@@ -276,6 +264,12 @@ type instantiation_state =
   ; pending_generic_calls: Typed.exp list
         (* Generic calls found in the function being processed, to resolve companion calls that
            come before the call to their parent *)
+  ; reused_specializations: reused_specialization list
+        (* Specializations taken from the environment (see [reuse_env_specializations]). Their
+           companions are looked up in the environment. *)
+  ; anonymous_instances: (int * string) list StrMap.t
+        (* Auto-generated instances, keyed by context and callee, with the tick that created
+           them. Anonymous companion calls bind to the most recent one. *)
   }
 
 let create_instantiation_state (reuse_env_specializations : bool) : instantiation_state =
@@ -286,22 +280,69 @@ let create_instantiation_state (reuse_env_specializations : bool) : instantiatio
   ; call_instance_names= StrMap.empty
   ; reuse_env_specializations
   ; name_signatures= StrMap.empty
-  ; pending_generic_calls= [] }
+  ; pending_generic_calls= []
+  ; reused_specializations= []
+  ; anonymous_instances= StrMap.empty }
 
-(* Sentinel stored in [name_signatures] for names that are taken but do not correspond to a
-   specialization created by this elaboration (e.g. a structurally different function that
-   already exists in the environment). It can never equal a structural signature because
-   those always start with a length-prefixed atom. *)
-let foreign_name_sentinel = "!foreign"
+(* Key of the auto-generated instances of [callee] stored in the current context *)
+let anonymousInstanceKey (env : env) (callee : string) : string =
+  signature_atom (pathString (Env.getContext env)) ^ signature_atom callee
+
+(* The most recent auto-generated instance of the given specialized function that is visible from
+   the current function. Returns the tick and the instance name. *)
+let findAnonymousInstance (env : env) (state : instantiation_state) (spec_def : Typed.function_def) :
+    (int * string) option =
+  let current_tick = Env.currentFunctionTick env in
+  let instances =
+    StrMap.get_or (anonymousInstanceKey env (pathString spec_def.name)) state.anonymous_instances ~default:[]
+  in
+  let visible = CCList.filter (fun (n, name) -> n <= current_tick && checkMemExists env name) instances in
+  CCList.fold_left
+    (fun best ((n, _) as candidate) ->
+      match best with Some (best_n, _) when best_n >= n -> best | Some _ | None -> Some candidate )
+    None visible
 
 (* Reserve an emitted name for the given structural signature. Two different signatures can
    mangle to the same readable name; the later one gets the name extended with a digest of
-   its signature (see [Util.Names.disambiguate]). *)
-let claim_specialization_name (state : instantiation_state) (signature : string) (base_name : string) :
-    instantiation_state * string =
-  let taken candidate = StrMap.find_opt candidate state.name_signatures in
-  let name = Names.disambiguate ~taken signature base_name in
+   its signature (see [Util.Names.disambiguate]). [taken_elsewhere] tells whether a name is
+   used by something that is not a specialization of this elaboration (e.g. a user function). *)
+let claim_specialization_name (state : instantiation_state) ~(taken_elsewhere : string -> bool) (signature : string)
+    (base_name : string) : instantiation_state * string =
+  let available candidate =
+    match StrMap.find_opt candidate state.name_signatures with
+    | Some owner ->
+        String.equal owner signature
+    | None ->
+        not (taken_elsewhere candidate)
+  in
+  let name = Names.disambiguate ~available signature base_name in
   ({state with name_signatures= StrMap.add name signature state.name_signatures}, name)
+
+(* The names the companions of a generic get in the specialization with the given name *)
+let companion_names (generic_func : Typed.generic_function) (specialized_name : string) : string list =
+  let suffix = companion_suffix generic_func.name specialized_name in
+  let rec names (def : Syntax.function_def option) =
+    match def with Some def -> (def.name ^ suffix) :: names def.next | None -> []
+  in
+  names generic_func.next
+
+(* The definition of a function stored in the environment, with its context argument *)
+let definitionOfEnvFunction (env : env) (f : Env.f) (tags : Typed.tag list) (loc : Loc.t) : Typed.function_def =
+  let base_args = match f.args with Some a -> a | None -> [] in
+  let def_args =
+    match Env.activeContextArgument env f with
+    | Some {arg_t; _} ->
+        ({name= context_name; t= arg_t; loc} : Typed.arg) :: base_args
+    | None ->
+        base_args
+  in
+  { name= f.path
+  ; args= def_args
+  ; t= (CCList.map (fun (a : Typed.arg) -> a.t) def_args, snd f.t)
+  ; loc
+  ; tags
+  ; is_root= false
+  ; next= None }
 
 let resolveTypeIntrinsicsInStmt = Typed.resolveTypeIntrinsicsInStmt
 
@@ -316,22 +357,6 @@ let constant_param_pairs (params : Typed.call_param list) : ((string * Typed.typ
       | Typed.CallGeneric {param= Typed.GParamConstant (name, param_type, _); value} ->
           Some ((name, param_type), value)
       | Typed.CallGeneric {param= Typed.GParamType _ | Typed.GParamFunction _; _} | Typed.CallArg _ ->
-          None )
-    params
-
-(* The argument types (excluding any context argument) that the specialization created for a
-   call will have: the regular argument types, interleaved with the explicit constant
-   parameters when the call is not fully specialized. Used to verify that a function found in
-   the environment really is the wanted specialization and not a mangled-name collision. The
-   parameters must be resolved. *)
-let expected_specialization_arg_types (params : Typed.call_param list) (all_constants : bool) : Typed.type_ list =
-  CCList.filter_map
-    (function
-      | Typed.CallArg {value; _} ->
-          Some value.t
-      | Typed.CallGeneric {param= Typed.GParamConstant _; value} ->
-          if all_constants then None else Some value.t
-      | Typed.CallGeneric {param= Typed.GParamType _ | Typed.GParamFunction _; _} ->
           None )
     params
 
@@ -358,6 +383,8 @@ module type TYPECHECKER = sig
   val stmt_with_type_substitution : env -> (string * type_) list -> type_ -> Syntax.stmt -> env * stmt list
 
   val insertContextArgument : env -> function_def -> env * function_def
+
+  val registerMultiReturnMem : env -> path -> type_ list * type_ -> Loc.t -> env
 
   val propagateVariability : env -> Loc.t -> arg list option -> exp list -> env
 end
@@ -482,6 +509,8 @@ module Make (T : TYPECHECKER) = struct
     in
     let env, state, next = process_companion_bodies iargs env state next in
     let specialized_def = make_def next in
+    (* The elements of a returned tuple are stored in the context, like in regular functions *)
+    let env = registerMultiReturnMem env specialized_def.name specialized_def.t generic_func.loc in
     let env, specialized_def = insertContextArgument env specialized_def in
     let env = Env.exitContext env in
     let () =
@@ -595,7 +624,15 @@ module Make (T : TYPECHECKER) = struct
         in
         let env, name = generateName env in
         let env = Env.addVar env name ctx_t Env.LocalInst loc in
-        let state = {state with call_instance_names= StrMap.add site name state.call_instance_names} in
+        let key = anonymousInstanceKey env callee in
+        let instances =
+          (Env.currentFunctionTick env, name) :: StrMap.get_or key state.anonymous_instances ~default:[]
+        in
+        let state =
+          { state with
+            call_instance_names= StrMap.add site name state.call_instance_names
+          ; anonymous_instances= StrMap.add key instances state.anonymous_instances }
+        in
         (env, state, name)
 
   and process_exp_list (iargs : Args.args) (env : env) (state : instantiation_state) (l : Typed.exp list) :
@@ -640,69 +677,39 @@ module Make (T : TYPECHECKER) = struct
         let env_for_instantiation =
           match generic_module with Some module_name -> Env.enterModule env module_name | None -> env
         in
+        (* A specialization created by a previous elaboration of the program is reused *)
         let env_for_instantiation, existing =
-          if state.reuse_env_specializations then
-            Env.tryLookFunctionCall env_for_instantiation {id= base_name; n= None; loc}
-          else (env_for_instantiation, None)
+          match Env.findSpecialization env signature with
+          | Some path when state.reuse_env_specializations ->
+              Env.tryLookFunctionCall env_for_instantiation path
+          | Some _ | None ->
+              (env_for_instantiation, None)
         in
         (* The lookup can create fresh variables, so the environment continues from it *)
         let env = Env.restoreLocation env env_for_instantiation in
-        (* A function found in the environment must be verified structurally: mangled
-           names are not injective, so it could be a different specialization that
-           happens to share the name. In that case the name is marked as taken and a
-           fresh specialization (with a disambiguated name) is created instead. *)
-        let state, existing =
-          match existing with
-          | Some f ->
-              let expected = expected_specialization_arg_types resolved_params all_constants in
-              let found =
-                match f.args with
-                | Some a ->
-                    CCList.map (fun (a : Typed.arg) -> Subst.zonk env.subst a.t) a
-                | None ->
-                    []
-              in
-              let same_key a b = String.equal (type_to_structural_key a) (type_to_structural_key b) in
-              if CCList.length expected = CCList.length found && CCList.for_all2 same_key expected found then
-                (state, Some f)
-              else if StrMap.mem base_name state.name_signatures then (state, None)
-              else
-                let name_signatures = StrMap.add base_name foreign_name_sentinel state.name_signatures in
-                ({state with name_signatures}, None)
-          | None ->
-              (state, None)
-        in
         match existing with
         | Some f ->
-            (* The specialization was created by a previous elaboration of the program:
-               reuse it instead of instantiating it again *)
-            let base_args = match f.args with Some a -> a | None -> [] in
-            let def_args =
-              match Env.activeContextArgument env f with
-              | Some {arg_t; _} ->
-                  ({name= context_name; t= arg_t; loc} : Typed.arg) :: base_args
-              | None ->
-                  base_args
-            in
-            let def : Typed.function_def =
-              { name= f.path
-              ; args= def_args
-              ; t= (CCList.map (fun (a : Typed.arg) -> a.t) def_args, snd f.t)
-              ; loc= generic_func.loc
-              ; tags= generic_func.tags
-              ; is_root= false
-              ; next= None }
-            in
+            let def = definitionOfEnvFunction env f generic_func.tags generic_func.loc in
             let state =
-              {state with instantiated= StrMap.add signature (def, {s= StmtBlock []; loc}) state.instantiated}
+              { state with
+                instantiated= StrMap.add signature (def, {s= StmtBlock []; loc}) state.instantiated
+              ; reused_specializations=
+                  {owner_module; generic_name= generic_func.name; def} :: state.reused_specializations }
             in
             (env, state, def, None)
         | None ->
-            let state, specialized_name = claim_specialization_name state signature base_name in
+            (* The name, and the names of the companions, must not be used by another function *)
+            let taken_elsewhere candidate =
+              CCList.exists
+                (Env.isFunctionNameTaken env owner_module)
+                (candidate :: companion_names generic_func candidate)
+            in
+            let state, specialized_name = claim_specialization_name state ~taken_elsewhere signature base_name in
             let instantiated_env, state, (def, processed_body) =
               instantiate_generic_function iargs env_for_instantiation state generic_func signature specialized_name
                 params loc
             in
+            let instantiated_env = Env.addSpecialization instantiated_env signature def.name in
             let env = Env.restoreLocation env instantiated_env in
             let target_module =
               match def.name.n with
@@ -931,15 +938,37 @@ module Make (T : TYPECHECKER) = struct
           in
           loop def.next
         in
-        let collect_candidates (state : instantiation_state) =
-          CCList.filter_map
-            (fun (candidate_module, gen_name, (def : Typed.function_def), _body) ->
-              if String.equal candidate_module parent_module && String.equal gen_name parent_name then
-                match find_companion_in def with Some companion -> Some (def, companion) | None -> None
-              else None )
-            state.pending_functions
+        (* A reused specialization only exists in the environment: so does its companion *)
+        let find_reused_companion env (def : Typed.function_def) : env * (Typed.function_def * Typed.stmt) option =
+          let target = companion_name ^ companion_suffix parent_name def.name.id in
+          match Env.tryLookFunctionCall env {def.name with id= target} with
+          | env, Some f ->
+              (env, Some (definitionOfEnvFunction env f def.tags def.loc, {s= StmtBlock []; loc}))
+          | env, None ->
+              (env, None)
         in
-        let candidates = collect_candidates state in
+        let collect_candidates (env : env) (state : instantiation_state) =
+          let created =
+            CCList.filter_map
+              (fun (candidate_module, gen_name, (def : Typed.function_def), _body) ->
+                if String.equal candidate_module parent_module && String.equal gen_name parent_name then
+                  match find_companion_in def with Some companion -> Some (def, companion) | None -> None
+                else None )
+              state.pending_functions
+          in
+          let add_reused (env, found) (reused : reused_specialization) =
+            if String.equal reused.owner_module parent_module && String.equal reused.generic_name parent_name then
+              match find_reused_companion env reused.def with
+              | env, Some companion ->
+                  (env, (reused.def, companion) :: found)
+              | env, None ->
+                  (env, found)
+            else (env, found)
+          in
+          let env, reused = CCList.fold_left add_reused (env, []) state.reused_specializations in
+          (env, created @ CCList.rev reused)
+        in
+        let env, candidates = collect_candidates env state in
         let env, state, candidates =
           if CCList.is_empty candidates then
             (* The companion may be called before the parent: instantiate the parent call
@@ -960,7 +989,8 @@ module Make (T : TYPECHECKER) = struct
             with
             | Some parent_call ->
                 let env, state, _ = process_exp_instantiation iargs env state parent_call in
-                (env, state, collect_candidates state)
+                let env, candidates = collect_candidates env state in
+                (env, state, candidates)
             | None ->
                 (env, state, [])
           else (env, state, candidates)
@@ -1036,7 +1066,7 @@ module Make (T : TYPECHECKER) = struct
                     let hits =
                       CCList.filter_map
                         (fun ((spec, _) as candidate) ->
-                          match findAnonymousInstance env spec with
+                          match findAnonymousInstance env state spec with
                           | Some (n, name) ->
                               Some (n, name, candidate)
                           | None ->
