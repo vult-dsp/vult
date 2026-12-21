@@ -59,6 +59,11 @@ type fun_type = type_ list * type_
 
 type tag = Ptags.tag
 
+(* When adding a constructor, update the traversal helpers ([foldMapExpChildren] and the
+   printers fail to compile until then) and check the passes that match a few constructors and
+   leave the rest to the helpers, since the compiler cannot point at them:
+   [resolveTypeIntrinsicsInExp], [substituteConstantsInExp], [Typechecking.contextForChainCallsInExp]
+   and [Elaboration.prescan_generic_calls_in_exp]. *)
 type exp_d =
   | EUnit
   | EBool of bool
@@ -183,14 +188,136 @@ let callArgs (params : call_param list) : exp list =
 let callExplicitArgs (params : call_param list) : exp list =
   CCList.filter_map (function CallGeneric {value; _} -> Some value | CallArg _ -> None) params
 
-let mapCallValues (f : exp -> exp) (params : call_param list) : call_param list =
-  CCList.map
-    (function
-      | CallArg {arg; value} ->
-          CallArg {arg; value= f value}
-      | CallGeneric {param; value} ->
-          CallGeneric {param; value= f value} )
-    params
+(* ========== Traversal ========== *)
+
+(* These functions know the shape of the tree one level deep: they apply a function to the
+   immediate children of a node, threading an accumulator from left to right in source order,
+   and rebuild the node. A pass over the tree matches the constructors it treats specially and
+   delegates the others to them. The order matters: the elaboration names instances in the
+   order it visits the calls. *)
+
+let foldMapOption (f : 'acc -> 'a -> 'acc * 'a) (acc : 'acc) (o : 'a option) : 'acc * 'a option =
+  match o with
+  | Some x ->
+      let acc, x = f acc x in
+      (acc, Some x)
+  | None ->
+      (acc, None)
+
+(* The values of the parameters of a generic call, in declaration order *)
+let foldMapCallValues (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (params : call_param list) : 'acc * call_param list =
+  let map acc param =
+    match param with
+    | CallArg {arg; value} ->
+        let acc, value = f acc value in
+        (acc, CallArg {arg; value})
+    | CallGeneric {param; value} ->
+        let acc, value = f acc value in
+        (acc, CallGeneric {param; value})
+  in
+  CCList.fold_left_map map acc params
+
+(* The immediate subexpressions of an expression *)
+let foldMapExpChildren (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (e : exp) : 'acc * exp =
+  let list acc l = CCList.fold_left_map f acc l in
+  match e.e with
+  | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ | EConst _ | ETypeIntrinsic _ | EEnum _ ->
+      (acc, e)
+  | EIndex {e= arr; index} ->
+      let acc, arr = f acc arr in
+      let acc, index = f acc index in
+      (acc, {e with e= EIndex {e= arr; index}})
+  | EArray elems ->
+      let acc, elems = list acc elems in
+      (acc, {e with e= EArray elems})
+  | ECall {instance; path; args} ->
+      let acc, args = list acc args in
+      (acc, {e with e= ECall {instance; path; args}})
+  | EUnOp (op, arg) ->
+      let acc, arg = f acc arg in
+      (acc, {e with e= EUnOp (op, arg)})
+  | EOp (op, lhs, rhs) ->
+      let acc, lhs = f acc lhs in
+      let acc, rhs = f acc rhs in
+      (acc, {e with e= EOp (op, lhs, rhs)})
+  | EIf {cond; then_; else_} ->
+      let acc, cond = f acc cond in
+      let acc, then_ = f acc then_ in
+      let acc, else_ = f acc else_ in
+      (acc, {e with e= EIf {cond; then_; else_}})
+  | ETuple elems ->
+      let acc, elems = list acc elems in
+      (acc, {e with e= ETuple elems})
+  | EMember (base, member) ->
+      let acc, base = f acc base in
+      (acc, {e with e= EMember (base, member)})
+  | ERecord {elems} ->
+      let map acc (name, value) =
+        let acc, value = f acc value in
+        (acc, (name, value))
+      in
+      let acc, elems = CCList.fold_left_map map acc elems in
+      (acc, {e with e= ERecord {elems}})
+  | EGenCall {instance; generic_path; params} ->
+      let acc, params = foldMapCallValues f acc params in
+      (acc, {e with e= EGenCall {instance; generic_path; params}})
+  | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
+      let acc, args = list acc args in
+      (acc, {e with e= EGenCompanionCall {instance; companion_name; parent_generic_path; args}})
+
+(* The immediate sub-lexps and index expressions of a left-hand side expression *)
+let foldMapLexpChildren ~(exp : 'acc -> exp -> 'acc * exp) ~(lexp : 'acc -> lexp -> 'acc * lexp) (acc : 'acc) (l : lexp)
+    : 'acc * lexp =
+  match l.l with
+  | LWild | LId _ ->
+      (acc, l)
+  | LMember (base, member) ->
+      let acc, base = lexp acc base in
+      (acc, {l with l= LMember (base, member)})
+  | LIndex {e= base; index} ->
+      let acc, base = lexp acc base in
+      let acc, index = exp acc index in
+      (acc, {l with l= LIndex {e= base; index}})
+  | LTuple elems ->
+      let acc, elems = CCList.fold_left_map lexp acc elems in
+      (acc, {l with l= LTuple elems})
+
+(* The expressions, left-hand sides and statements directly inside a statement *)
+let foldMapStmtChildren ~(exp : 'acc -> exp -> 'acc * exp) ~(lexp : 'acc -> lexp -> 'acc * lexp)
+    ~(stmt : 'acc -> stmt -> 'acc * stmt) (acc : 'acc) (s : stmt) : 'acc * stmt =
+  match s.s with
+  | StmtVal _ | StmtMem _ ->
+      (acc, s)
+  | StmtBind (lhs, rhs) ->
+      let acc, lhs = lexp acc lhs in
+      let acc, rhs = exp acc rhs in
+      (acc, {s with s= StmtBind (lhs, rhs)})
+  | StmtReturn e ->
+      let acc, e = exp acc e in
+      (acc, {s with s= StmtReturn e})
+  | StmtIf (cond, then_, else_) ->
+      let acc, cond = exp acc cond in
+      let acc, then_ = stmt acc then_ in
+      let acc, else_ = foldMapOption stmt acc else_ in
+      (acc, {s with s= StmtIf (cond, then_, else_)})
+  | StmtWhile (cond, body) ->
+      let acc, cond = exp acc cond in
+      let acc, body = stmt acc body in
+      (acc, {s with s= StmtWhile (cond, body)})
+  | StmtBlock stmts ->
+      let acc, stmts = CCList.fold_left_map stmt acc stmts in
+      (acc, {s with s= StmtBlock stmts})
+
+(* Turns a function without accumulator into one that threads a unit accumulator *)
+let withUnit (f : 'a -> 'a) () (x : 'a) : unit * 'a = ((), f x)
+
+let mapExpChildren (f : exp -> exp) (e : exp) : exp = snd (foldMapExpChildren (withUnit f) () e)
+
+let mapLexpChildren ~(exp : exp -> exp) ~(lexp : lexp -> lexp) (l : lexp) : lexp =
+  snd (foldMapLexpChildren ~exp:(withUnit exp) ~lexp:(withUnit lexp) () l)
+
+let mapStmtChildren ~(exp : exp -> exp) ~(lexp : lexp -> lexp) ~(stmt : stmt -> stmt) (s : stmt) : stmt =
+  snd (foldMapStmtChildren ~exp:(withUnit exp) ~lexp:(withUnit lexp) ~stmt:(withUnit stmt) () s)
 
 let print_constness (c : constness) =
   match c with CVar i -> {%pla|const<#i#i> |} | CConst -> Pla.string "const " | CMut -> Pla.string "mut "
@@ -770,86 +897,23 @@ let rec resolveTypeIntrinsicsInExp (type_substitution_map : (string * type_) lis
         resolveTypeIntrinsicInline intrinsic concrete_type e.loc
     | None ->
         Error.raiseError (Printf.sprintf "Type parameter '%s' not found in generic bindings" type_param) e.loc )
-  | ECall {instance; path; args} ->
-      let args = CCList.map (resolveTypeIntrinsicsInExp type_substitution_map) args in
-      {e with e= ECall {instance; path; args}}
-  | EOp (op, e1, e2) ->
-      let e1 = resolveTypeIntrinsicsInExp type_substitution_map e1 in
-      let e2 = resolveTypeIntrinsicsInExp type_substitution_map e2 in
-      {e with e= EOp (op, e1, e2)}
-  | EUnOp (op, e1) ->
-      let e1 = resolveTypeIntrinsicsInExp type_substitution_map e1 in
-      {e with e= EUnOp (op, e1)}
-  | EIf {cond; then_; else_} ->
-      let cond = resolveTypeIntrinsicsInExp type_substitution_map cond in
-      let then_ = resolveTypeIntrinsicsInExp type_substitution_map then_ in
-      let else_ = resolveTypeIntrinsicsInExp type_substitution_map else_ in
-      {e with e= EIf {cond; then_; else_}}
-  | EIndex {e= arr; index} ->
-      let arr = resolveTypeIntrinsicsInExp type_substitution_map arr in
-      let index = resolveTypeIntrinsicsInExp type_substitution_map index in
-      {e with e= EIndex {e= arr; index}}
-  | EArray elems ->
-      let elems = CCList.map (resolveTypeIntrinsicsInExp type_substitution_map) elems in
-      {e with e= EArray elems}
-  | ETuple elems ->
-      let elems = CCList.map (resolveTypeIntrinsicsInExp type_substitution_map) elems in
-      {e with e= ETuple elems}
-  | EMember (e1, m) ->
-      let e1 = resolveTypeIntrinsicsInExp type_substitution_map e1 in
-      {e with e= EMember (e1, m)}
-  | ERecord {elems} ->
-      let elems = CCList.map (fun (n, v) -> (n, resolveTypeIntrinsicsInExp type_substitution_map v)) elems in
-      {e with e= ERecord {elems}}
-  | EGenCall {instance; generic_path; params} ->
-      let params = mapCallValues (resolveTypeIntrinsicsInExp type_substitution_map) params in
-      {e with e= EGenCall {instance; generic_path; params}}
-  | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
-      let args = CCList.map (resolveTypeIntrinsicsInExp type_substitution_map) args in
-      {e with e= EGenCompanionCall {instance; companion_name; parent_generic_path; args}}
-  | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ | EConst _ | EEnum _ ->
-      e
+  | _ ->
+      mapExpChildren (resolveTypeIntrinsicsInExp type_substitution_map) e
 
 (** Resolves type intrinsics in the indices of a left-hand side expression. *)
-and resolveTypeIntrinsicsInLexp (type_substitution_map : (string * type_) list) (l : lexp) : lexp =
-  match l.l with
-  | LWild | LId _ ->
-      l
-  | LMember (e, member_name) ->
-      {l with l= LMember (resolveTypeIntrinsicsInLexp type_substitution_map e, member_name)}
-  | LIndex {e; index} ->
-      let e = resolveTypeIntrinsicsInLexp type_substitution_map e in
-      let index = resolveTypeIntrinsicsInExp type_substitution_map index in
-      {l with l= LIndex {e; index}}
-  | LTuple lexps ->
-      {l with l= LTuple (CCList.map (resolveTypeIntrinsicsInLexp type_substitution_map) lexps)}
+let rec resolveTypeIntrinsicsInLexp (type_substitution_map : (string * type_) list) (l : lexp) : lexp =
+  mapLexpChildren
+    ~exp:(resolveTypeIntrinsicsInExp type_substitution_map)
+    ~lexp:(resolveTypeIntrinsicsInLexp type_substitution_map)
+    l
 
 (** Resolves type intrinsics in a statement tree. *)
-and resolveTypeIntrinsicsInStmt (type_substitution_map : (string * type_) list) (s : stmt) : stmt =
-  match s.s with
-  | StmtVal _ ->
-      s
-  | StmtMem (_, _) ->
-      s
-  | StmtBind (lhs, rhs) ->
-      let lhs = resolveTypeIntrinsicsInLexp type_substitution_map lhs in
-      let rhs = resolveTypeIntrinsicsInExp type_substitution_map rhs in
-      {s with s= StmtBind (lhs, rhs)}
-  | StmtReturn e ->
-      let e = resolveTypeIntrinsicsInExp type_substitution_map e in
-      {s with s= StmtReturn e}
-  | StmtIf (cond, then_, else_opt) ->
-      let cond = resolveTypeIntrinsicsInExp type_substitution_map cond in
-      let then_ = resolveTypeIntrinsicsInStmt type_substitution_map then_ in
-      let else_opt = Option.map (resolveTypeIntrinsicsInStmt type_substitution_map) else_opt in
-      {s with s= StmtIf (cond, then_, else_opt)}
-  | StmtWhile (cond, body) ->
-      let cond = resolveTypeIntrinsicsInExp type_substitution_map cond in
-      let body = resolveTypeIntrinsicsInStmt type_substitution_map body in
-      {s with s= StmtWhile (cond, body)}
-  | StmtBlock stmts ->
-      let stmts = CCList.map (resolveTypeIntrinsicsInStmt type_substitution_map) stmts in
-      {s with s= StmtBlock stmts}
+let rec resolveTypeIntrinsicsInStmt (type_substitution_map : (string * type_) list) (s : stmt) : stmt =
+  mapStmtChildren
+    ~exp:(resolveTypeIntrinsicsInExp type_substitution_map)
+    ~lexp:(resolveTypeIntrinsicsInLexp type_substitution_map)
+    ~stmt:(resolveTypeIntrinsicsInStmt type_substitution_map)
+    s
 
 (** Substitutes constant parameter references with their literal values in expressions. *)
 let rec substituteConstantsInExp (constant_map : (string * exp) list) (e : exp) : exp =
@@ -860,87 +924,16 @@ let rec substituteConstantsInExp (constant_map : (string * exp) list) (e : exp) 
         {const_exp with loc= e.loc; t= e.t}
     | None ->
         e )
-  | ECall {instance; path; args} ->
-      let args = CCList.map (substituteConstantsInExp constant_map) args in
-      {e with e= ECall {instance; path; args}}
-  | EOp (op, e1, e2) ->
-      let e1 = substituteConstantsInExp constant_map e1 in
-      let e2 = substituteConstantsInExp constant_map e2 in
-      {e with e= EOp (op, e1, e2)}
-  | EUnOp (op, e1) ->
-      let e1 = substituteConstantsInExp constant_map e1 in
-      {e with e= EUnOp (op, e1)}
-  | EIf {cond; then_; else_} ->
-      let cond = substituteConstantsInExp constant_map cond in
-      let then_ = substituteConstantsInExp constant_map then_ in
-      let else_ = substituteConstantsInExp constant_map else_ in
-      {e with e= EIf {cond; then_; else_}}
-  | EIndex {e= arr; index} ->
-      let arr = substituteConstantsInExp constant_map arr in
-      let index = substituteConstantsInExp constant_map index in
-      {e with e= EIndex {e= arr; index}}
-  | EArray elems ->
-      let elems = CCList.map (substituteConstantsInExp constant_map) elems in
-      {e with e= EArray elems}
-  | ETuple elems ->
-      let elems = CCList.map (substituteConstantsInExp constant_map) elems in
-      {e with e= ETuple elems}
-  | EMember (e1, m) ->
-      let e1 = substituteConstantsInExp constant_map e1 in
-      {e with e= EMember (e1, m)}
-  | ERecord {elems} ->
-      let elems = CCList.map (fun (n, v) -> (n, substituteConstantsInExp constant_map v)) elems in
-      {e with e= ERecord {elems}}
-  | EGenCall {instance; generic_path; params} ->
-      let params = mapCallValues (substituteConstantsInExp constant_map) params in
-      {e with e= EGenCall {instance; generic_path; params}}
-  | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
-      let args = CCList.map (substituteConstantsInExp constant_map) args in
-      {e with e= EGenCompanionCall {instance; companion_name; parent_generic_path; args}}
-  | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EConst _ | ETypeIntrinsic _ | EEnum _ ->
-      e
+  | _ ->
+      mapExpChildren (substituteConstantsInExp constant_map) e
 
 (** Substitutes constant parameter references in a left-hand side expression. *)
-and substituteConstantsInLexp (constant_map : (string * exp) list) (l : lexp) : lexp =
-  match l.l with
-  | LWild ->
-      l
-  | LId _ ->
-      l
-  | LMember (e, member_name) ->
-      let e = substituteConstantsInLexp constant_map e in
-      {l with l= LMember (e, member_name)}
-  | LIndex {e; index} ->
-      let e = substituteConstantsInLexp constant_map e in
-      let index = substituteConstantsInExp constant_map index in
-      {l with l= LIndex {e; index}}
-  | LTuple lexps ->
-      let lexps = CCList.map (substituteConstantsInLexp constant_map) lexps in
-      {l with l= LTuple lexps}
+let rec substituteConstantsInLexp (constant_map : (string * exp) list) (l : lexp) : lexp =
+  mapLexpChildren ~exp:(substituteConstantsInExp constant_map) ~lexp:(substituteConstantsInLexp constant_map) l
 
 (** Substitutes constant parameter references in a statement tree. *)
-and substituteConstantsInStmt (constant_map : (string * exp) list) (s : stmt) : stmt =
-  match s.s with
-  | StmtVal _ ->
-      s
-  | StmtMem (_, _) ->
-      s
-  | StmtBind (lhs, rhs) ->
-      let lhs = substituteConstantsInLexp constant_map lhs in
-      let rhs = substituteConstantsInExp constant_map rhs in
-      {s with s= StmtBind (lhs, rhs)}
-  | StmtReturn e ->
-      let e = substituteConstantsInExp constant_map e in
-      {s with s= StmtReturn e}
-  | StmtIf (cond, then_, else_opt) ->
-      let cond = substituteConstantsInExp constant_map cond in
-      let then_ = substituteConstantsInStmt constant_map then_ in
-      let else_opt = Option.map (substituteConstantsInStmt constant_map) else_opt in
-      {s with s= StmtIf (cond, then_, else_opt)}
-  | StmtWhile (cond, body) ->
-      let cond = substituteConstantsInExp constant_map cond in
-      let body = substituteConstantsInStmt constant_map body in
-      {s with s= StmtWhile (cond, body)}
-  | StmtBlock stmts ->
-      let stmts = CCList.map (substituteConstantsInStmt constant_map) stmts in
-      {s with s= StmtBlock stmts}
+let rec substituteConstantsInStmt (constant_map : (string * exp) list) (s : stmt) : stmt =
+  mapStmtChildren ~exp:(substituteConstantsInExp constant_map)
+    ~lexp:(substituteConstantsInLexp constant_map)
+    ~stmt:(substituteConstantsInStmt constant_map)
+    s

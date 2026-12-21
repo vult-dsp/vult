@@ -1546,11 +1546,9 @@ type chain_function =
    afterwards. Such a call is recognized by having one argument less than the function. *)
 let rec contextForChainCallsInExp (env : env) (chain : chain_function list) (caller_ctx_t : type_) (e : exp) : env * exp
     =
-  let map env e = contextForChainCallsInExp env chain caller_ctx_t e in
-  let map_list env l = CCList.fold_left_map map env l in
+  let env, e = foldMapExpChildren (fun env e -> contextForChainCallsInExp env chain caller_ctx_t e) env e in
   match e.e with
   | ECall {instance; path; args} -> (
-      let env, args = map_list env args in
       let is_callee (f : chain_function) = Syntax.compare_path f.chain_path path = 0 in
       match CCList.find_opt is_callee chain with
       | Some callee when CCList.length args = callee.chain_arity ->
@@ -1560,112 +1558,24 @@ let rec contextForChainCallsInExp (env : env) (chain : chain_function list) (cal
           let ctx_e = {e= EId context_name; t= callee.chain_ctx_t; loc= e.loc} in
           (env, {e with e= ECall {instance; path; args= ctx_e :: args}})
       | Some _ | None ->
-          (env, {e with e= ECall {instance; path; args}}) )
-  | EOp (op, e1, e2) ->
-      let env, e1 = map env e1 in
-      let env, e2 = map env e2 in
-      (env, {e with e= EOp (op, e1, e2)})
-  | EUnOp (op, e1) ->
-      let env, e1 = map env e1 in
-      (env, {e with e= EUnOp (op, e1)})
-  | EIf {cond; then_; else_} ->
-      let env, cond = map env cond in
-      let env, then_ = map env then_ in
-      let env, else_ = map env else_ in
-      (env, {e with e= EIf {cond; then_; else_}})
-  | EIndex {e= arr; index} ->
-      let env, arr = map env arr in
-      let env, index = map env index in
-      (env, {e with e= EIndex {e= arr; index}})
-  | EArray elems ->
-      let env, elems = map_list env elems in
-      (env, {e with e= EArray elems})
-  | ETuple elems ->
-      let env, elems = map_list env elems in
-      (env, {e with e= ETuple elems})
-  | EMember (e1, m) ->
-      let env, e1 = map env e1 in
-      (env, {e with e= EMember (e1, m)})
-  | ERecord {elems} ->
-      let env, elems =
-        CCList.fold_left_map
-          (fun env (n, v) ->
-            let env, v = map env v in
-            (env, (n, v)) )
-          env elems
-      in
-      (env, {e with e= ERecord {elems}})
-  | EGenCall {instance; generic_path; params} ->
-      let env, params =
-        CCList.fold_left_map
-          (fun env param ->
-            match param with
-            | CallArg {arg; value} ->
-                let env, value = map env value in
-                (env, CallArg {arg; value})
-            | CallGeneric {param; value} ->
-                let env, value = map env value in
-                (env, CallGeneric {param; value}) )
-          env params
-      in
-      (env, {e with e= EGenCall {instance; generic_path; params}})
-  | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
-      let env, args = map_list env args in
-      (env, {e with e= EGenCompanionCall {instance; companion_name; parent_generic_path; args}})
-  | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ | EConst _ | ETypeIntrinsic _ | EEnum _ ->
+          (env, e) )
+  | _ ->
       (env, e)
 
-and contextForChainCallsInLexp (env : env) (chain : chain_function list) (caller_ctx_t : type_) (l : lexp) : env * lexp
-    =
-  match l.l with
-  | LWild | LId _ ->
-      (env, l)
-  | LMember (le, m) ->
-      let env, le = contextForChainCallsInLexp env chain caller_ctx_t le in
-      (env, {l with l= LMember (le, m)})
-  | LIndex {e; index} ->
-      let env, e = contextForChainCallsInLexp env chain caller_ctx_t e in
-      let env, index = contextForChainCallsInExp env chain caller_ctx_t index in
-      (env, {l with l= LIndex {e; index}})
-  | LTuple elems ->
-      let env, elems =
-        CCList.fold_left_map (fun env le -> contextForChainCallsInLexp env chain caller_ctx_t le) env elems
-      in
-      (env, {l with l= LTuple elems})
+let rec contextForChainCallsInLexp (env : env) (chain : chain_function list) (caller_ctx_t : type_) (l : lexp) :
+    env * lexp =
+  foldMapLexpChildren
+    ~exp:(fun env e -> contextForChainCallsInExp env chain caller_ctx_t e)
+    ~lexp:(fun env l -> contextForChainCallsInLexp env chain caller_ctx_t l)
+    env l
 
-and contextForChainCallsInStmt (env : env) (chain : chain_function list) (caller_ctx_t : type_) (s : stmt) : env * stmt
-    =
-  let exp env e = contextForChainCallsInExp env chain caller_ctx_t e in
-  let stmt env s = contextForChainCallsInStmt env chain caller_ctx_t s in
-  match s.s with
-  | StmtVal _ | StmtMem _ ->
-      (env, s)
-  | StmtBind (lhs, rhs) ->
-      let env, lhs = contextForChainCallsInLexp env chain caller_ctx_t lhs in
-      let env, rhs = exp env rhs in
-      (env, {s with s= StmtBind (lhs, rhs)})
-  | StmtReturn e ->
-      let env, e = exp env e in
-      (env, {s with s= StmtReturn e})
-  | StmtIf (cond, then_, else_opt) ->
-      let env, cond = exp env cond in
-      let env, then_ = stmt env then_ in
-      let env, else_opt =
-        match else_opt with
-        | Some else_ ->
-            let env, else_ = stmt env else_ in
-            (env, Some else_)
-        | None ->
-            (env, None)
-      in
-      (env, {s with s= StmtIf (cond, then_, else_opt)})
-  | StmtWhile (cond, body) ->
-      let env, cond = exp env cond in
-      let env, body = stmt env body in
-      (env, {s with s= StmtWhile (cond, body)})
-  | StmtBlock stmts ->
-      let env, stmts = CCList.fold_left_map stmt env stmts in
-      (env, {s with s= StmtBlock stmts})
+let rec contextForChainCallsInStmt (env : env) (chain : chain_function list) (caller_ctx_t : type_) (s : stmt) :
+    env * stmt =
+  foldMapStmtChildren
+    ~exp:(fun env e -> contextForChainCallsInExp env chain caller_ctx_t e)
+    ~lexp:(fun env l -> contextForChainCallsInLexp env chain caller_ctx_t l)
+    ~stmt:(fun env s -> contextForChainCallsInStmt env chain caller_ctx_t s)
+    env s
 
 (* The context argument of a function that has one *)
 let contextArgType (def : function_def) : type_ option =

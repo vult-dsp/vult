@@ -392,6 +392,12 @@ end
 module Make (T : TYPECHECKER) = struct
   open T
 
+  (* Adapts a processing function to the accumulator of the traversal helpers of [Typed] *)
+  let threaded (f : env -> instantiation_state -> 'a -> env * instantiation_state * 'a)
+      ((env, state) : env * instantiation_state) (x : 'a) : (env * instantiation_state) * 'a =
+    let env, state, x = f env state x in
+    ((env, state), x)
+
   (* ========== Generic Function Instantiation ========== *)
 
   (* Create a specialized function from a generic function with resolved types.
@@ -546,60 +552,30 @@ module Make (T : TYPECHECKER) = struct
 
   (* ========== Prescan for Generic Calls ========== *)
 
+  (* The prescan only collects: the children are rebuilt by the traversal and discarded *)
   and prescan_generic_calls_in_stmt (state : instantiation_state) (stmt : Typed.stmt) : instantiation_state =
-    match stmt.s with
-    | StmtVal _ | StmtMem _ ->
-        state
-    | StmtReturn e ->
-        prescan_generic_calls_in_exp state e
-    | StmtBind (lhs, e) ->
-        let state = prescan_generic_calls_in_lexp state lhs in
-        prescan_generic_calls_in_exp state e
-    | StmtIf (cond, then_s, else_opt) ->
-        let state = prescan_generic_calls_in_exp state cond in
-        let state = prescan_generic_calls_in_stmt state then_s in
-        Option.fold ~none:state ~some:(prescan_generic_calls_in_stmt state) else_opt
-    | StmtWhile (cond, body) ->
-        let state = prescan_generic_calls_in_exp state cond in
-        prescan_generic_calls_in_stmt state body
-    | StmtBlock stmts ->
-        CCList.fold_left prescan_generic_calls_in_stmt state stmts
+    let visit f state x = (f state x, x) in
+    fst
+      (Typed.foldMapStmtChildren ~exp:(visit prescan_generic_calls_in_exp) ~lexp:(visit prescan_generic_calls_in_lexp)
+         ~stmt:(visit prescan_generic_calls_in_stmt) state stmt )
 
   and prescan_generic_calls_in_lexp (state : instantiation_state) (l : Typed.lexp) : instantiation_state =
-    match l.l with
-    | LWild | LId _ ->
-        state
-    | LMember (le, _) ->
-        prescan_generic_calls_in_lexp state le
-    | LIndex {e= le; index} ->
-        let state = prescan_generic_calls_in_lexp state le in
-        prescan_generic_calls_in_exp state index
-    | LTuple elems ->
-        CCList.fold_left prescan_generic_calls_in_lexp state elems
+    let visit f state x = (f state x, x) in
+    fst
+      (Typed.foldMapLexpChildren ~exp:(visit prescan_generic_calls_in_exp) ~lexp:(visit prescan_generic_calls_in_lexp)
+         state l )
 
   and prescan_generic_calls_in_exp (state : instantiation_state) (e : Typed.exp) : instantiation_state =
-    let prescan_list state l = CCList.fold_left prescan_generic_calls_in_exp state l in
     match e.e with
     | EGenCall {params; _} ->
+        (* The regular arguments are scanned before the explicit ones, the order in which they are
+           processed *)
         let state = {state with pending_generic_calls= e :: state.pending_generic_calls} in
-        let state = prescan_list state (Typed.callArgs params) in
-        prescan_list state (Typed.callExplicitArgs params)
-    | ECall {args; _} | EGenCompanionCall {args; _} ->
-        prescan_list state args
-    | EIf {cond; then_; else_} ->
-        prescan_list state [cond; then_; else_]
-    | EOp (_, lhs, rhs) ->
-        prescan_list state [lhs; rhs]
-    | EUnOp (_, arg) | EMember (arg, _) ->
-        prescan_generic_calls_in_exp state arg
-    | EIndex {e= inner; index} ->
-        prescan_list state [inner; index]
-    | EArray elems | ETuple elems ->
-        prescan_list state elems
-    | ERecord {elems; _} ->
-        prescan_list state (CCList.map snd elems)
-    | EId _ | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EConst _ | ETypeIntrinsic _ | EEnum _ ->
-        state
+        let state = CCList.fold_left prescan_generic_calls_in_exp state (Typed.callArgs params) in
+        CCList.fold_left prescan_generic_calls_in_exp state (Typed.callExplicitArgs params)
+    | _ ->
+        let visit state e = (prescan_generic_calls_in_exp state e, e) in
+        fst (Typed.foldMapExpChildren visit state e)
 
   (* ========== Expression and Statement Processing ========== *)
 
@@ -637,11 +613,7 @@ module Make (T : TYPECHECKER) = struct
 
   and process_exp_list (iargs : Args.args) (env : env) (state : instantiation_state) (l : Typed.exp list) :
       env * instantiation_state * Typed.exp list =
-    let process (env, state) e =
-      let env, state, e = process_exp_instantiation iargs env state e in
-      ((env, state), e)
-    in
-    let (env, state), l = CCList.fold_left_map process (env, state) l in
+    let (env, state), l = CCList.fold_left_map (threaded (process_exp_instantiation iargs)) (env, state) l in
     (env, state, l)
 
   (* The specialization of the generic function for a call: an existing one or a new one. When
@@ -867,35 +839,6 @@ module Make (T : TYPECHECKER) = struct
               (env, state, processed_args)
         in
         (env, state, {e with e= ECall {instance; path; args= final_args}})
-    | EOp (op, e1, e2) ->
-        let env, state, e1 = process_exp_instantiation iargs env state e1 in
-        let env, state, e2 = process_exp_instantiation iargs env state e2 in
-        (env, state, {e with e= EOp (op, e1, e2)})
-    | EUnOp (op, e1) ->
-        let env, state, e1 = process_exp_instantiation iargs env state e1 in
-        (env, state, {e with e= EUnOp (op, e1)})
-    | EIf {cond; then_; else_} ->
-        let env, state, cond = process_exp_instantiation iargs env state cond in
-        let env, state, then_ = process_exp_instantiation iargs env state then_ in
-        let env, state, else_ = process_exp_instantiation iargs env state else_ in
-        (env, state, {e with e= EIf {cond; then_; else_}})
-    | EIndex {e= arr; index} ->
-        let env, state, arr = process_exp_instantiation iargs env state arr in
-        let env, state, index = process_exp_instantiation iargs env state index in
-        (env, state, {e with e= EIndex {e= arr; index}})
-    | EArray elems ->
-        let env, state, elems = process_exp_list iargs env state elems in
-        (env, state, {e with e= EArray elems})
-    | ETuple elems ->
-        let env, state, elems = process_exp_list iargs env state elems in
-        (env, state, {e with e= ETuple elems})
-    | EMember (e1, m) ->
-        let env, state, e1 = process_exp_instantiation iargs env state e1 in
-        (env, state, {e with e= EMember (e1, m)})
-    | ERecord {elems} ->
-        let names, values = CCList.split elems in
-        let env, state, values = process_exp_list iargs env state values in
-        (env, state, {e with e= ERecord {elems= CCList.combine names values}})
     | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
         process_companion_call iargs env state e instance companion_name parent_generic_path args
     | ETypeIntrinsic {intrinsic; type_param} ->
@@ -906,7 +849,24 @@ module Make (T : TYPECHECKER) = struct
           (Printf.sprintf "Type intrinsic '%s('%s)' was not resolved - it must be used inside a generic function"
              intrinsic_name type_param )
           e.loc
-    | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ | EConst _ | EEnum _ ->
+    | EOp _
+    | EUnOp _
+    | EIf _
+    | EIndex _
+    | EArray _
+    | ETuple _
+    | EMember _
+    | ERecord _
+    | EUnit
+    | EBool _
+    | EInt _
+    | EReal _
+    | EFixed _
+    | EString _
+    | EId _
+    | EConst _
+    | EEnum _ ->
+        let (env, state), e = Typed.foldMapExpChildren (threaded (process_exp_instantiation iargs)) (env, state) e in
         (env, state, e)
 
   and process_companion_call (iargs : Args.args) (env : env) (state : instantiation_state) (e : Typed.exp)
@@ -1123,59 +1083,24 @@ module Make (T : TYPECHECKER) = struct
 
   and process_lexp_instantiation (iargs : Args.args) (env : env) (state : instantiation_state) (l : Typed.lexp) :
       env * instantiation_state * Typed.lexp =
-    match l.l with
-    | LWild | LId _ ->
-        (env, state, l)
-    | LMember (le, m) ->
-        let env, state, le = process_lexp_instantiation iargs env state le in
-        (env, state, {l with l= LMember (le, m)})
-    | LIndex {e= le; index} ->
-        let env, state, le = process_lexp_instantiation iargs env state le in
-        let env, state, index = process_exp_instantiation iargs env state index in
-        (env, state, {l with l= LIndex {e= le; index}})
-    | LTuple elems ->
-        let process (env, state) le =
-          let env, state, le = process_lexp_instantiation iargs env state le in
-          ((env, state), le)
-        in
-        let (env, state), elems = CCList.fold_left_map process (env, state) elems in
-        (env, state, {l with l= LTuple elems})
+    let (env, state), l =
+      Typed.foldMapLexpChildren
+        ~exp:(threaded (process_exp_instantiation iargs))
+        ~lexp:(threaded (process_lexp_instantiation iargs))
+        (env, state) l
+    in
+    (env, state, l)
 
   and process_stmt_instantiation (iargs : Args.args) (env : env) (state : instantiation_state) (s : Typed.stmt) :
       env * instantiation_state * Typed.stmt =
-    match s.s with
-    | StmtVal _ | StmtMem _ ->
-        (env, state, s)
-    | StmtBind (lhs, rhs) ->
-        let env, state, lhs = process_lexp_instantiation iargs env state lhs in
-        let env, state, rhs = process_exp_instantiation iargs env state rhs in
-        (env, state, {s with s= StmtBind (lhs, rhs)})
-    | StmtReturn e ->
-        let env, state, e = process_exp_instantiation iargs env state e in
-        (env, state, {s with s= StmtReturn e})
-    | StmtIf (cond, then_, else_opt) ->
-        let env, state, cond = process_exp_instantiation iargs env state cond in
-        let env, state, then_ = process_stmt_instantiation iargs env state then_ in
-        let env, state, else_opt =
-          match else_opt with
-          | None ->
-              (env, state, None)
-          | Some else_ ->
-              let env, state, else_ = process_stmt_instantiation iargs env state else_ in
-              (env, state, Some else_)
-        in
-        (env, state, {s with s= StmtIf (cond, then_, else_opt)})
-    | StmtWhile (cond, body) ->
-        let env, state, cond = process_exp_instantiation iargs env state cond in
-        let env, state, body = process_stmt_instantiation iargs env state body in
-        (env, state, {s with s= StmtWhile (cond, body)})
-    | StmtBlock stmts ->
-        let process (env, state) s =
-          let env, state, s = process_stmt_instantiation iargs env state s in
-          ((env, state), s)
-        in
-        let (env, state), stmts = CCList.fold_left_map process (env, state) stmts in
-        (env, state, {s with s= StmtBlock stmts})
+    let (env, state), s =
+      Typed.foldMapStmtChildren
+        ~exp:(threaded (process_exp_instantiation iargs))
+        ~lexp:(threaded (process_lexp_instantiation iargs))
+        ~stmt:(threaded (process_stmt_instantiation iargs))
+        (env, state) s
+    in
+    (env, state, s)
 
   (* ========== Function Definition Processing ========== *)
 
