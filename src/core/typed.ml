@@ -810,6 +810,20 @@ let rec resolveTypeIntrinsicsInExp (type_substitution_map : (string * type_) lis
   | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ | EConst _ | EEnum _ ->
       e
 
+(** Resolves type intrinsics in the indices of a left-hand side expression. *)
+and resolveTypeIntrinsicsInLexp (type_substitution_map : (string * type_) list) (l : lexp) : lexp =
+  match l.l with
+  | LWild | LId _ ->
+      l
+  | LMember (e, member_name) ->
+      {l with l= LMember (resolveTypeIntrinsicsInLexp type_substitution_map e, member_name)}
+  | LIndex {e; index} ->
+      let e = resolveTypeIntrinsicsInLexp type_substitution_map e in
+      let index = resolveTypeIntrinsicsInExp type_substitution_map index in
+      {l with l= LIndex {e; index}}
+  | LTuple lexps ->
+      {l with l= LTuple (CCList.map (resolveTypeIntrinsicsInLexp type_substitution_map) lexps)}
+
 (** Resolves type intrinsics in a statement tree. *)
 and resolveTypeIntrinsicsInStmt (type_substitution_map : (string * type_) list) (s : stmt) : stmt =
   match s.s with
@@ -818,6 +832,7 @@ and resolveTypeIntrinsicsInStmt (type_substitution_map : (string * type_) list) 
   | StmtMem (_, _) ->
       s
   | StmtBind (lhs, rhs) ->
+      let lhs = resolveTypeIntrinsicsInLexp type_substitution_map lhs in
       let rhs = resolveTypeIntrinsicsInExp type_substitution_map rhs in
       {s with s= StmtBind (lhs, rhs)}
   | StmtReturn e ->

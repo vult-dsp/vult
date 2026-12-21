@@ -293,6 +293,7 @@ let interpreter =
   ; ("generics_companion_instances.vult", 1123)
   ; ("generics_tuple_return.vult", 42)
   ; ("recursive_late_state.vult", 14)
+  ; ("generics_lhs_intrinsic.vult", 10)
   ; ("generics_lhs_index_call.vult", 600)
   ; ("generics_multiple_types.vult", 600)
   ; ("generics_nested.vult", 600)

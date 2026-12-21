@@ -1,0 +1,10 @@
+// Type intrinsics are resolved in the left-hand side of assignments too
+fun f(x : 't) : int {
+   mem a : array(int, 3);
+   a[int(typedefault('t)) + 1] = 5;
+   return a[1];
+}
+
+fun main() : int {
+   return f(1.0) + f(2); // 10
+}
