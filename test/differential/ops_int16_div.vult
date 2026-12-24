@@ -1,0 +1,3 @@
+// Division of int16 values.
+fun small_div(a:int, b:int) : int return int(int16(a) / int16(b));
+fun small_mod(a:int, b:int) : int return int(int16(a) % int16(b));

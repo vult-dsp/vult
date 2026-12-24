@@ -1,0 +1,10 @@
+// Records modified by the functions that receive them.
+type pair { val a:int; val b:int; }
+
+fun change(p:pair, n:int) { p.a = p.a + n; p.b = p.a - p.b; }
+fun records(a:int, b:int) : int {
+   val p = { a = a, b = b };
+   change(p, 3);
+   change(p, b);
+   return p.a * 100 + p.b;
+}

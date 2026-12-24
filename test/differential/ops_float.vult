@@ -1,0 +1,5 @@
+// Real builtins without a fixed-point version.
+fun ceiling(x:real, y:real) : real return ceil(x) + 0.25 * ceil(y);
+fun inverse(x:real, y:real) : real return asin(clip(x, -1.0, 1.0)) + acos(clip(y, -1.0, 1.0));
+fun arctan(x:real, y:real) : real return atan(x) + atan2(x, y);
+fun logarithm(x:real, y:real) : real return log(abs(x) + 1.0) + log10(abs(y) + 1.0);

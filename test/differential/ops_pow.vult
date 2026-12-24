@@ -1,0 +1,2 @@
+// pow has no fixed-point version and is missing in some backends.
+fun power(x:real, y:real) : real return pow(abs(x), y);

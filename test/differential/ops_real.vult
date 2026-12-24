@@ -1,0 +1,23 @@
+// Real operators, builtins and casts with operands that are only known at run time.
+fun add(x:real, y:real) : real return x + y;
+fun sub(x:real, y:real) : real return x - y;
+fun mul(x:real, y:real) : real return x * y;
+fun div(x:real, y:real) : real return x / y;
+fun mod(x:real, y:real) : real return x % y;
+fun neg(x:real, y:real) : real return -x - -y;
+fun precedence(x:real, y:real) : real return x - (y - x) * 2.0 - (x + y) / 4.0;
+fun minimum(x:real, y:real) : real return min(x, y);
+fun maximum(x:real, y:real) : real return max(x, y);
+fun clipped(x:real, y:real) : real return clip(x, -1.0, 1.0) + clip(y, 0.0, 0.5);
+fun absolute(x:real, y:real) : real return abs(x) + 2.0 * abs(y);
+fun floored(x:real, y:real) : real return floor(x) + 0.25 * floor(y);
+fun sines(x:real, y:real) : real return sin(x) + cos(y);
+fun tangent(x:real, _y:real) : real return tan(x * 0.25);
+fun hyperbolic(x:real, y:real) : real return tanh(x) + sinh(y * 0.5) + cosh(x * 0.5);
+fun exponential(x:real, _y:real) : real return exp(x * 0.5);
+fun root(x:real, _y:real) : real return sqrt(abs(x));
+fun choose(x:real, y:real) : real return if x > y then x else y * 0.5;
+fun to_int(x:real, y:real) : int return int(x) + 100 * int(y);
+fun int_floor(x:real, _y:real) : int return int(floor(x));
+fun round_trip(x:real, y:real) : real return real(int(x)) + real(x > y);
+fun to_bool(x:real, y:real) : int return int(bool(x)) + 2 * int(bool(y));

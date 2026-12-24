@@ -1,0 +1,2 @@
+// Casts from real to int16.
+fun to_int16(x:real, _y:real) : int return int(int16(x));

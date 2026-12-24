@@ -1485,6 +1485,7 @@ let suite =
        ; TableRegressionTest.get ()
        ; InterpretPerf.get perf_files
        ; Interpret.get interpreter
+       ; Differential.get Differential.known_bugs (Differential.operators @ Differential.selfChecking interpreter)
        ; EvalGenericTest.get ()
        ; RenderTest.get ()
        ; LspTest.get () ]

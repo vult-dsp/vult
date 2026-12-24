@@ -1,0 +1,29 @@
+// Control flow, state, arrays and tuples driven by run-time values.
+fun count(n:int) : int { mem c; c = c + n; return c; }
+fun edge(x:int) : bool { mem last; val r = x <> last; last = x; return r; }
+
+fun counters(a:int, b:int) : int {
+   val i = 0;
+   val total = 0;
+   while (i < 10) {
+      total = total + one:count(a) * 2 - two:count(b);
+      if (edge(i / 3)) total = total + 1;
+      i = i + 1;
+   }
+   return total;
+}
+fun arrays(a:int, b:int) : int {
+   val data = [1, 2, 3, 4, 5, 6, 7, 8];
+   val i = 0;
+   while (i < size(data)) {
+      data[i] = data[i] * a + data[(i + 1) % 8] - b;
+      i = i + 1;
+   }
+   return data[0] + 3 * data[3] - data[7];
+}
+fun swap(a:int, b:int) : int {
+   val x, y = a, b;
+   x, y = y, x + y;
+   x, y = y - x, x;
+   return x * 100 + y;
+}

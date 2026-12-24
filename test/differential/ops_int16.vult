@@ -1,0 +1,4 @@
+// Casts and operators of int16 values.
+fun small_add(a:int, b:int) : int return int(int16(a) + int16(b));
+fun small_mul(a:int, b:int) : int return int(int16(a) * int16(b));
+fun small_neg(a:int, b:int) : int return int(-int16(a)) - int(int16(b));

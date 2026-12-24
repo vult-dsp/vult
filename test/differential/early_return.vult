@@ -1,0 +1,10 @@
+// Returns from inside a loop that never ends by itself.
+fun early(a:int, b:int) : int {
+   val i = 0;
+   while (true) {
+      if (i * i > abs(a)) return i;
+      if (i > 20) return -b;
+      i = i + 1;
+   }
+   return -1;
+}

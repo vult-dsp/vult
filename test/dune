@@ -1,6 +1,6 @@
 (executable
  (name test)
- (modules Test Tcommon RandProg)
+ (modules Test Tcommon RandProg Differential)
  (libraries core util driver pparser vult_lsp oUnit str pla)
  (preprocess
   (pps pla.ppx))

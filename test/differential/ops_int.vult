@@ -1,0 +1,42 @@
+// Integer operators with operands that are only known at run time.
+fun add(a:int, b:int) : int return a + b;
+fun sub(a:int, b:int) : int return a - b;
+fun mul(a:int, b:int) : int return a * b;
+fun div(a:int, b:int) : int return a / b;
+fun mod(a:int, b:int) : int return a % b;
+fun neg(a:int, b:int) : int return -a - -b;
+fun div_mul(a:int, b:int) : int return a / b * b + a % b;
+fun nested_div(a:int, b:int) : int return (a / b) / 3 - a / (b * 3);
+fun half(a:int, b:int) : int return a / 2 + b / 4;
+fun mod_pow2(a:int, b:int) : int return a % 8 + 100 * (b % 2);
+fun bit_and(a:int, b:int) : int return a & b;
+fun bit_or(a:int, b:int) : int return a | b;
+fun shift_left(a:int, _b:int) : int return a << 3;
+fun shift_right(a:int, _b:int) : int return a >> 2;
+fun minimum(a:int, b:int) : int return min(a, b);
+fun maximum(a:int, b:int) : int return max(a, b);
+fun clipped(a:int, b:int) : int return clip(a, -5, 5) + 100 * clip(b, 0, 3);
+fun absolute(a:int, b:int) : int return abs(a) + 100 * abs(b);
+fun compare(a:int, b:int) : int {
+   val r = 0;
+   if (a < b) r = r + 1;
+   if (a <= b) r = r + 2;
+   if (a > b) r = r + 4;
+   if (a >= b) r = r + 8;
+   if (a == b) r = r + 16;
+   if (a <> b) r = r + 32;
+   return r;
+}
+fun logic(a:int, b:int) : int {
+   val p = a > 0;
+   val q = b > 0;
+   val r = 0;
+   if (p && q) r = r + 1;
+   if (p || q) r = r + 2;
+   if (not(p)) r = r + 4;
+   if (not(p && q) || p) r = r + 8;
+   if (p == q) r = r + 16;
+   return r;
+}
+fun choose(a:int, b:int) : int return if a > b then a - b else (if a == b then 1000 else b * 2);
+fun from_bool(a:int, b:int) : int return int(a > b) + 2 * int(bool(a));

@@ -1,0 +1,12 @@
+// Every function returns 0. They compare an operation with a constant operand, which the
+// optimization passes rewrite, with the same operation on an operand known only at run time.
+// They find errors that the interpreter and the generated code have in common.
+fun div_2(a:int, n:int) : int return a / 2 - a / n;
+fun div_8(a:int, n:int) : int return a / 8 - a / (n * 4);
+fun div_3(a:int, n:int) : int return a / 3 - a / (n + 1);
+fun mod_2(a:int, n:int) : int return a % 2 - a % n;
+fun mod_8(a:int, n:int) : int return a % 8 - a % (n * 4);
+fun mul_8(a:int, n:int) : int return a * 8 - a * (n * 4);
+fun mul_7(a:int, n:int) : int return a * 7 - a * (n + 5);
+fun div_mod(a:int, n:int) : int return a / n * n + a % n - a;
+fun div_neg(a:int, n:int) : int return a / -2 + a / n;
