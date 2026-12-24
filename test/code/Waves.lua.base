@@ -4,6 +4,7 @@
 local floor = math.floor
 
 -- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 Waves_sineTable1_chan_0 = {};
@@ -13,7 +14,7 @@ end
 
 function Waves_sineTable1(channel, index)
    if (channel == 0) then
-      return Waves_sineTable1_chan_0[((index % 256)) + 1]
+      return Waves_sineTable1_chan_0[(truncMod(index, 256)) + 1]
    end
    return 0.0
 end

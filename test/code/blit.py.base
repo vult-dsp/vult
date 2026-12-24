@@ -384,7 +384,7 @@ def Blit_pulse_train(_ctx, cv, phase):
    if (denominator <= 1e-18):
       out = 1.0
    else:
-      m_phase = ((pi_phase * float(_ctx.m)) % 1.0)
+      m_phase = math.fmod((pi_phase * float(_ctx.m)), 1.0)
       numerator = Tables_nsine(m_phase)
       out = (numerator / (denominator * _ctx.scale))
 

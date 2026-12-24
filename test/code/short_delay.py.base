@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
 def initializeArray(v, size):
     return [v for _ in range(size)]
 
@@ -127,10 +130,10 @@ def Short_delay_do(_ctx, x, time_in, feedback_in):
       if (_wrap_temp_0 == 22050):
          _wrap_temp_0 = 0
       else:
-         _wrap_temp_0 = (_wrap_temp_0 % 22050)
+         _wrap_temp_0 = intMod(_wrap_temp_0, 22050)
    else:
       if (_wrap_temp_0 <= -22050):
-         _wrap_temp_0 = (_wrap_temp_0 % 22050)
+         _wrap_temp_0 = intMod(_wrap_temp_0, 22050)
    x2 = _ctx.buffer[_wrap_temp_0]
    ret = (x1 + (decimal * (x2 + (-x1))))
    _ctx.write_pos = (1 + _ctx.write_pos)
@@ -138,10 +141,10 @@ def Short_delay_do(_ctx, x, time_in, feedback_in):
       if (_ctx.write_pos == 22050):
          _ctx.write_pos = 0
       else:
-         _ctx.write_pos = (_ctx.write_pos % 22050)
+         _ctx.write_pos = intMod(_ctx.write_pos, 22050)
    else:
       if (_ctx.write_pos <= -22050):
-         _ctx.write_pos = (_ctx.write_pos % 22050)
+         _ctx.write_pos = intMod(_ctx.write_pos, 22050)
    _ctx.buffer[_ctx.write_pos] = Saturate_process((x + (feedback * ret)))
    return ret
 

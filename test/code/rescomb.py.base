@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
 def initializeArray(v, size):
     return [v for _ in range(size)]
 
@@ -321,17 +324,17 @@ def Rescomb_delay(_ctx, x, cv):
       if (_ctx.write_pos == 675):
          _ctx.write_pos = 0
       else:
-         _ctx.write_pos = (_ctx.write_pos % 675)
+         _ctx.write_pos = intMod(_ctx.write_pos, 675)
    else:
       if (_ctx.write_pos <= -675):
-         _ctx.write_pos = (_ctx.write_pos % 675)
+         _ctx.write_pos = intMod(_ctx.write_pos, 675)
    _ctx.buffer[_ctx.write_pos] = x
    r_size = 675.0
-   r_index = (((-Util_cvToperiod(cv)) + float(_ctx.write_pos)) % r_size)
+   r_index = math.fmod(((-Util_cvToperiod(cv)) + float(_ctx.write_pos)), r_size)
    if (r_index < 0.0):
       r_index = (r_index + r_size)
-   t1 = (int(math.floor(r_index)) % 675)
-   t2 = ((1 + t1) % 675)
+   t1 = intMod(int(math.floor(r_index)), 675)
+   t2 = intMod((1 + t1), 675)
    decimal = (r_index + (-float(t1)))
    x1 = _ctx.buffer[t1]
    x2 = _ctx.buffer[t2]

@@ -6,6 +6,7 @@ local floor = math.floor
 
 -- Core runtime functions
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function Noise_pinker_type_alloc()
@@ -260,9 +261,9 @@ function Noise_pinker(_ctx, x)
 end
 
 function Noise_process(_ctx, color)
-   _ctx.x1 = ((7919 + (17389 * _ctx.x1)) % 32768)
+   _ctx.x1 = truncMod((7919 + (17389 * _ctx.x1)), 32768)
    local y1 = (3e-05 * (_ctx.x1))
-   _ctx.x2 = ((12553 + (27449 * _ctx.x2)) % 32768)
+   _ctx.x2 = truncMod((12553 + (27449 * _ctx.x2)), 32768)
    local y2 = (3e-05 * (_ctx.x2))
    local out = 0.0
    if (color > 0.5) then

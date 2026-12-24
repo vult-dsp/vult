@@ -1010,7 +1010,7 @@ this.Voice_4_controlChange = function (_ctx, control, value, _channel) {
       _ctx.flt_res = (0.007874 * (value));
    }
    if ((control == (46|0))) {
-      _ctx.flt_shape = ((value << (2|0)) / (127|0));
+      _ctx.flt_shape = (((value << (2|0)) / (127|0))|0);
    }
    if ((control == (47|0))) {
       _ctx.attack = (0.007874 * (value));

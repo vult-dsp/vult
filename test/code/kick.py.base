@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
 class Noise_pinker_type:
     __slots__ = ['w1']
     def __init__(self, w1=0.0):
@@ -326,9 +329,9 @@ def Noise_pinker(_ctx, x):
 
 
 def Noise_process(_ctx, color):
-   _ctx.x1 = ((7919 + (17389 * _ctx.x1)) % 32768)
+   _ctx.x1 = intMod((7919 + (17389 * _ctx.x1)), 32768)
    y1 = (3e-05 * float(_ctx.x1))
-   _ctx.x2 = ((12553 + (27449 * _ctx.x2)) % 32768)
+   _ctx.x2 = intMod((12553 + (27449 * _ctx.x2)), 32768)
    y2 = (3e-05 * float(_ctx.x2))
    out = 0.0
    if (color > 0.5):

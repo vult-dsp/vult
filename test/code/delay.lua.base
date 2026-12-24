@@ -36,6 +36,7 @@ local modf = math.modf
 
 -- Core runtime functions
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
 function Delay_smooth_type_alloc()
    local _ctx = {};
@@ -178,7 +179,7 @@ end
 
 function Delay_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = ((1 + _ctx.count) % n)
+   _ctx.count = truncMod((1 + _ctx.count), n)
    return ret
 end
 
@@ -193,7 +194,7 @@ function Delay_phasor(_ctx, pitch, reset)
    if reset then
       _ctx.phase = 0.0
    else
-      _ctx.phase = ((_ctx.phase + _ctx.rate) % 1.0)
+      _ctx.phase = truncMod((_ctx.phase + _ctx.rate), 1.0)
    end
    return _ctx.phase
 end
@@ -240,11 +241,11 @@ function Delay_delay(_ctx, x, time, feedback)
       if (_wrap_temp_0 == 30000) then
          _wrap_temp_0 = 0
       else
-         _wrap_temp_0 = (_wrap_temp_0 % 30000)
+         _wrap_temp_0 = truncMod(_wrap_temp_0, 30000)
       end
    else
       if (_wrap_temp_0 <= -30000) then
-         _wrap_temp_0 = (_wrap_temp_0 % 30000)
+         _wrap_temp_0 = truncMod(_wrap_temp_0, 30000)
       end
    end
    x2 = _ctx.buffer[(_wrap_temp_0) + 1]
@@ -254,11 +255,11 @@ function Delay_delay(_ctx, x, time, feedback)
       if (_ctx.write_pos == 30000) then
          _ctx.write_pos = 0
       else
-         _ctx.write_pos = (_ctx.write_pos % 30000)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 30000)
       end
    else
       if (_ctx.write_pos <= -30000) then
-         _ctx.write_pos = (_ctx.write_pos % 30000)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 30000)
       end
    end
    _ctx.buffer[_ctx.write_pos + 1] = (((x + (feedback * ret))) > (1.0) and (1.0) or (((x + (feedback * ret))) < (-1.0) and (-1.0) or ((x + (feedback * ret)))))

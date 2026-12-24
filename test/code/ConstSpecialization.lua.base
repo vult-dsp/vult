@@ -34,7 +34,7 @@ local lshift, rshift
 if isLuaJIT then
     local bit = require("bit")
     lshift = bit.lshift
-    rshift = bit.rshift
+    rshift = bit.arshift
 else
     -- Arithmetic fallback for standard Lua
     function lshift(a, b) return a * (2 ^ b) end

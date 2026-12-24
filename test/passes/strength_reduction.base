@@ -57,7 +57,7 @@ fun Strength_reduction_mul_pow2(const x : int) : int {
 }
 
 fun Strength_reduction_div_pow2(const x : int) : int {
-   return ((x : int) >> 2);
+   return ((x : int) / 4);
 }
 
 fun Strength_reduction_pow_two(const x : real) : real {

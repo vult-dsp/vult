@@ -2,6 +2,9 @@ import math
 
 # Runtime functions
 
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
 def initializeArray(v, size):
     return [v for _ in range(size)]
 
@@ -265,7 +268,7 @@ def Synth2_edge(_ctx, x):
 
 def Synth2_each(_ctx, n):
    ret = (_ctx.count == 0)
-   _ctx.count = ((1 + _ctx.count) % n)
+   _ctx.count = intMod((1 + _ctx.count), n)
    return ret
 
 

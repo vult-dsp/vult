@@ -1,5 +1,8 @@
 
 
+-- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
+
 Wav_file_ext_wave_chan_0 = {};
 function Wav_file_ext_wave_samples()
    return 600
@@ -7,7 +10,7 @@ end
 
 function Wav_file_ext_wave(channel, index)
    if (channel == 0) then
-      return Wav_file_ext_wave_chan_0[((index % 600)) + 1]
+      return Wav_file_ext_wave_chan_0[(truncMod(index, 600)) + 1]
    end
    return 0.0
 end
@@ -47,7 +50,7 @@ function Wav_file_default_type_alloc()
 end
 
 function Wav_file_index(_ctx)
-   _ctx.i = ((1 + _ctx.i) % Wav_file_ext_wave_samples())
+   _ctx.i = truncMod((1 + _ctx.i), Wav_file_ext_wave_samples())
    return _ctx.i
 end
 

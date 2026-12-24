@@ -4,6 +4,9 @@
 local sin = math.sin
 local exp = math.exp
 
+-- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
+
 function Synth1_smooth_type_alloc()
    local _ctx = {};
    _ctx.x = 0.0
@@ -101,7 +104,7 @@ end
 
 function Synth1_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = ((1 + _ctx.count) % n)
+   _ctx.count = truncMod((1 + _ctx.count), n)
    return ret
 end
 
@@ -116,7 +119,7 @@ function Synth1_phasor(_ctx, pitch, reset)
    if reset then
       _ctx.phase = 0.0
    else
-      _ctx.phase = ((_ctx.phase + _ctx.rate) % 1.0)
+      _ctx.phase = truncMod((_ctx.phase + _ctx.rate), 1.0)
    end
    return _ctx.phase
 end

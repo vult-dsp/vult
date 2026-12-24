@@ -860,7 +860,7 @@ def Blit_pulse_train(_ctx, cv, phase):
    if (denominator <= 1e-18):
       out = 1.0
    else:
-      m_phase = ((pi_phase * float(_ctx.m)) % 1.0)
+      m_phase = math.fmod((pi_phase * float(_ctx.m)), 1.0)
       numerator = Tables_nsine(m_phase)
       out = (numerator / (denominator * _ctx.scale))
 
@@ -1023,7 +1023,7 @@ def Voice_4_controlChange(_ctx, control, value, _channel):
    if (control == 45):
       _ctx.flt_res = (0.007874 * float(value))
    if (control == 46):
-      _ctx.flt_shape = ((value << 2) / 127)
+      _ctx.flt_shape = int((value << 2) / 127)
    if (control == 47):
       _ctx.attack = (0.007874 * float(value))
    if (control == 48):

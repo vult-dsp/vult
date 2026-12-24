@@ -34,6 +34,7 @@ local floor = math.floor
 local modf = math.modf
 
 -- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function Util_edge_type_alloc()
@@ -337,21 +338,21 @@ function Rescomb_delay(_ctx, x, cv)
       if (_ctx.write_pos == 675) then
          _ctx.write_pos = 0
       else
-         _ctx.write_pos = (_ctx.write_pos % 675)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 675)
       end
    else
       if (_ctx.write_pos <= -675) then
-         _ctx.write_pos = (_ctx.write_pos % 675)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 675)
       end
    end
    _ctx.buffer[_ctx.write_pos + 1] = x
    local r_size = 675.0
-   local r_index = (((-Util_cvToperiod(cv)) + (_ctx.write_pos)) % r_size)
+   local r_index = truncMod(((-Util_cvToperiod(cv)) + (_ctx.write_pos)), r_size)
    if (r_index < 0.0) then
       r_index = (r_index + r_size)
    end
-   local t1 = ((modf(floor(r_index))) % 675)
-   local t2 = ((1 + t1) % 675)
+   local t1 = truncMod((modf(floor(r_index))), 675)
+   local t2 = truncMod((1 + t1), 675)
    local decimal = (r_index + (-(t1)))
    local x1 = _ctx.buffer[(t1) + 1]
    local x2 = _ctx.buffer[(t2) + 1]

@@ -31,7 +31,9 @@ let runtime (stmts : prog) =
   let calls = Usage.calledFunctions stmts in
   let uses name = Util.Maps.Set.mem name calls in
   (* The replacements turn math builtins into math.* calls and random into random.random *)
-  let uses_math = uses "float_to_int" || Util.Maps.Set.exists (fun name -> CCString.prefix ~pre:"math." name) calls in
+  let uses_math =
+    uses "float_to_int" || uses "intMod" || Util.Maps.Set.exists (fun name -> CCString.prefix ~pre:"math." name) calls
+  in
   let uses_random = uses "random.random" || uses "irandom" in
   let import_math = if uses_math then {%pla|import math<#>|} else Pla.unit in
   let import_random = if uses_random then {%pla|import random<#>|} else Pla.unit in
@@ -42,6 +44,8 @@ let runtime (stmts : prog) =
     return float(i)<#>|})
     ; ("float_to_int", {%pla|<#>def float_to_int(i):
     return int(math.floor(i))<#>|})
+    ; ("intMod", {%pla|<#>def intMod(a, b):
+    return int(math.fmod(a, b))<#>|})
     ; ("initializeArray", {%pla|<#>def initializeArray(v, size):
     return [v for _ in range(size)]<#>|}) ]
     |> CCList.filter_map (fun (name, code) -> if uses name then Some code else None)
@@ -238,6 +242,11 @@ let rec print_exp (e : exp) =
       let e = print_exp e in
       let op = uoperator op in
       {%pla|(<#op#><#e#>)|}
+  (* '//' rounds down, int() rounds towards zero *)
+  | EOp (OpDiv, ({t= {t= TInt | TInt16; _}; _} as e1), e2) ->
+      let e1 = print_exp e1 in
+      let e2 = print_exp e2 in
+      {%pla|int(<#e1#> / <#e2#>)|}
   | EOp (op, e1, e2) ->
       let se1 = print_exp e1 in
       let se2 = print_exp e2 in

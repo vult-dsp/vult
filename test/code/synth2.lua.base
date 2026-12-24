@@ -37,6 +37,7 @@ local floor = math.floor
 
 -- Core runtime functions
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
 function Synth2_change_type_alloc()
    local _ctx = {};
@@ -213,7 +214,7 @@ end
 
 function Synth2_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = ((1 + _ctx.count) % n)
+   _ctx.count = truncMod((1 + _ctx.count), n)
    return ret
 end
 

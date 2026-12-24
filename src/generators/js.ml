@@ -235,6 +235,11 @@ let rec print_exp e =
       let e = print_exp e in
       let op = uoperator op in
       {%pla|(<#op#><#e#>)|}
+  (* '/' always gives a real, |0 rounds it towards zero *)
+  | EOp (OpDiv, ({t= {t= TInt | TInt16; _}; _} as e1), e2) ->
+      let e1 = print_exp e1 in
+      let e2 = print_exp e2 in
+      {%pla|((<#e1#> / <#e2#>)|0)|}
   | EOp (op, e1, e2) ->
       let se1 = print_exp e1 in
       let se2 = print_exp e2 in

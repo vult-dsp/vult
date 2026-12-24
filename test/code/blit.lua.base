@@ -12,7 +12,7 @@ local lshift, rshift
 if isLuaJIT then
     local bit = require("bit")
     lshift = bit.lshift
-    rshift = bit.rshift
+    rshift = bit.arshift
 else
     -- Arithmetic fallback for standard Lua
     function lshift(a, b) return a * (2 ^ b) end
@@ -21,6 +21,7 @@ end
 
 
 -- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function Util_edge_type_alloc()
@@ -388,7 +389,7 @@ function Blit_pulse_train(_ctx, cv, phase)
       out = 1.0
    else
       do
-         local m_phase = ((pi_phase * (_ctx.m)) % 1.0)
+         local m_phase = truncMod((pi_phase * (_ctx.m)), 1.0)
          local numerator = Tables_nsine(m_phase)
          out = (numerator / (denominator * _ctx.scale))
       end

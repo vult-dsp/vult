@@ -114,7 +114,7 @@ local lshift, rshift
 if isLuaJIT then
     local bit = require("bit")
     lshift = bit.lshift
-    rshift = bit.rshift
+    rshift = bit.arshift
 else
     -- Arithmetic fallback for standard Lua
     function lshift(a, b) return a * (2 ^ b) end
@@ -132,7 +132,13 @@ let core_runtime_functions =
   ; ( "int16"
     , {%pla|function int16(x)           local int_part,_ = math.modf(x) return math.max(-32768, math.min(32767, int_part)) end<#>|}
     )
-  ; ("intDiv", {%pla|function intDiv(a, b)       return math.floor(a / b) end<#>|})
+  ; ( "intDiv"
+    , {%pla|function intDiv(a, b)       local q = a / b if q < 0 then return 0 - math.floor(-q) end return math.floor(q) end<#>|}
+    )
+    (* The sign of % follows the divisor. Correcting it is much faster than math.fmod in LuaJIT. *)
+  ; ( "truncMod"
+    , {%pla|function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end<#>|}
+    )
   ; ( "clipValue"
     , {%pla|local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end<#>|}
     )

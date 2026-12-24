@@ -34,6 +34,7 @@ local floor = math.floor
 local modf = math.modf
 
 -- Core runtime functions
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function Short_delay_soft_type_alloc()
@@ -147,11 +148,11 @@ function Short_delay_do(_ctx, x, time_in, feedback_in)
       if (_wrap_temp_0 == 22050) then
          _wrap_temp_0 = 0
       else
-         _wrap_temp_0 = (_wrap_temp_0 % 22050)
+         _wrap_temp_0 = truncMod(_wrap_temp_0, 22050)
       end
    else
       if (_wrap_temp_0 <= -22050) then
-         _wrap_temp_0 = (_wrap_temp_0 % 22050)
+         _wrap_temp_0 = truncMod(_wrap_temp_0, 22050)
       end
    end
    x2 = _ctx.buffer[(_wrap_temp_0) + 1]
@@ -161,11 +162,11 @@ function Short_delay_do(_ctx, x, time_in, feedback_in)
       if (_ctx.write_pos == 22050) then
          _ctx.write_pos = 0
       else
-         _ctx.write_pos = (_ctx.write_pos % 22050)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 22050)
       end
    else
       if (_ctx.write_pos <= -22050) then
-         _ctx.write_pos = (_ctx.write_pos % 22050)
+         _ctx.write_pos = truncMod(_ctx.write_pos, 22050)
       end
    end
    _ctx.buffer[_ctx.write_pos + 1] = Saturate_process((x + (feedback * ret)))

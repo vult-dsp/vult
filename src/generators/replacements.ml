@@ -390,7 +390,19 @@ module Lua = struct
     |> Util.Maps.Set.of_list
 
   let op_to_fun (op : Core.Prog.operator) (e1 : type_) (e2 : type_) (ret : type_) =
-    match (op, e1.t, e2.t, ret.t) with OpDiv, TInt, TInt, TInt -> Some "intDiv" | _ -> None
+    match (op, e1.t, e2.t, ret.t) with
+    | OpDiv, TInt, TInt, TInt ->
+        Some "intDiv"
+    | OpDiv, TInt16, TInt16, TInt16 ->
+        Some "intDiv"
+    | OpMod, TInt, TInt, TInt ->
+        Some "truncMod"
+    | OpMod, TInt16, TInt16, TInt16 ->
+        Some "truncMod"
+    | OpMod, TReal, TReal, TReal ->
+        Some "truncMod"
+    | _ ->
+        None
 
   let fun_to_fun (path : string) (args : type_ list) (ret : type_) =
     let args = CCList.map (fun (t : type_) -> t.t) args in
@@ -647,7 +659,15 @@ module Python = struct
     |> Util.Maps.Set.of_list
 
   let op_to_fun (op : Core.Prog.operator) (e1 : type_) (e2 : type_) (ret : type_) =
-    match (op, e1.t, e2.t, ret.t) with _ -> None
+    match (op, e1.t, e2.t, ret.t) with
+    | OpMod, TInt, TInt, TInt ->
+        Some "intMod"
+    | OpMod, TInt16, TInt16, TInt16 ->
+        Some "intMod"
+    | OpMod, TReal, TReal, TReal ->
+        Some "math.fmod"
+    | _ ->
+        None
 
   let fun_to_fun (path : string) (args : type_ list) (ret : type_) =
     let args = CCList.map (fun (t : type_) -> t.t) args in

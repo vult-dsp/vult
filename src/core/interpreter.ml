@@ -481,9 +481,9 @@ let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   | OpLsh, DInt16 a, DInt16 b ->
       DInt16 (max (-32768) (min 32767 (a lsl b)))
   | OpRsh, DInt a, DInt b ->
-      DInt (a lsr b)
+      DInt (a asr b)
   | OpRsh, DInt16 a, DInt16 b ->
-      DInt16 (a lsr b)
+      DInt16 (a asr b)
   | OpMod, DReal a, DReal b ->
       DReal (Stdlib.mod_float a b)
   | _ ->

@@ -5,13 +5,16 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
 Waves_sineTable1_chan_0 = {}
 def Waves_sineTable1_samples():
    return 256
 
 def Waves_sineTable1(channel, index):
    if (channel == 0):
-      return Waves_sineTable1_chan_0[(index % 256)]
+      return Waves_sineTable1_chan_0[intMod(index, 256)]
    return 0.0
 
 

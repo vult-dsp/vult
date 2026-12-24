@@ -1317,10 +1317,7 @@ module StrengthReduction = struct
     | {e= EOp (OpMul, {e= EInt n; _}, e2); t= {t= TInt; _}; loc} when is_power_of_two n ->
         let shift_amount = log2 n in
         (reapply state, {e= EOp (OpLsh, e2, C.eint ~loc shift_amount); t= e.t; loc})
-    (* x / 2^n -> x >> n (for positive integers only, to preserve sign behavior) *)
-    | {e= EOp (OpDiv, e1, {e= EInt n; _}); t= {t= TInt; _}; loc} when is_power_of_two n ->
-        let shift_amount = log2 n in
-        (reapply state, {e= EOp (OpRsh, e1, C.eint ~loc shift_amount); t= e.t; loc})
+    (* x / 2^n is not x >> n: the division rounds towards zero and the shift rounds down *)
     (* Removed x + x -> x * 2 transformation as it causes issues with constant propagation *)
     (* x + (-x) -> 0 (the canonical form of x - x, preserve type) *)
     | {e= EOp (OpAdd, e1, {e= EUnOp (UOpNeg, e2); _}); _} when Compare.exp e1 e2 = 0 && isSimpleValue e1 -> (
