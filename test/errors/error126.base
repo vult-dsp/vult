@@ -1,0 +1,69 @@
+A type with the name 'uint' could not be found. Did you mean 'int'?
+// Independent errors are all reported
+type bad { val x : uint; }
+                   ^^^^
+
+This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
+fun a(x : real) : real {
+   val y = x * 2;
+               ^
+
+This expression has type 'int' but 'real' was expected. Write it as '1.0'.
+   val y = x * 2;
+   val z : real = 1;
+                  ^
+
+Undefined symbol 'undefined1'. Check spelling or ensure it's declared before use
+   val w = y + 1;
+   return z + undefined1;
+              ^^^^^^^^^^
+
+This expression has type 'real' but 'bool' was expected. Use a comparison, for example 'x <> 0'.
+}
+fun b(x : real) { if (x) { val q = nofun(x); } return x + 1; }
+                      ^
+
+A function with the name 'nofun' could not be found
+}
+fun b(x : real) { if (x) { val q = nofun(x); } return x + 1; }
+                                   ^^^^^
+
+This expression has type 'int' but 'real' was expected. Write '1' as '1.0'.
+}
+fun b(x : real) { if (x) { val q = nofun(x); } return x + 1; }
+                                                          ^
+
+The field 'y' is not part of the type 'Error126_good'
+fun d(p : bad) { return p.x + 1; }
+fun e(p : good) { return p.y; }
+                           ^
+
+This expression has type 'bool' but 'real' was expected
+fun e(p : good) { return p.y; }
+fun f(x : real) : real { return a(true); }
+                                  ^^^^
+
+A function with the name 'foo' could not be found
+fun f(x : real) : real { return a(true); }
+constant k = foo();
+             ^^^
+
+This expression has type 'real' but 'int' was expected. Both operands need the same type: convert the integer with 'real(...)'.
+fun g() { return k + 1; }
+fun h(n : int) { match (n) { 1 -> return n * 2.0; _ -> return m; } }
+                                             ^^^
+
+Undefined symbol 'm'. Check spelling or ensure it's declared before use
+fun g() { return k + 1; }
+fun h(n : int) { match (n) { 1 -> return n * 2.0; _ -> return m; } }
+                                                              ^
+
+This expression has type 'real' but 'int' was expected. Both operands need the same type: convert the integer with 'real(...)'.
+fun h(n : int) { match (n) { 1 -> return n * 2.0; _ -> return m; } }
+fun i1(x : real) : real { mem s; iter (i, x) { s = s + 1; } return s * 1.0; }
+                                          ^
+
+This expression has type 'real' but 'int' was expected. Both operands need the same type: convert the integer with 'real(...)'.
+fun h(n : int) { match (n) { 1 -> return n * 2.0; _ -> return m; } }
+fun i1(x : real) : real { mem s; iter (i, x) { s = s + 1; } return s * 1.0; }
+                                                                       ^^^

@@ -180,6 +180,11 @@ let checkTopStmt subst includes (s : top_stmt) =
   | _ ->
       ()
 
-(* Checks the tables of the modules, raising the first error *)
+(* Checks the tables of the modules, raising the errors of all of them *)
 let check (subst : Subst.t) (includes : string list) (modules : (string * top_stmt list) list) : unit =
-  CCList.iter (fun (_, stmts) -> CCList.iter (checkTopStmt subst includes) stmts) modules
+  let errorsOf s = try checkTopStmt subst includes s ; [] with Util.Error.Errors errors -> errors in
+  match CCList.concat_map (fun (_, stmts) -> CCList.concat_map errorsOf stmts) modules with
+  | [] ->
+      ()
+  | errors ->
+      raise (Util.Error.Errors errors)

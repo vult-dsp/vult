@@ -54,6 +54,21 @@ let rec syntax_has_return (stmt : Syntax.stmt) : bool =
 (* The type with the bindings of its variables followed *)
 let resolve (env : env) (t : type_) : type_ = Subst.walk env.subst t
 
+(* Whether all the parts of the type are already decided *)
+let isKnownType (env : env) (t : type_) : bool =
+  let rec known (t : type_) =
+    match t.tx with
+    | TENoReturn _ | TEUnbound _ | TEOption _ ->
+        false
+    | TEId _ | TESize _ ->
+        true
+    | TEComposed (_, elems) ->
+        CCList.for_all known elems
+    | TEFunction (args, ret) ->
+        CCList.for_all known (ret :: args)
+  in
+  known (Subst.zonk env.subst t)
+
 let printType (env : env) (t : type_) : Pla.t = Subst.printType env.subst t
 
 let isConst (env : env) (t : type_) : bool = Subst.isConst env.subst t
@@ -1311,7 +1326,67 @@ and stmt_with_generics (env : env) (generic_params : string list) (return : type
   (* Use the same stmt function but with our generic-aware dexp *)
   stmt_generic env dexp_generic return s
 
+(* Checks a statement and continues with the next one if it has an error. The conditions of the
+   compound statements are recovered separately from the statements inside them. *)
 and stmt_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)
+    (s : Syntax.stmt) : env * stmt list =
+  match s.s with
+  | SStmtVal _ | SStmtMem _ | SStmtBind _ | SStmtReturn _ -> (
+    match skipUnknown env s (fun env -> checked_stmt env dexp_func return s) with
+    | env, Some stmts ->
+        (env, stmts)
+    | env, None ->
+        (declareUnknown env dexp_func s, []) )
+  | SStmtError | SStmtBlock _ | SStmtIf _ | SStmtWhile _ | SStmtIter _ | SStmtMatch _ ->
+      checked_stmt env dexp_func return s
+
+(* Runs the check of a statement, unless it uses names that are unknown because of other error *)
+and skipUnknown : 'a. env -> Syntax.stmt -> (env -> env * 'a) -> env * 'a option =
+ fun env s check ->
+  if Env.isAnyUnknown env (fun () -> Mentions.inStmt s) then (Env.setIncomplete env true, None)
+  else Env.attempt env check
+
+(* Registers the variables of a statement that was not checked. The ones that have a known type can
+   still be used. *)
+and declareUnknown (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (s : Syntax.stmt) : env
+    =
+  let rec isAnnotated (d : Syntax.dexp) =
+    match d.d with
+    | SDTyped _ | SDWild ->
+        true
+    | SDGroup d ->
+        isAnnotated d
+    | SDTuple elems ->
+        CCList.for_all isAnnotated elems
+    | SDId _ ->
+        false
+  in
+  let declare (d : Syntax.dexp) kind =
+    let unknown () = Env.addUnknownVariables env (CCList.map fst (Mentions.declaredNames d)) in
+    if isAnnotated d then match dexp_func env d kind with env, _ -> env | exception Error.Errors _ -> unknown ()
+    else unknown ()
+  in
+  let hasKnownType name =
+    match Env.lookVar env name s.loc with var -> isKnownType env var.t | exception Error.Errors _ -> false
+  in
+  match s.s with
+  | SStmtVal (d, _) ->
+      declare d LocalVal
+  | SStmtMem (d, _, tags) ->
+      declare d (LocalMem tags)
+  | SStmtBind (l, _) ->
+      Env.addUnknownVariables env (CCList.filter (fun name -> not (hasKnownType name)) (Mentions.writtenNames l))
+  | SStmtError | SStmtBlock _ | SStmtReturn _ | SStmtIf _ | SStmtWhile _ | SStmtIter _ | SStmtMatch _ ->
+      env
+
+(* Checks the condition of a compound statement. When it is wrong, the statement is replaced by a
+   block, so that the statements inside it are still checked. *)
+and condition (env : env) (s : Syntax.stmt) (cond : Syntax.exp) : env * exp option =
+  skipUnknown env s (fun env ->
+      let env, cond = exp env cond in
+      (unifyFreshExpRaise env (C.bool ~loc:s.loc) cond, cond) )
+
+and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)
     (s : Syntax.stmt) : env * stmt list =
   match s with
   | {s= SStmtError; _} ->
@@ -1352,8 +1427,7 @@ and stmt_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
       let env = unifyExpRaise env return e in
       (env, [{s= StmtReturn e; loc}])
   | {s= SStmtIf (cond, then_, else_); loc} ->
-      let env, cond = exp env cond in
-      let env = unifyFreshExpRaise env (C.bool ~loc) cond in
+      let env, cond = condition env s cond in
       let env, then_ = stmt_generic env dexp_func return then_ in
       let env, else_ =
         match else_ with
@@ -1363,18 +1437,25 @@ and stmt_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
             let env, else_ = stmt_generic env dexp_func return else_ in
             (env, Some (stmt_block else_))
       in
-      (env, [{s= StmtIf (cond, stmt_block then_, else_); loc}])
+      let stmts =
+        match cond with
+        | Some cond ->
+            [{s= StmtIf (cond, stmt_block then_, else_); loc}]
+        | None ->
+            then_ @ Option.to_list else_
+      in
+      (env, stmts)
   | {s= SStmtWhile (cond, body); loc} ->
-      let env, cond = exp env cond in
-      let env = unifyFreshExpRaise env (C.bool ~loc) cond in
+      let env, cond = condition env s cond in
       let env, body = stmt_generic env dexp_func return body in
-      (env, [{s= StmtWhile (cond, stmt_block body); loc}])
+      let stmts = match cond with Some cond -> [{s= StmtWhile (cond, stmt_block body); loc}] | None -> body in
+      (env, stmts)
   | {s= SStmtIter {id= name, id_loc; value; body}; loc} ->
       let env, while_s = makeIterWhile env name id_loc value body loc in
       stmt_generic env dexp_func return while_s
-  | {s= SStmtMatch {e; first_case; other_cases}; _} ->
-      let if_stmt = makeIfOfMatch env e first_case other_cases in
-      stmt_generic env dexp_func return if_stmt
+  | {s= SStmtMatch {e; first_case; other_cases}; _} -> (
+      let env, if_stmt = Env.attempt env (fun env -> (env, makeIfOfMatch env e first_case other_cases)) in
+      match if_stmt with Some if_stmt -> stmt_generic env dexp_func return if_stmt | None -> (env, []) )
 
 and stmt_list_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)
     (stmts : Syntax.stmt list) : env * stmt list =
@@ -1499,31 +1580,55 @@ let reportReturnTypeMismatch (env : env) is_placeholder loc (specified_ret : typ
    handler required by the templates, so they are not reported when unused *)
 let isStub (body : Syntax.stmt) : bool = match body.s with SStmtBlock [] -> true | _ -> false
 
+(* Whether the type of the function does not depend on its body *)
+let hasCompleteSignature (def : Syntax.function_def) : bool =
+  Option.is_some def.t && CCList.for_all (fun (_, t, _) -> Option.is_some t) def.args
+
+(* Checks the body of a function. If a part of it was not checked, the function is unknown unless its
+   type is completely declared. *)
+let function_body (env : env) (ret : type_) (def : Syntax.function_def) (specified_ret : type_ option) : env * stmt list
+    =
+  let outer_incomplete = Env.isIncomplete env in
+  let env, body = stmt (Env.setIncomplete env false) ret def.body in
+  let incomplete = Env.isIncomplete env in
+  let env = if incomplete && not (hasCompleteSignature def) then Env.addUnknownDeclarations env [def.name] else env in
+  let is_placeholder = Ptags.has def.tags "placeholder" in
+  let checkReturn env = (reportReturnTypeMismatch env is_placeholder def.loc specified_ret def.body ret, ()) in
+  let env = if incomplete then env else fst (Env.attempt env checkReturn) in
+  (Env.setIncomplete env (outer_incomplete || Env.isIncomplete env), body)
+
 let rec function_def (iargs : Args.args) (env : env) (def : Syntax.function_def) : env * (function_def * stmt) =
   let env, specified_ret = getReturnType env def.t in
   let env, ret = bodyReturnType env specified_ret def.loc in
   let env, args = convertArguments env def.args in
   let env, path, t = Env.enterFunction env def.name args ret def.loc in
-  let env, body = stmt env ret def.body in
+  let env, body = function_body env ret def specified_ret in
   let env = if isStub def.body then env else Env.reportUnusedArguments env in
   let env = Env.exitFunction env in
   let next = addGeneratedFunctions def.tags def.name def.next in
   let env, next = function_def_opt iargs env next in
-  let env = registerMultiReturnMem env path t def.loc in
+  let env, _ = Env.attempt env (fun env -> (registerMultiReturnMem env path t def.loc, ())) in
   let env = customInitializer env def.tags path in
   let is_root = isRoot iargs path || isPdRoot iargs def.tags in
-  let is_placeholder = Ptags.has def.tags "placeholder" in
-  let env = reportReturnTypeMismatch env is_placeholder def.loc specified_ret def.body ret in
   (env, ({name= path; args; t; loc= def.loc; tags= def.tags; next; is_root}, stmt_block body))
 
 and function_def_opt (iargs : Args.args) (env : env) def_opt =
   match def_opt with
   | None ->
       (env, None)
-  | Some def ->
-      let env = Env.addAliasToContext env def.name def.loc in
-      let env, def_body = function_def iargs env def in
-      (env, Some def_body)
+  | Some def -> (
+      let checkCompanion env =
+        let env = Env.addAliasToContext env def.name def.loc in
+        function_def iargs env def
+      in
+      let unknown env = Env.addUnknownDeclarations (Env.setIncomplete env true) (Mentions.functionNames def) in
+      if Env.isAnyUnknown env (fun () -> Mentions.inSignature def.args def.t) then (unknown env, None)
+      else
+        match Env.attempt env checkCompanion with
+        | env, Some def_body ->
+            (env, Some def_body)
+        | env, None ->
+            (unknown env, None) )
 
 (* Marks the arguments listed in the tag @[mutable] as mutable or constant *)
 let applyMutableTag (env : env) (args : Typed.arg list) (tags : Typed.tag list) : env =
@@ -1888,11 +1993,12 @@ let rejectUnsizedExternalArgs (def : Syntax.ext_def) : unit =
 
 (* Typechecks the function as a regular one, with the unknown sizes left to inference, so the errors
    and warnings of its body are reported even when no call instantiates it. Only the warnings are
-   kept: the specializations are typechecked again when instantiated. *)
+   and the state of the recovery are kept: the specializations are typechecked again when
+   instantiated. *)
 let checkSizeGenericBody (iargs : Args.args) (env : env) (def : Syntax.function_def) : env =
   let checked = Env.createContextForFunction env def.name def.loc in
   let checked, _ = function_def iargs checked (withInferredArraySizes def) in
-  {env with warnings= checked.warnings}
+  {env with warnings= checked.warnings; recovery= checked.recovery}
 
 let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * top_stmt list =
   match s with
@@ -1900,7 +2006,8 @@ let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * t
       failwith "Parser error"
   | {top= STopFunction def; loc} when hasUnsizedArrayArgs def ->
       let env = if has_generic_params def then env else checkSizeGenericBody iargs env def in
-      top_stmt iargs env {top= STopFunction (withGenericArraySizes def); loc}
+      if Env.isIncomplete env then (Env.addUnknownDeclarations env (Mentions.functionNames def), [])
+      else top_stmt iargs env {top= STopFunction (withGenericArraySizes def); loc}
   | {top= STopFunction def; loc} when has_generic_params def ->
       (* Store generic function and emit placeholder to mark where specializations go *)
       let env, generic_func = create_generic_function env def in
@@ -1909,10 +2016,12 @@ let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * t
   | {top= STopFunction def; _} ->
       let env = Env.createContextForFunction env def.name def.loc in
       let env, (def, body) = function_def iargs env def in
-      let env, def = insertContextArgument env def in
-      let env, (def, body) = addContextToChainCalls env (def, body) in
-      let env = Env.exitContext env in
-      (env, [{top= TopFunction (def, body); loc= def.loc}])
+      if Env.isIncomplete env then (Env.exitContext env, [])
+      else
+        let env, def = insertContextArgument env def in
+        let env, (def, body) = addContextToChainCalls env (def, body) in
+        let env = Env.exitContext env in
+        (env, [{top= TopFunction (def, body); loc= def.loc}])
   | {top= STopExternal (def, link_name); _} ->
       rejectUnsizedExternalArgs def ;
       let env = Env.createContextForExternal env in
@@ -1949,13 +2058,25 @@ let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * t
         let env = Env.addConstant env name d.t loc in
         (env, [{top= TopConstant (path, dim, d.t, e, None); loc}]) )
 
-and top_stmt_list (iargs : Args.args) (env : env) (s : Syntax.top_stmt list) : env * top_stmt list =
+(* Checks a declaration and continues with the next one if it has an error *)
+let declaration (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * top_stmt list =
+  let env = Env.startDeclaration env in
+  let unknown env = (Env.addUnknownDeclarations env (Mentions.declaredBy s), []) in
+  if Env.isAnyUnknown env (fun () -> Mentions.inDeclaration s) then unknown env
+  else
+    match Env.attempt env (fun env -> top_stmt iargs env s) with
+    | env, Some stmts ->
+        (env, stmts)
+    | env, None ->
+        unknown env
+
+let top_stmt_list (iargs : Args.args) (env : env) (s : Syntax.top_stmt list) : env * top_stmt list =
   let env = Env.setDeclarations env s in
   let env = Env.addWarnings env (CCList.concat_map Lint.checkDeclaration s) in
   let env, rev_groups =
     CCList.fold_left
       (fun (env, acc) s ->
-        let env, stmt_list = top_stmt iargs env s in
+        let env, stmt_list = declaration iargs env s in
         (env, stmt_list :: acc) )
       (env, []) s
   in
@@ -2097,6 +2218,15 @@ let getExtensions (args : Args.args) : Env.extension list =
   (* Deduplicate *)
   CCList.sort_uniq ~cmp:compare (implicit @ explicit)
 
+(* Raises the errors found so far. The stages that follow need a program without errors, so they stop at
+   the first one. *)
+let stopRecovery (env : env) : env =
+  match Option.map Recovery.errors env.recovery with
+  | None | Some [] ->
+      {env with recovery= None}
+  | Some errors ->
+      raise (Error.Errors errors)
+
 let typecheck (iargs : Args.args) (parsed : Parse.parsed_file list) : env * (string * top_stmt list) list =
   let extensions = getExtensions iargs in
   let env, module_stmts =
@@ -2106,9 +2236,10 @@ let typecheck (iargs : Args.args) (parsed : Parse.parsed_file list) : env * (str
         let env, stmt = top_stmt_list iargs env h.stmts in
         let env = Env.exitModule env in
         (env, (h.name, stmt) :: acc) )
-      (Env.empty ~extensions (), [])
+      ({(Env.empty ~extensions ()) with recovery= Some Recovery.start}, [])
       parsed
   in
+  let env = stopRecovery env in
   let env = resolveRecordGuesses env in
   let module_stmts = CCList.rev module_stmts in
   Tablecheck.check env.subst iargs.includes module_stmts ;

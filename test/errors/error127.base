@@ -1,0 +1,34 @@
+This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
+fun variable(x : real) : real {
+   val y = x * 2;
+               ^
+
+This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
+}
+fun unknownResult(x : real) { return x * 2; }
+                                         ^
+
+A type with the name 'missing' could not be found
+
+type wrong { val x : missing; }
+                     ^^^^^^^
+
+Undefined symbol 'missing'. Check spelling or ensure it's declared before use
+
+constant size = missing;
+                ^^^^^^^
+
+This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
+
+fun parent(x : real) : real { mem state = x * 2; return state; }
+                                              ^
+
+This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
+// The declared types are known even when the value is wrong
+fun declared(x : real) : real { return x * 2; }
+                                           ^
+
+This expression has type 'real' but 'int' was expected. Convert it with 'int(...)'.
+fun declared(x : real) : real { return x * 2; }
+fun usesDeclared() : int { return declared(1.0); }
+                                  ^^^^^^^^

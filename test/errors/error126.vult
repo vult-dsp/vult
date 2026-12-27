@@ -1,0 +1,18 @@
+// Independent errors are all reported
+type bad { val x : uint; }
+type good { val x : real; }
+fun a(x : real) : real {
+   val y = x * 2;
+   val z : real = 1;
+   val w = y + 1;
+   return z + undefined1;
+}
+fun b(x : real) { if (x) { val q = nofun(x); } return x + 1; }
+fun c(x : real) { return b(x) + 1; }
+fun d(p : bad) { return p.x + 1; }
+fun e(p : good) { return p.y; }
+fun f(x : real) : real { return a(true); }
+constant k = foo();
+fun g() { return k + 1; }
+fun h(n : int) { match (n) { 1 -> return n * 2.0; _ -> return m; } }
+fun i1(x : real) : real { mem s; iter (i, x) { s = s + 1; } return s * 1.0; }

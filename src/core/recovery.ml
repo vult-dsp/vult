@@ -1,0 +1,71 @@
+(*
+   The MIT License (MIT)
+
+   Copyright (c) 2014-2024 Leonardo Laguna Ruiz
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+   THE SOFTWARE.
+*)
+
+(* The state needed to continue the type checking after an error, in order to report all of them.
+
+   An error can leave names without a known type: the variable declared by the wrong statement or the
+   function that contains it. Checking the code that uses those names would report errors that are only
+   a consequence of the first one, so the names are recorded here as unknown and that code is skipped.
+   A skipped statement can make other names unknown in the same way. *)
+
+open Util
+module Set = Maps.Set
+
+type t =
+  { errors: Error.t list (* The last one found is the first *)
+  ; variables: Set.t (* The unknown variables of the current function and its companions *)
+  ; declarations: Set.t (* The unknown functions, types and constants, as 'Module.name' *)
+  ; incomplete: bool (* Whether something was wrong or skipped in the code being checked *) }
+
+let start : t = {errors= []; variables= Set.empty; declarations= Set.empty; incomplete= false}
+
+let addErrors (r : t) (errors : Error.t list) : t = {r with errors= CCList.rev_append errors r.errors; incomplete= true}
+
+let qualified (module_name : string) (name : string) : string = module_name ^ "." ^ name
+
+let addVariables (r : t) (names : string list) : t = {r with variables= Set.add_list r.variables names}
+
+let addDeclarations (r : t) (module_name : string) (names : string list) : t =
+  {r with declarations= Set.add_list r.declarations (CCList.map (qualified module_name) names)}
+
+let isUnknown (r : t) (module_name : string) (path : Pparser.Syntax.path) : bool =
+  match path.n with
+  | Some n ->
+      Set.mem (qualified n path.id) r.declarations
+  | None ->
+      Set.mem path.id r.variables || Set.mem (qualified module_name path.id) r.declarations
+
+(** The errors in the order they were found. The statements that are expanded, like 'match', can report
+    the same error several times. *)
+let errors (r : t) : Error.t list =
+  let same (e1 : Error.t) (e2 : Error.t) =
+    match (e1, e2) with
+    | PointedError (loc1, msg1), PointedError (loc2, msg2) ->
+        String.equal (Loc.file loc1) (Loc.file loc2) && Loc.isSameLoc loc1 loc2 && String.equal msg1 msg2
+    | SimpleError msg1, SimpleError msg2 ->
+        String.equal msg1 msg2
+    | PointedError _, SimpleError _ | SimpleError _, PointedError _ ->
+        false
+  in
+  CCList.uniq ~eq:same (CCList.rev r.errors)

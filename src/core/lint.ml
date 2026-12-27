@@ -90,49 +90,10 @@ let rec isLiteral (e : exp) : bool =
   | SEId _ | SEIndex _ | SECall _ | SEOp _ | SEIf _ | SEMember _ | SETypeIntrinsic _ ->
       false
 
-let rec reads (name : string) (e : exp) : bool =
-  match e.e with
-  | SEId id ->
-      String.equal id name
-  | SEBool _ | SEInt _ | SEReal _ | SEFixed _ | SEString _ | SETypeIntrinsic _ ->
-      false
-  | SEUnOp (_, e) | SEGroup e | SEMember (e, _) ->
-      reads name e
-  | SEIndex {e; index} ->
-      reads name e || reads name index
-  | SEOp (_, e1, e2) ->
-      reads name e1 || reads name e2
-  | SEIf {cond; then_; else_} ->
-      CCList.exists (reads name) [cond; then_; else_]
-  | SEArray elems | SETuple elems ->
-      CCList.exists (reads name) elems
-  | SECall {args; instance; _} ->
-      let index = Option.bind instance snd in
-      CCList.exists (reads name) (Option.to_list index @ args)
-  | SERecord {elems; _} ->
-      CCList.exists (fun (_, e) -> reads name e) elems
+let reads (name : string) (e : exp) : bool =
+  CCList.exists (fun (path : path) -> Option.is_none path.n && String.equal path.id name) (Mentions.inExp e)
 
-let rec writes (name : string) (l : lexp) : bool =
-  match l.l with
-  | SLWild ->
-      false
-  | SLId id ->
-      String.equal id name
-  | SLMember (l, _) | SLIndex {e= l; _} | SLGroup l ->
-      writes name l
-  | SLTuple elems ->
-      CCList.exists (writes name) elems
-
-let rec declaredNames (d : dexp) : (string * Loc.t) list =
-  match d.d with
-  | SDWild ->
-      []
-  | SDId (name, _) ->
-      [(name, d.loc)]
-  | SDTuple elems ->
-      CCList.concat_map declaredNames elems
-  | SDGroup d | SDTyped (d, _) ->
-      declaredNames d
+let writes (name : string) (l : lexp) : bool = CCList.mem ~eq:String.equal name (Mentions.writtenNames l)
 
 (* 'mem x = 0;' assigns the value on every call. That is the purpose in the functions that reset the
    state, so it is only reported when the function also computes the next value from the current one. *)
@@ -153,7 +114,7 @@ let checkResetMemory (def : function_def) : Error.warning list =
   let checkStatement (s : stmt) =
     match s.s with
     | SStmtMem (d, Some e, _) when isLiteral e ->
-        declaredNames d |> CCList.filter (fun (name, _) -> updates name) |> CCList.map report
+        Mentions.declaredNames d |> CCList.filter (fun (name, _) -> updates name) |> CCList.map report
     | _ ->
         []
   in

@@ -1,0 +1,23 @@
+// Only the first error of each group is reported: the others would be a consequence of it
+fun variable(x : real) : real {
+   val y = x * 2;
+   val z = y + 1;
+   if (z > 1) { return z + 1; }
+   return y;
+}
+fun unknownResult(x : real) { return x * 2; }
+fun caller(x : real) { val y = unknownResult(x) + 1; return y && true; }
+fun callerOfCaller() { return caller(1.0) + 1.0; }
+
+type wrong { val x : missing; }
+fun usesType(p : wrong) { return p.y + 1; }
+
+constant size = missing;
+fun usesConstant() { return size + true; }
+
+fun parent(x : real) : real { mem state = x * 2; return state; }
+and companion() { return state + true; }
+
+// The declared types are known even when the value is wrong
+fun declared(x : real) : real { return x * 2; }
+fun usesDeclared() : int { return declared(1.0); }

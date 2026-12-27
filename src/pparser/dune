@@ -3,7 +3,16 @@
 (library
  (name pparser)
  (public_name vult.parser)
- (modules Parse Tokens Syntax SyntaxSexp Stream SyntaxHints Lexer Ptags)
+ (modules
+  Parse
+  Tokens
+  Syntax
+  SyntaxSexp
+  Stream
+  SyntaxHints
+  Mentions
+  Lexer
+  Ptags)
  (libraries util pla)
  (flags
   (:standard -w -30))

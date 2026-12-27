@@ -157,7 +157,8 @@ type env =
   ; specializations: path Map.t
         (* The specializations of generic functions created by the elaboration, by their
            structural signature. Code elaborated later against the program (e.g. -eval) reuses them. *)
-  ; warnings: Error.warning list }
+  ; warnings: Error.warning list
+  ; recovery: Recovery.t option (* When it is missing, the first error stops the type checking *) }
 
 (* Legacy type aliases for backward compatibility during transition *)
 type in_top = env
@@ -378,6 +379,47 @@ let getCurrentModule (env : env) : m =
 let setModule (env : env) (m : m) : env = {env with modules= Map.add m.name m env.modules}
 
 let updateCurrentModule (env : env) (update : m -> m) : env = setModule env (update (getCurrentModule env))
+
+(* ========== Recovery from errors ========== *)
+
+let updateRecovery (env : env) (update : Recovery.t -> Recovery.t) : env =
+  {env with recovery= Option.map update env.recovery}
+
+(* Runs a part of the type checking. If it fails, returns the original environment with the errors
+   added, unless the errors have to stop the type checking. *)
+let attempt (env : env) (check : env -> env * 'a) : env * 'a option =
+  match env.recovery with
+  | None ->
+      let env, result = check env in
+      (env, Some result)
+  | Some _ -> (
+    match check env with
+    | env, result ->
+        (env, Some result)
+    | exception Error.Errors errors ->
+        (updateRecovery env (fun r -> Recovery.addErrors r errors), None) )
+
+let isIncomplete (env : env) : bool = match env.recovery with Some r -> r.incomplete | None -> false
+
+let setIncomplete (env : env) (incomplete : bool) : env = updateRecovery env (fun r -> {r with incomplete})
+
+let addUnknownVariables (env : env) (names : string list) : env =
+  updateRecovery env (fun r -> Recovery.addVariables r names)
+
+let addUnknownDeclarations (env : env) (names : string list) : env =
+  updateRecovery env (fun r -> Recovery.addDeclarations r (currentModuleName env) names)
+
+(* Forgets the state that only matters inside of a declaration *)
+let startDeclaration (env : env) : env =
+  updateRecovery env (fun r -> {r with variables= Recovery.Set.empty; incomplete= false})
+
+(* Whether any of the names is unknown because of a previous error *)
+let isAnyUnknown (env : env) (paths : unit -> path list) : bool =
+  match env.recovery with
+  | Some r when not (Recovery.Set.is_empty r.variables && Recovery.Set.is_empty r.declarations) ->
+      CCList.exists (Recovery.isUnknown r (currentModuleName env)) (paths ())
+  | Some _ | None ->
+      false
 
 let contextOf (f : f) : context option = match f.context with Context {context; _} -> Some context | NoContext -> None
 
@@ -1502,7 +1544,8 @@ let empty ?(extensions : extension list = []) () : env =
   ; subst= Subst.empty ()
   ; loop_counters= Map.empty
   ; specializations= Map.empty
-  ; warnings= [] }
+  ; warnings= []
+  ; recovery= None }
 
 (* Replaces the variables in the types stored in the environment by their bindings *)
 let zonk (env : env) : env =
