@@ -44,7 +44,7 @@
        - Resolves struct member names to integer offsets
        - Specializes generic arithmetic by type at compile time
        - Inlines known builtin functions into optimized closures
-       - Fuses common access patterns (var.field, var[idx])
+       - Fuses common access patterns (var.field, var[idx]) and real operations (a + b * c)
        - Performs constant propagation and folding
        - Eliminates dead branches
        - Inlines small expression-only functions at call sites
@@ -662,6 +662,116 @@ let[@inline always] compile_unary_r_cp (r1 : compiled_result) (op : float -> flo
   | _ ->
       CDynamic (compile_unary_r (to_closure r1) op err)
 
+(* ---- Fused Real Arithmetic ----
+
+   Two real operations over three operands are compiled to a single closure, so the
+   intermediate result is not boxed as a DReal. *)
+
+(* Some backends (e.g. arm64) contract a product followed by an addition into a fused
+   multiply-add, which rounds only once. Hiding the product keeps the results equal on all
+   platforms. *)
+let[@inline always] roundedMul (a : float) (b : float) : float = Sys.opaque_identity (a *. b)
+
+(* Applies op to three operands, which are evaluated from left to right *)
+let[@inline always] compile_fused_rrr (r1 : compiled_result) (r2 : compiled_result) (r3 : compiled_result)
+    (op : float -> float -> float -> float) (err : string) : compiled_result =
+  match (r1, r2, r3) with
+  | CVar idx1, CVar idx2, CVar idx3 ->
+      CDynamic
+        (fun fr ->
+          match (Array.unsafe_get fr idx1, Array.unsafe_get fr idx2, Array.unsafe_get fr idx3) with
+          | DReal a, DReal b, DReal c ->
+              DReal (op a b c)
+          | _ ->
+              error err )
+  | _, CVar idx2, CVar idx3 ->
+      let f1 = to_closure r1 in
+      CDynamic
+        (fun fr ->
+          match (f1 fr, Array.unsafe_get fr idx2, Array.unsafe_get fr idx3) with
+          | DReal a, DReal b, DReal c ->
+              DReal (op a b c)
+          | _ ->
+              error err )
+  | CVar idx1, CVar idx2, _ ->
+      let f3 = to_closure r3 in
+      CDynamic
+        (fun fr ->
+          match (Array.unsafe_get fr idx1, Array.unsafe_get fr idx2, f3 fr) with
+          | DReal a, DReal b, DReal c ->
+              DReal (op a b c)
+          | _ ->
+              error err )
+  | _, CConstant (DReal b), CVar idx3 ->
+      let f1 = to_closure r1 in
+      CDynamic
+        (fun fr -> match (f1 fr, Array.unsafe_get fr idx3) with DReal a, DReal c -> DReal (op a b c) | _ -> error err)
+  | _, CVar idx2, CConstant (DReal c) ->
+      let f1 = to_closure r1 in
+      CDynamic
+        (fun fr -> match (f1 fr, Array.unsafe_get fr idx2) with DReal a, DReal b -> DReal (op a b c) | _ -> error err)
+  | _ ->
+      let f1 = to_closure r1 in
+      let f2 = to_closure r2 in
+      let f3 = to_closure r3 in
+      CDynamic
+        (fun fr ->
+          (* The order of the effects must not depend on how the match is compiled *)
+          let v1 = f1 fr in
+          let v2 = f2 fr in
+          let v3 = f3 fr in
+          match (v1, v2, v3) with DReal a, DReal b, DReal c -> DReal (op a b c) | _ -> error err )
+
+(* Compiles: outer r1 (inner r2 r3) *)
+let[@inline always] compile_fused_right (r1 : compiled_result) (r2 : compiled_result) (r3 : compiled_result)
+    ~(inner : float -> float -> float) ~(outer : float -> float -> float) (err : string) : compiled_result =
+  match (r2, r3) with
+  | CConstant (DReal b), CConstant (DReal c) ->
+      compile_binop_rr_cp r1 (CConstant (DReal (inner b c))) (fun a b -> DReal (outer a b)) err
+  | _ ->
+      compile_fused_rrr r1 r2 r3 (fun a b c -> outer a (inner b c)) err
+
+(* Compiles: outer (inner r1 r2) r3 *)
+let[@inline always] compile_fused_left (r1 : compiled_result) (r2 : compiled_result) (r3 : compiled_result)
+    ~(inner : float -> float -> float) ~(outer : float -> float -> float) (err : string) : compiled_result =
+  match (r1, r2) with
+  | CConstant (DReal a), CConstant (DReal b) ->
+      compile_binop_rr_cp (CConstant (DReal (inner a b))) r3 (fun a b -> DReal (outer a b)) err
+  | _ ->
+      compile_fused_rrr r1 r2 r3 (fun a b c -> outer (inner a b) c) err
+
+(* a + b * c *)
+let compile_add_mul r1 r2 r3 =
+  compile_fused_right r1 r2 r3 ~inner:roundedMul ~outer:( +. ) "Type mismatch in real addition"
+
+(* a * b + c *)
+let compile_mul_add r1 r2 r3 =
+  compile_fused_left r1 r2 r3 ~inner:roundedMul ~outer:( +. ) "Type mismatch in real addition"
+
+(* a - b * c *)
+let compile_sub_mul r1 r2 r3 =
+  compile_fused_right r1 r2 r3 ~inner:roundedMul ~outer:( -. ) "Type mismatch in real subtraction"
+
+(* a * b - c *)
+let compile_mul_sub r1 r2 r3 =
+  compile_fused_left r1 r2 r3 ~inner:roundedMul ~outer:( -. ) "Type mismatch in real subtraction"
+
+(* a * (b + c) *)
+let compile_mul_of_add r1 r2 r3 =
+  compile_fused_right r1 r2 r3 ~inner:( +. ) ~outer:( *. ) "Type mismatch in real multiplication"
+
+(* a * (b - c) *)
+let compile_mul_of_sub r1 r2 r3 =
+  compile_fused_right r1 r2 r3 ~inner:( -. ) ~outer:( *. ) "Type mismatch in real multiplication"
+
+(* (a + b) * c *)
+let compile_add_then_mul r1 r2 r3 =
+  compile_fused_left r1 r2 r3 ~inner:( +. ) ~outer:( *. ) "Type mismatch in real multiplication"
+
+(* (a - b) * c *)
+let compile_sub_then_mul r1 r2 r3 =
+  compile_fused_left r1 r2 r3 ~inner:( -. ) ~outer:( *. ) "Type mismatch in real multiplication"
+
 (* ---- Function Frames ---- *)
 
 (* Creates the frame holding the locals and arguments of a call to the function *)
@@ -834,6 +944,9 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       | None ->
           error ("Variable or constant not found: " ^ name) ) )
   (* -- Specialized arithmetic operations based on types -- *)
+  (* -- Fused a + b * c. Goes before the longer additions, which would box the product -- *)
+  | EOp (OpAdd, e1, {e= EOp (OpMul, e2, e3); t= {t= TReal | TFix16; _}; _}) ->
+      compile_add_mul (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
   (* -- Fused 4-way real addition: (((a + b) + c) + d) -- *)
   | EOp
       ( OpAdd
@@ -844,6 +957,21 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
   (* -- Fused 3-way real addition: ((a + b) + c) -- *)
   | EOp (OpAdd, {e= EOp (OpAdd, e1, e2); t= {t= TReal | TFix16; _}; _}, e3) ->
       compile_ternop_rr_cp (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3) "Type mismatch in real addition"
+  (* -- Fused real operations over three operands -- *)
+  | EOp (OpAdd, {e= EOp (OpMul, e1, e2); t= {t= TReal | TFix16; _}; _}, e3) ->
+      compile_mul_add (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpSub, e1, {e= EOp (OpMul, e2, e3); t= {t= TReal | TFix16; _}; _}) ->
+      compile_sub_mul (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpSub, {e= EOp (OpMul, e1, e2); t= {t= TReal | TFix16; _}; _}, e3) ->
+      compile_mul_sub (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpMul, {e= EOp (OpSub, e1, e2); t= {t= TReal | TFix16; _}; _}, e3) ->
+      compile_sub_then_mul (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpMul, {e= EOp (OpAdd, e1, e2); t= {t= TReal | TFix16; _}; _}, e3) ->
+      compile_add_then_mul (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpMul, e1, {e= EOp (OpSub, e2, e3); t= {t= TReal | TFix16; _}; _}) ->
+      compile_mul_of_sub (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
+  | EOp (OpMul, e1, {e= EOp (OpAdd, e2, e3); t= {t= TReal | TFix16; _}; _}) ->
+      compile_mul_of_add (compileExp ctx e1) (compileExp ctx e2) (compileExp ctx e3)
   | EOp (OpAdd, e1, e2) when isInt16Type e1.t && isInt16Type e2.t ->
       compile_binop_i16_cp (compileExp ctx e1) (compileExp ctx e2) ( + ) "Type mismatch in int16 addition"
   | EOp (OpAdd, e1, e2) when isIntType e1.t && isIntType e2.t ->
@@ -1753,13 +1881,22 @@ and compileStmt (ctx : compile_ctx) (stmt : stmt) : compiled_stmt =
   | StmtReturn exp ->
       let fexp = to_closure (compileExp ctx exp) in
       fun fr -> Return (fexp fr)
+  (* Short blocks do not need the loop over the statements *)
+  | StmtBlock [] ->
+      fun _fr -> Continue
+  | StmtBlock [stmt] ->
+      compileStmt ctx stmt
+  | StmtBlock [stmt1; stmt2] -> (
+      let f1 = compileStmt ctx stmt1 in
+      let f2 = compileStmt ctx stmt2 in
+      fun fr -> match f1 fr with Continue -> f2 fr | Return _ as result -> result )
   | StmtBlock stmts ->
       let fstmts = Array.of_list (CCList.map (compileStmt ctx) stmts) in
       let n = Array.length fstmts in
       fun fr ->
         let rec loop (i : int) : exec_result =
           if i >= n then Continue
-          else match (Array.unsafe_get fstmts i) fr with Continue -> loop (i + 1) | Return v -> Return v
+          else match (Array.unsafe_get fstmts i) fr with Continue -> loop (i + 1) | Return _ as result -> result
         in
         loop 0
   | StmtIf (cond, then_stmt, else_stmt) -> (
@@ -1786,7 +1923,7 @@ and compileStmt (ctx : compile_ctx) (stmt : stmt) : compiled_stmt =
         let rec loop () : exec_result =
           match fcond fr with
           | DBool true -> (
-            match fbody fr with Continue -> loop () | Return v -> Return v )
+            match fbody fr with Continue -> loop () | Return _ as result -> result )
           | _ ->
               Continue
         in
