@@ -2309,11 +2309,8 @@ let processStatements (prog : iprog) (stmts : top_stmt list) : unit =
   let _ : (function_def * stmt) Map.t = CCList.fold_left processInOrder pending stmts in
   ()
 
-(* Full pipeline from Prog AST to compiled iprog.
-   Two-pass: first register all function names, then process everything. *)
-let transformProgram (prog : top_stmt list) : iprog =
-  let iprog = createEmptyProgram () in
-  (* First pass: register all function names so forward references work *)
+(* Gives an index to the functions, so they can be called before they are compiled *)
+let registerFunctions (iprog : iprog) (prog : top_stmt list) : unit =
   CCList.iter
     (fun (stmt : top_stmt) ->
       match stmt.top with
@@ -2324,12 +2321,26 @@ let transformProgram (prog : top_stmt list) : iprog =
           end
       | _ ->
           () )
-    prog ;
+    prog
+
+(* Full pipeline from Prog AST to compiled iprog.
+   Two-pass: first register all function names, then process everything. *)
+let transformProgram (prog : top_stmt list) : iprog =
+  let iprog = createEmptyProgram () in
+  (* First pass: register all function names so forward references work *)
+  registerFunctions iprog prog ;
   (* Second pass: process all statements *)
   processStatements iprog prog ;
   iprog
 
 (* ---- Public Entry Points ---- *)
+
+(* Calls a function without arguments. When the function has memory, it is called with a new state. *)
+let callEntryPoint (args : Util.Args.args) (iprog : iprog) (name : string) : dvalue =
+  let indexOf name = Map.find_opt name iprog.ifunction_names in
+  let call = callCompiledFunctionByIdx iprog args.fs in
+  let state = match indexOf (name ^ "_type_alloc") with Some alloc -> [call alloc []] | None -> [] in
+  match indexOf name with Some index -> call index state | None -> error "Could not execute the expression"
 
 (* Evaluate a single Vult expression string in the context of an existing program. *)
 let evaluateMainExpression args env iprog exp : dvalue =
@@ -2338,38 +2349,9 @@ let evaluateMainExpression args env iprog exp : dvalue =
   let _, main = Toprog.convert args env main in
   let main = Passes.run args main in
   (* Register function names first *)
-  CCList.iter
-    (fun (stmt : top_stmt) ->
-      match stmt.top with
-      | TopFunction (def, _) ->
-          if not (Map.mem def.name iprog.ifunction_names) then begin
-            let func_idx = Map.cardinal iprog.ifunction_names in
-            iprog.ifunction_names <- Map.add def.name func_idx iprog.ifunction_names
-          end
-      | _ ->
-          () )
-    main ;
+  registerFunctions iprog main ;
   processStatements iprog main ;
-  (* Look for the new function Main___main_ *)
-  let main_func_name = "Main___main_" in
-  match Map.find_opt main_func_name iprog.ifunction_names with
-  | Some _ -> (
-      let call_args =
-        let alloc_func_name = main_func_name ^ "_type_alloc" in
-        match Map.find_opt alloc_func_name iprog.ifunction_names with
-        | Some alloc_idx ->
-            let state = callCompiledFunctionByIdx iprog args.fs alloc_idx [] in
-            [state]
-        | None ->
-            []
-      in
-      match Map.find_opt main_func_name iprog.ifunction_names with
-      | Some func_idx ->
-          callCompiledFunctionByIdx iprog args.fs func_idx call_args
-      | None ->
-          error "Could not execute the expression" )
-  | None ->
-      error "Could not execute the expression"
+  callEntryPoint args iprog "Main___main_"
 
 (* ---- Audio Rendering ----
 
@@ -2444,39 +2426,11 @@ let renderAudioExpression (args : Util.Args.args) (env : Env.in_top) (iprog : ip
   let _, main = Toprog.convert args env main in
   let main = Passes.run args main in
   (* Register function names first *)
-  CCList.iter
-    (fun (stmt : top_stmt) ->
-      match stmt.top with
-      | TopFunction (def, _) ->
-          if not (Map.mem def.name iprog.ifunction_names) then begin
-            let func_idx = Map.cardinal iprog.ifunction_names in
-            iprog.ifunction_names <- Map.add def.name func_idx iprog.ifunction_names
-          end
-      | _ ->
-          () )
-    main ;
+  registerFunctions iprog main ;
   processStatements iprog main ;
-  (* Execute wrapper function *)
-  let main_func_name = "Render___main" in
-  (* Prepare call arguments *)
-  let call_args =
-    let alloc_func_name = main_func_name ^ "_type_alloc" in
-    match Map.find_opt alloc_func_name iprog.ifunction_names with
-    | Some alloc_idx ->
-        let state = callCompiledFunctionByIdx iprog args.fs alloc_idx [] in
-        [state]
-    | None ->
-        []
-  in
-  match Map.find_opt main_func_name iprog.ifunction_names with
-  | Some func_idx ->
-      let result = callCompiledFunctionByIdx iprog args.fs func_idx call_args in
-      writeResultToWav result params ;
-      let end_time = Sys.time () in
-      let duration = end_time -. start_time in
-      (params.file, duration)
-  | None ->
-      error "Could not execute render function"
+  let result = callEntryPoint args iprog "Render___main" in
+  writeResultToWav result params ;
+  (params.file, Sys.time () -. start_time)
 
 (* External API: call a compiled function by index. *)
 let callFunctionEntry (prog : iprog) (func_idx : int) (args : dvalue list) : dvalue =

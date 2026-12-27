@@ -32,13 +32,27 @@ let max_distance (name : string) : int = if String.length name <= 4 then 1 else 
 (** The candidate that is closest to the name, if there is any similar enough *)
 let nearest (name : string) (candidates : string list) : string option =
   let limit = max_distance name in
-  let distanceTo candidate = (CCString.edit_distance name candidate, candidate) in
-  if String.length name < min_length then None
+  let length = String.length name in
+  (* Comparing the lengths avoids computing most of the distances *)
+  let isPossible candidate =
+    let candidate_length = String.length candidate in
+    candidate_length >= min_length && abs (candidate_length - length) <= limit && not (String.equal name candidate)
+  in
+  let closest best candidate =
+    if not (isPossible candidate) then best
+    else
+      let found = (CCString.edit_distance name candidate, candidate) in
+      match best with Some best when compare best found <= 0 -> Some best | Some _ | None -> Some found
+  in
+  if length < min_length then None
   else
-    candidates
-    |> CCList.filter (fun candidate -> String.length candidate >= min_length && not (String.equal name candidate))
-    |> CCList.map distanceTo
-    |> CCList.filter (fun (distance, _) -> distance <= limit)
-    |> CCList.sort compare |> CCList.head_opt |> Option.map snd
+    match CCList.fold_left closest None candidates with
+    | Some (distance, candidate) when distance <= limit ->
+        Some candidate
+    | Some _ | None ->
+        None
 
-let didYouMean (name : string) : string = "Did you mean '" ^ name ^ "'?"
+(** Advice to write [name] in place of the code at [loc], which is written [replacement] there *)
+let didYouMean ?(replacement : string option) (loc : Util.Loc.t) (name : string) : Util.Error.advice =
+  let replacement = Option.value ~default:name replacement in
+  Util.Error.advice ~fix:(Util.Error.replaceWith loc replacement) ("Did you mean '" ^ name ^ "'?")

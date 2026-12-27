@@ -27,6 +27,7 @@
    write in Vult. *)
 
 open Tokens
+open Util
 
 (** The Vult type that corresponds to a type name of another language *)
 let foreignType (name : string) : string option =
@@ -49,70 +50,72 @@ let typeNamed (name : string) : string option =
   match name with "real" | "int" | "bool" | "string" | "fix16" -> Some name | _ -> foreignType name
 
 (** Hint for a token found where [expected] was required *)
-let unexpectedToken ~(expected : token_enum) (s : Stream.t) : string option =
+let unexpectedToken ~(expected : token_enum) (s : Stream.t) : Error.advice option =
   match (Stream.current s, Stream.peekNext s) with
-  | {kind= OP; value= "!"; _}, Some {kind= EQUAL; _} ->
-      Some "Use '<>' to check that two values are different."
-  | {kind= EQUAL; _}, _ when expected = RPAREN ->
-      Some "Use '==' to compare two values."
+  | {kind= OP; value= "!"; loc}, Some {kind= EQUAL; loc= equal_loc; _} ->
+      let fix = Error.replaceWith (Loc.merge loc equal_loc) "<>" in
+      Some (Error.advice ~fix "Use '<>' to check that two values are different.")
+  | {kind= EQUAL; loc; _}, _ when expected = RPAREN ->
+      Some (Error.advice ~fix:(Error.replaceWith loc "==") "Use '==' to compare two values.")
   | {kind= ID; value= name; _}, _ when expected = RPAREN ->
       typeNamed (Stream.previous s).value
-      |> Option.map (fun t -> Printf.sprintf "The type is written after the name: '%s : %s'." name t)
+      |> Option.map (fun t -> Error.advice (Printf.sprintf "The type is written after the name: '%s : %s'." name t))
   | _ ->
       None
 
 (** Hint for a token that cannot start an expression *)
-let expressionStart (token : Stream.token) : string option =
-  match token with {kind= OP; value= "!"; _} -> Some "Use 'not(x)' to negate a condition." | _ -> None
+let expressionStart (token : Stream.token) : Error.advice option =
+  match token with {kind= OP; value= "!"; _} -> Some (Error.advice "Use 'not(x)' to negate a condition.") | _ -> None
 
 (* Hints for the operators that modify a variable. [failed] is right after the variable. *)
-let updateOperator ~(start : Stream.t) (failed : Stream.t) : string option =
+let updateOperator ~(start : Stream.t) (failed : Stream.t) : Error.advice option =
   (* The variable is only named when it is the whole left side, not in 'a.x += 1' *)
   let name =
     if Stream.location (Stream.skip start) == Stream.location failed then (Stream.current start).value else "x"
   in
   match (Stream.current failed, Stream.peekNext failed) with
   | {kind= OP; value= op; _}, Some {kind= EQUAL; _} when op <> "!" ->
-      Some (Printf.sprintf "There is no '%s=' operator. Write '%s = %s %s value;'." op name name op)
+      Some (Error.advice (Printf.sprintf "There is no '%s=' operator. Write '%s = %s %s value;'." op name name op))
   | {kind= OP; value= ("+" | "-") as op; _}, Some {kind= OP; value= next; _} when String.equal op next ->
-      Some (Printf.sprintf "There is no '%s%s' operator. Write '%s = %s %s 1;'." op op name name op)
+      Some (Error.advice (Printf.sprintf "There is no '%s%s' operator. Write '%s = %s %s 1;'." op op name name op))
   | _ ->
       None
 
 (** Hint for an invalid statement. [start] is its first token and [failed] the place where the parser
     stopped. *)
-let statement ~(start : Stream.t) ~(failed : Stream.t) : string option =
+let statement ~(start : Stream.t) ~(failed : Stream.t) : Error.advice option =
   match (Stream.current start, Stream.peekNext start) with
-  | {kind= ID; value= "let" | "var" | "const" | "auto"; _}, Some {kind= ID; value= name; _} ->
-      Some (Printf.sprintf "Variables are declared with 'val %s = value;'." name)
-  | {kind= ID; value= type_name; _}, Some {kind= ID; value= name; _} ->
+  | {kind= ID; value= "let" | "var" | "const" | "auto"; loc}, Some {kind= ID; value= name; _} ->
+      let fix = Error.replaceWith loc "val" in
+      Some (Error.advice ~fix (Printf.sprintf "Variables are declared with 'val %s = value;'." name))
+  | {kind= ID; value= type_name; loc}, Some {kind= ID; value= name; loc= name_loc} ->
       typeNamed type_name
-      |> Option.map (fun t -> Printf.sprintf "Variables are declared with 'val %s : %s = value;'." name t)
+      |> Option.map (fun t ->
+          let fix = Error.replaceWith (Loc.merge loc name_loc) (Printf.sprintf "val %s : %s" name t) in
+          Error.advice ~fix (Printf.sprintf "Variables are declared with 'val %s : %s = value;'." name t) )
   | {kind= ID; value= "for"; _}, Some {kind= LPAREN; _} ->
-      Some "Loops are written 'iter (i, count) { ... }' or 'while (condition) { ... }'."
+      Some (Error.advice "Loops are written 'iter (i, count) { ... }' or 'while (condition) { ... }'.")
   | {kind= ID; value= "switch"; _}, Some {kind= LPAREN; _} ->
-      Some "Use 'match (x) { 1 -> { ... } _ -> { ... } }'."
+      Some (Error.advice "Use 'match (x) { 1 -> { ... } _ -> { ... } }'.")
   | {kind= ARROW; _}, _ ->
-      Some "The return type is written after a colon: 'fun name(x : real) : real { ... }'."
+      Some (Error.advice "The return type is written after a colon: 'fun name(x : real) : real { ... }'.")
   | _ ->
       updateOperator ~start failed
 
 (** Hint for a token that cannot start a declaration *)
-let topStatement (token : Stream.token) : string option =
+let topStatement (token : Stream.token) : Error.advice option =
   match token with
   | {kind= TAG; _} ->
-      Some "The attributes of a function are written after its arguments: 'fun name(x : real) @[attribute] { ... }'."
+      Some
+        (Error.advice
+           "The attributes of a function are written after its arguments: 'fun name(x : real) @[attribute] { ... }'." )
   | {kind= VAL | MEM; _} | {kind= ID; value= "let" | "var" | "const"; _} ->
-      Some "Outside of a function only constants can be declared: 'constant name = value;'."
+      Some (Error.advice "Outside of a function only constants can be declared: 'constant name = value;'.")
   | {kind= ID; value= "function" | "def" | "fn" | "func" | "void"; _} ->
-      Some "Functions are declared with 'fun name(x : real) : real { ... }'."
+      Some (Error.advice "Functions are declared with 'fun name(x : real) : real { ... }'.")
   | {kind= ID; value= "struct" | "class"; _} ->
-      Some "Records are declared with 'type name { val x : real; }'."
+      Some (Error.advice "Records are declared with 'type name { val x : real; }'.")
   | {kind= ID; value= "import" | "include" | "use" | "open"; _} ->
-      Some "Modules are not imported: use 'Module.name', which is looked up in 'module.vult'."
+      Some (Error.advice "Modules are not imported: use 'Module.name', which is looked up in 'module.vult'.")
   | _ ->
       None
-
-(** Adds a hint to a message *)
-let addTo (message : string) (hint : string option) : string =
-  match hint with None -> message | Some hint -> String.trim message ^ ". " ^ hint

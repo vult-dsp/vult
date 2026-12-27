@@ -420,8 +420,14 @@ module Diagnostics = struct
   (* Editors render the code with this tag faded out *)
   let tag_unnecessary = 1
 
-  let make (range : Range.t) (message : string) : Yojson.Safe.t =
-    `Assoc [("range", Range.to_json range); ("severity", `Int severity_error); ("message", `String message)]
+  let make ?(tags = []) (severity : int) (range : Range.t) (code : Error.code) (message : string) : Yojson.Safe.t =
+    `Assoc
+      [ ("range", Range.to_json range)
+      ; ("severity", `Int severity)
+      ; ("code", `String (Error.codeName code))
+      ; ("source", `String "vult")
+      ; ("tags", `List tags)
+      ; ("message", `String message) ]
 
   (** Locations without a file name belong to the document being checked *)
   let belongs_to (path : string) (loc : Loc.t) : bool =
@@ -432,21 +438,21 @@ module Diagnostics = struct
       reported at the start of the document, since the import statement has no location. *)
   let of_error (path : string) (text : Text.t) (error : Error.t) : Yojson.Safe.t =
     match error with
-    | Error.PointedError (loc, msg) when belongs_to path loc ->
-        make (Range.of_loc text loc) msg
-    | Error.PointedError (loc, msg) ->
-        make Range.origin (Printf.sprintf "Error in imported file %s:%d: %s" (Loc.file loc) (Loc.line loc) msg)
+    | Error.PointedError (loc, problem) when belongs_to path loc ->
+        make severity_error (Range.of_loc text loc) problem.code (Error.fullMessage problem)
+    | Error.PointedError (loc, problem) ->
+        let msg = Error.fullMessage problem in
+        make severity_error Range.origin problem.code
+          (Printf.sprintf "Error in imported file %s:%d: %s" (Loc.file loc) (Loc.line loc) msg)
     | Error.SimpleError msg ->
-        make Range.origin msg
+        make severity_error Range.origin Other msg
 
   (** Converts the warnings of the document at [path]. Warnings in imported files are not shown. *)
   let of_warnings (path : string) (text : Text.t) (warnings : Error.warning list) : Yojson.Safe.t list =
     let of_warning (warning : Error.warning) =
-      `Assoc
-        [ ("range", Range.to_json (Range.of_loc text warning.loc))
-        ; ("severity", `Int severity_warning)
-        ; ("tags", `List [`Int tag_unnecessary])
-        ; ("message", `String warning.msg) ]
+      let tags = match warning.problem.code with Unused -> [`Int tag_unnecessary] | _ -> [] in
+      make ~tags severity_warning (Range.of_loc text warning.loc) warning.problem.code
+        (Error.fullMessage warning.problem)
     in
     warnings |> CCList.filter (fun (warning : Error.warning) -> belongs_to path warning.loc) |> CCList.map of_warning
 

@@ -151,7 +151,7 @@ let useGuessedMember (env : env) ~(read : bool) (value : type_) (value_loc : Loc
         Error.raiseError (noRecordTypeMessage [m]) loc )
 
 (* Tells how to fix a type mismatch, if it is known *)
-type mismatch_hint = env -> expected:type_ -> got:type_ -> string option
+type mismatch_hint = env -> expected:type_ -> got:type_ -> Error.advice option
 
 let noHint : mismatch_hint = fun _ ~expected:_ ~got:_ -> None
 
@@ -169,15 +169,18 @@ let rec builtinTypeName (env : env) (t : type_) : string option =
 (* The literals are written with the type that is expected and the other numbers are converted *)
 let conversionHint (e : exp) : mismatch_hint =
  fun env ~expected ~got ->
+  let replaceWith hint replacement = Some (Error.advice ~fix:(Error.replaceWith e.loc replacement) hint) in
   match (builtinTypeName env expected, builtinTypeName env got, e.e) with
   | Some "real", Some "int", EInt n ->
-      Some (Printf.sprintf "Write it as '%i.0'." n)
+      replaceWith (Printf.sprintf "Write it as '%i.0'." n) (Printf.sprintf "%i.0" n)
   | Some "fix16", Some "int", EInt n ->
-      Some (Printf.sprintf "Write it as '%i.0x'." n)
+      replaceWith (Printf.sprintf "Write it as '%i.0x'." n) (Printf.sprintf "%i.0x" n)
+  | Some (("real" | "int" | "fix16") as name), Some ("real" | "int" | "fix16"), EId variable ->
+      replaceWith (Printf.sprintf "Convert it with '%s(...)'." name) (Printf.sprintf "%s(%s)" name variable)
   | Some (("real" | "int" | "fix16") as name), Some ("real" | "int" | "fix16"), _ ->
-      Some (Printf.sprintf "Convert it with '%s(...)'." name)
+      Some (Error.advice (Printf.sprintf "Convert it with '%s(...)'." name))
   | Some "bool", Some ("real" | "int" | "fix16"), _ ->
-      Some "Use a comparison, for example 'x <> 0'."
+      Some (Error.advice "Use a comparison, for example 'x <> 0'.")
   | _ ->
       None
 
@@ -185,12 +188,13 @@ let conversionHint (e : exp) : mismatch_hint =
    changing the literal *)
 let operandsHint (operands : exp list) : mismatch_hint =
  fun env ~expected ~got ->
-  let intLiteral (e : exp) = match e.e with EInt n -> Some n | _ -> None in
+  let intLiteral (e : exp) = match e.e with EInt n -> Some (n, e.loc) | _ -> None in
   match (builtinTypeName env expected, builtinTypeName env got, CCList.find_map intLiteral operands) with
-  | Some "real", Some "int", Some n | Some "int", Some "real", Some n ->
-      Some (Printf.sprintf "Write '%i' as '%i.0'." n n)
+  | Some "real", Some "int", Some (n, loc) | Some "int", Some "real", Some (n, loc) ->
+      let fix = Error.replaceWith loc (Printf.sprintf "%i.0" n) in
+      Some (Error.advice ~fix (Printf.sprintf "Write '%i' as '%i.0'." n n))
   | Some "real", Some "int", None | Some "int", Some "real", None ->
-      Some "Both operands need the same type: convert the integer with 'real(...)'."
+      Some (Error.advice "Both operands need the same type: convert the integer with 'real(...)'.")
   | _ ->
       None
 
@@ -210,8 +214,8 @@ let unifyRaise ?(bind = false) ?(elem_locs = []) ?(hint = noHint) (env : env) (l
     match diagnoseUnifyFailure ~bind env t1 t2 with
     | env, TypeMismatch ->
         let message = typeMismatchMessage env t1 t2 in
-        let message = match hint env ~expected:t1 ~got:t2 with Some hint -> message ^ ". " ^ hint | None -> message in
-        Error.raiseError message loc
+        let advice = hint env ~expected:t1 ~got:t2 in
+        Error.raiseError ~code:TypeMismatch ?advice message loc
     | _, TupleSizeMismatch {expected; got} ->
         let msg = Pla.print {%pla|This expression has <#got#i> elements but <#expected#i> were expected|} in
         Error.raiseError msg loc
@@ -540,7 +544,7 @@ and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
             ; t
             ; loc } )
       | None ->
-          Error.raiseError (Env.functionNotFoundMessage env path) loc ) )
+          Env.raiseFunctionNotFound env path loc ) )
 
 and generic_call (env : env) (instance : (string * Syntax.exp option) option) (generic_path : Syntax.path)
     (generic_func : Typed.generic_function) (args : Syntax.exp list) (_ : Loc.t) (eloc : Loc.t) : env * exp =
@@ -680,14 +684,14 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
             ("Type '" ^ name ^ "' cannot be used as a value. Use it in variable declarations or type annotations")
             loc
       | _, ExprNotFound ->
-          let hint =
+          let advice =
             match Env.suggestVariable env name with
             | Some near ->
-                Suggest.didYouMean near
+                Suggest.didYouMean loc near
             | None ->
-                "Check spelling or ensure it's declared before use"
+                Error.advice "Check spelling or ensure it's declared before use"
           in
-          Error.raiseError ("Undefined symbol '" ^ name ^ "'. " ^ hint) loc )
+          Error.raiseError ~code:UnknownName ~advice ("Undefined symbol '" ^ name ^ "'") loc )
   | {e= SEIndex {e; index}; loc} ->
       let env, e = exp ~context env e in
       let env, index = exp ~context env index in
@@ -989,7 +993,7 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
       let env, e =
         match var.kind with
         | Val ->
-            (env, {l= LId name; t; loc})
+            (Env.markAssigned env name loc, {l= LId name; t; loc})
         | Mem _ | Inst ->
             let ctx = Env.getContext env in
             let env, ctx_t = Env.fresh env (C.path_t loc ctx) in
@@ -1992,7 +1996,7 @@ let rejectUnsizedExternalArgs (def : Syntax.ext_def) : unit =
   CCList.iter check def.args
 
 (* Typechecks the function as a regular one, with the unknown sizes left to inference, so the errors
-   and warnings of its body are reported even when no call instantiates it. Only the warnings are
+   and warnings of its body are reported even when no call instantiates it. Only the warnings
    and the state of the recovery are kept: the specializations are typechecked again when
    instantiated. *)
 let checkSizeGenericBody (iargs : Args.args) (env : env) (def : Syntax.function_def) : env =
@@ -2243,6 +2247,7 @@ let typecheck (iargs : Args.args) (parsed : Parse.parsed_file list) : env * (str
   let env = resolveRecordGuesses env in
   let module_stmts = CCList.rev module_stmts in
   Tablecheck.check env.subst iargs.includes module_stmts ;
+  UnitTest.check env.subst (CCList.concat_map snd module_stmts) ;
   let index_warnings = CCList.concat_map (fun (_, stmts) -> Lint.checkIndices env.subst stmts) module_stmts in
   (Env.addWarnings env index_warnings, module_stmts)
 

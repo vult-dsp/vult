@@ -1,0 +1,5 @@
+fun args(x : real) @[test] { return x > 1.0; }
+fun notBool() @[test] { return 1.0; }
+fun wrongType() @[test(expected = 1)] { return 1.0; }
+fun badTolerance() @[test(expected = 1, tolerance = 0.1)] { return 1; }
+fun badParam() @[test(expect = 1.0)] { return 1.0; }

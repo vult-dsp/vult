@@ -248,7 +248,8 @@ let errors_files =
   ; "error124.vult"
   ; "error125.vult"
   ; "error126.vult"
-  ; "error127.vult" ]
+  ; "error127.vult"
+  ; "error128.vult" ]
 
 let template_files =
   [ "sf_f.vult"
@@ -532,7 +533,7 @@ module ErrorTest = struct
         | Args.Errors e ->
             CCList.map
               (fun a ->
-                let msg, _, _, _ = Error.reportErrorStringNoLoc a in
+                let msg, _, _, _ = Error.reportErrorStringNoLoc (Error.sourceReader ()) a in
                 msg )
               e
             @ s
@@ -560,7 +561,7 @@ module WarningTest = struct
       Driver.Cli.driver args |> CCList.concat_map (function Args.Warnings warnings -> warnings | _ -> [])
     in
     let show warning =
-      let msg, _, line, col = Error.reportWarningStringNoLoc warning in
+      let msg, _, line, col = Error.reportWarningStringNoLoc (Error.sourceReader ()) warning in
       Printf.sprintf "%i:%i: %s" line col msg
     in
     CCList.map show warnings |> String.concat "\n"
@@ -1467,6 +1468,171 @@ module LspTest = struct
          ; "unused_warning" >:: test_unused_warning ]
 end
 
+(* The options made for the tools that use the compiler: -run-tests, -sig, -format json and -guide *)
+module ToolsTest = struct
+  let print_lines = String.concat "\n"
+
+  let args_for (name : string) (code : string) : Args.args =
+    {Args.default_arguments with files= [Code (name, code)]; includes= []}
+
+  let run_tests ?(code_type = Args.NoCode) (code : string) : Args.test_result list =
+    match Driver.Cli.driver {(args_for "Unit.vult" code) with run_tests= true; code= code_type} with
+    | [TestResults results] ->
+        results
+    | _ ->
+        assert_failure "Only the results of the tests were expected"
+
+  let describe (result : Args.test_result) : string = result.test ^ ": " ^ Option.value ~default:"ok" result.failure
+
+  let test_results _ =
+    let code =
+      {|fun count() { mem n; n = n + 1; return n; }
+and first() @[test(expected = 0)] { return n; }
+fun new_memory() @[test(expected = 1)] { return count(); }
+fun same_memory() @[test(expected = 2)] { _ = c:count(); return c:count(); }
+fun close() @[test(expected = 0.3333, tolerance = 0.001)] { return 1.0 / 3.0; }
+fun far() @[test(expected = 0.3)] { return 1.0 / 4.0; }
+fun invalid() @[test(expected = 0.0)] { val z = 0.0; return z / z; }
+fun is_true() @[test] { return count() == 1; }
+fun is_false() @[test] { return count() == 2; }
+fun text() @[test(expected = "a")] { return "b"; }
+fun outside() @[test(expected = 1)] { val a = [1, 2]; val i = 2; return a[i]; }|}
+    in
+    let expected =
+      [ "Unit.first: ok"
+      ; "Unit.new_memory: ok"
+      ; "Unit.same_memory: ok"
+      ; "Unit.close: ok"
+      ; "Unit.far: expected 0.3 (tolerance 1e-06) but got 0.25"
+      ; "Unit.invalid: expected 0. (tolerance 1e-06) but got nan"
+      ; "Unit.is_true: ok"
+      ; "Unit.is_false: expected true but got false"
+      ; "Unit.text: expected \"a\" but got \"b\""
+      ; "Unit.outside: runtime error: getArrayElement: Invalid array access. size = 2 index = 2" ]
+    in
+    assert_equal ~printer:print_lines expected (CCList.map describe (run_tests code))
+
+  (* The options can be combined: selecting a language must not hide the tests *)
+  let test_with_code _ =
+    let results = run_tests ~code_type:CppCode "fun one() @[test(expected = 1)] { return 1; }" in
+    assert_equal ~printer:print_lines ["Unit.one: ok"] (CCList.map describe results)
+
+  (* The declaration is followed by a companion, which has to be kept *)
+  let test_not_generated _ =
+    let code =
+      {|fun value() { mem n; n = n + 1; return n; }
+and check_value() @[test(expected = 0)] { return n; }
+and reset() { n = 0; }|}
+    in
+    match Driver.Cli.driver {(args_for "Unit.vult" code) with code= LuaCode; output= Some "unit"} with
+    | [GeneratedCode files] ->
+        let text = String.concat "" (CCList.map (fun (code, _) -> Pla.print code) files) in
+        assert_bool "the test was generated" (not (CCString.mem ~sub:"check_value" text)) ;
+        assert_bool "the companion is missing" (CCString.mem ~sub:"Unit_reset" text)
+    | _ ->
+        assert_failure "Only the generated code was expected"
+
+  let test_signatures _ =
+    let code =
+      {|type point { val x : real; }
+enum shape { Sine, Square }
+constant gain = 0.5;
+fun smooth(input) { mem y; y = y + (input - y) * gain; return y; }
+and reset() @[init] { y = 0.0; }
+fun make(x) { return point { x = x }; }
+fun same(a : 't, 'n : int) : 't { return a; }
+external wave(i : int) : real "wave";|}
+    in
+    let expected =
+      {|type Sig.point { val x : real; }
+enum Sig.shape { Sine, Square }
+constant Sig.gain : real
+fun Sig.smooth(input : real) : real  // has memory
+and Sig.reset() : unit  @[init]  // has memory
+fun Sig.make(x : real) : Sig.point
+fun Sig.same(a : 't, 'n : int) : 't  // generic
+external Sig.wave(i : int) : real|}
+    in
+    match Driver.Cli.driver {(args_for "Sig.vult" code) with signatures= true} with
+    | [Signatures text] ->
+        assert_equal ~printer:Fun.id expected text
+    | _ ->
+        assert_failure "Only the signatures were expected"
+
+  let test_json _ =
+    let args = args_for "Json.vult" "fun f(x : real) : real {\n   return x + 1;\n}" in
+    let report = Driver.JsonReport.report args ~success:false (Driver.Cli.driver args) in
+    let range = {|{"start":{"line":2,"column":14},"end":{"line":2,"column":15}}|} in
+    let expected =
+      Printf.sprintf
+        {|{"success":false,"diagnostics":[{"severity":"error","code":"type-mismatch","message":"This expression has type 'int' but 'real' was expected","hint":"Write '1' as '1.0'.","file":"Json.vult","range":%s,"fix":{"range":%s,"replacement":"1.0"}}],"tests":[],"outputs":[]}|}
+        range range
+    in
+    assert_equal ~printer:Fun.id expected (Yojson.Safe.to_string report)
+
+  (* Renaming only the declaration of a variable would break its assignments *)
+  let test_unused_fix _ =
+    let args = args_for "Fix.vult" "fun f() { val a = 1; val b = 1; b = 2; iter (i, 2) { } }" in
+    let fixes = function
+      | Args.Warnings warnings ->
+          CCList.map
+            (fun (w : Error.warning) ->
+              match w.problem.advice with
+              | Some {fix= Some {replacement; _}; _} ->
+                  replacement
+              | Some {fix= None; _} | None ->
+                  "none" )
+            warnings
+      | _ ->
+          []
+    in
+    assert_equal ~printer:print_lines ["_a"; "none"; "_i"] (CCList.concat_map fixes (Driver.Cli.driver args))
+
+  (* The code blocks of the guide marked as 'vult' *)
+  let guide_examples () : string list =
+    match Str.full_split (Str.regexp "^```\\(vult\\)?$") Driver.Guide.text with
+    | parts ->
+        let rec examples = function
+          | Str.Delim "```vult" :: Str.Text code :: rest ->
+              code :: examples rest
+          | (Str.Delim _ | Str.Text _) :: rest ->
+              examples rest
+          | [] ->
+              []
+        in
+        examples parts
+
+  let test_guide_examples _ =
+    let check code =
+      let args = args_for "Guide.vult" code in
+      let results = Driver.Cli.driver {args with check= true} in
+      assert_bool ("Invalid example in the guide:" ^ code) (results = [Args.CheckOk]) ;
+      let failed =
+        CCList.filter Driver.Cli.hasFailed (if CCString.mem ~sub:"@[test" code then run_tests code else [])
+      in
+      assert_equal ~printer:print_lines [] (CCList.map describe failed)
+    in
+    let examples = guide_examples () in
+    assert_bool "The guide has no examples" (CCList.length examples > 3) ;
+    CCList.iter check examples
+
+  let test_guide_builtins _ =
+    let isMissing name = not (CCString.mem ~sub:("`" ^ name) Driver.Guide.text) in
+    let missing = CCList.filter isMissing (CCList.map Core.Builtin.name Core.Builtin.all) in
+    assert_equal ~printer:print_lines [] missing
+
+  let get () =
+    "tools"
+    >::: [ "test_results" >:: test_results
+         ; "test_with_code" >:: test_with_code
+         ; "test_not_generated" >:: test_not_generated
+         ; "signatures" >:: test_signatures
+         ; "json" >:: test_json
+         ; "unused_fix" >:: test_unused_fix
+         ; "guide_examples" >:: test_guide_examples
+         ; "guide_builtins" >:: test_guide_builtins ]
+end
+
 let suite =
   "vult"
   >::: [ ErrorTest.get errors_files
@@ -1506,7 +1672,8 @@ let suite =
        ; Differential.get Differential.known_bugs (Differential.operators @ Differential.selfChecking interpreter)
        ; EvalGenericTest.get ()
        ; RenderTest.get ()
-       ; LspTest.get () ]
+       ; LspTest.get ()
+       ; ToolsTest.get () ]
 
 let () =
   let _ = run_test_tt_main suite in

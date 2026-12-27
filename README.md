@@ -58,6 +58,22 @@ Fixed point arithmetics are performed in q16 format; 16 bits for the integer par
 
 Vult provides a few templates; for example to generate objects compatible with the Teensy Audio Library or Pure Data externals.
 
+To check the code and run the functions tagged with `@[test]`:
+```
+$ vult -check infile.vult
+$ vult -run-tests infile.vult
+```
+
+A test returns a `bool`, or a value that is compared with the one in the tag:
+```
+fun half() @[test(expected = 0.5, tolerance = 0.001)] { return scale(1.0); }
+```
+
+These options are useful for editors, scripts and AI assistants:
+- `-format json` prints the errors, warnings, test results and outputs as JSON, including the changes that correct the errors when they are known.
+- `-sig` prints the declarations of a file with their types.
+- `-guide` prints a [short guide of the language](src/driver/guide.md).
+
 You can check these repositories for examples:
 
 - WebAudio https://github.com/modlfo/vult-webaudio

@@ -24,6 +24,9 @@
 
 type input = File of string | Code of string * string
 
+(* The result of a function tagged with @[test]. A test that passes has no failure. *)
+type test_result = {test: string; loc: Loc.t; failure: string option}
+
 type output =
   | Version of string
   | Message of string
@@ -36,12 +39,17 @@ type output =
   | Interpret of string
   | CheckOk
   | AudioRendered of string
+  | TestResults of test_result list
+  | Signatures of string
   | Errors of Error.t list
   | Warnings of Error.warning list
 
 type code = NoCode | CppCode | JSCode | LuaCode | JavaCode | JuliaCode | PythonCode | ZigCode
 
 type real_format = Float | Fixed
+
+(* The way the results are printed *)
+type report_format = Text | Json
 
 (** Stores the options passed to the command line *)
 type args =
@@ -56,6 +64,10 @@ type args =
   ; mutable dcode: bool
   ; mutable eval: string option
   ; mutable check: bool
+  ; mutable run_tests: bool
+  ; mutable signatures: bool
+  ; mutable show_guide: bool
+  ; mutable format: report_format
   ; mutable code: code
   ; mutable output: string option
   ; mutable real: real_format
@@ -95,6 +107,10 @@ let default_arguments : args =
   ; code= NoCode
   ; eval= None
   ; check= false
+  ; run_tests= false
+  ; signatures= false
+  ; show_guide= false
+  ; format= Text
   ; output= None
   ; real= Float
   ; template= None
@@ -151,6 +167,18 @@ let flags result =
   ; { flag= "-check"
     ; action= Arg.Unit (fun () -> result.check <- true)
     ; comment= " Checks the code without generating any code (default: off)" }
+  ; { flag= "-run-tests"
+    ; action= Arg.Unit (fun () -> result.run_tests <- true)
+    ; comment= " Runs the functions tagged with @[test] in the given files (default: off)" }
+  ; { flag= "-sig"
+    ; action= Arg.Unit (fun () -> result.signatures <- true)
+    ; comment= " Prints the declarations of the given files with their types (default: off)" }
+  ; { flag= "-guide"
+    ; action= Arg.Unit (fun () -> result.show_guide <- true)
+    ; comment= " Prints a short guide of the language" }
+  ; { flag= "-format"
+    ; action= Arg.Symbol (["text"; "json"], fun name -> result.format <- (if name = "json" then Json else Text))
+    ; comment= " Sets the format of the errors and the results (default: text)" }
   ; { flag= "-o"
     ; action= Arg.String (fun output -> result.output <- Some output)
     ; comment= "output Defines the prefix of the output files" }

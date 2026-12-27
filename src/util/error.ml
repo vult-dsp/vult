@@ -24,12 +24,72 @@
 
 (** Represents the different types of errors *)
 
-type t = PointedError of Loc.t * string | SimpleError of string
+(** The kind of a problem. It lets the tools handle a problem without reading its message. *)
+type code =
+  | Syntax
+  | TypeMismatch
+  | UnknownName
+  | UnknownType
+  | DeclaredLater
+  | InvalidTest
+  | Unused
+  | UnknownAttribute
+  | MemoryReset
+  | IndexOutOfRange
+  | Other
+
+(** The replacement of a piece of code that corrects a problem *)
+type fix = {fix_loc: Loc.t; replacement: string}
+
+(** A sentence that tells how to correct a problem and, when it is known, the exact change *)
+type advice = {hint: string; fix: fix option}
+
+type problem = {msg: string; code: code; advice: advice option}
+
+type t = PointedError of Loc.t * problem | SimpleError of string
 
 exception Errors of t list
 
 (** A problem in the code that does not stop the compilation *)
-type warning = {loc: Loc.t; msg: string}
+type warning = {loc: Loc.t; problem: problem}
+
+let codeName (code : code) : string =
+  match code with
+  | Syntax ->
+      "syntax"
+  | TypeMismatch ->
+      "type-mismatch"
+  | UnknownName ->
+      "unknown-name"
+  | UnknownType ->
+      "unknown-type"
+  | DeclaredLater ->
+      "declared-later"
+  | InvalidTest ->
+      "invalid-test"
+  | Unused ->
+      "unused"
+  | UnknownAttribute ->
+      "unknown-attribute"
+  | MemoryReset ->
+      "memory-reset"
+  | IndexOutOfRange ->
+      "index-out-of-range"
+  | Other ->
+      "other"
+
+let advice ?(fix : fix option) (hint : string) : advice = {hint; fix}
+
+let replaceWith (fix_loc : Loc.t) (replacement : string) : fix = {fix_loc; replacement}
+
+(** The message of a problem followed by its advice *)
+let fullMessage (problem : problem) : string =
+  match problem.advice with
+  | None ->
+      problem.msg
+  | Some {hint; _} ->
+      let msg = String.trim problem.msg in
+      msg ^ (if String.ends_with ~suffix:"." msg then " " else ". ") ^ hint
 
 (** Takes a location and returns a string in the format "<label>: file:line:c1-c2: " *)
 let locationMessage (label : string) (location : Loc.t) : string =
@@ -49,21 +109,37 @@ let errorLocationIndicator (line : string) (location : Loc.t) : string =
   let pointer = if col_end - col_start <> 0 then String.make (col_end - col_start) '^' else " ^ " in
   Printf.sprintf "%s\n%s%s\n" line (String.make col_start ' ') pointer
 
-(** Returns the lines corresponding to the given location *)
-let getErrorLines (location : Loc.t) : string =
-  let lines =
-    match location.Loc.source with
-    | Loc.File filename -> (
-      match FileIO.read filename with Some contents -> CCString.lines contents | _ -> [] )
-    | Loc.Text code ->
-        CCString.lines code
+(** Gives the lines of the source of a location *)
+type reader = Loc.source -> string array
+
+(** Creates a reader that loads and splits each source once. Use the same one to report several
+    errors. *)
+let sourceReader () : reader =
+  let loaded : (Loc.source, string array) Hashtbl.t = Hashtbl.create 4 in
+  let load (source : Loc.source) =
+    match source with
+    | File filename ->
+        Option.fold ~none:[||] ~some:(fun contents -> Array.of_list (CCString.lines contents)) (FileIO.read filename)
+    | Text code ->
+        Array.of_list (CCString.lines code)
   in
+  fun source ->
+    match Hashtbl.find_opt loaded source with
+    | Some lines ->
+        lines
+    | None ->
+        let lines = load source in
+        Hashtbl.add loaded source lines ; lines
+
+(** Returns the lines corresponding to the given location *)
+let getErrorLines (reader : reader) (location : Loc.t) : string =
+  let lines = reader location.source in
   (* The location can point past the text: the lexer counts the empty line after a final newline,
      and a file read from disk can be shorter than the text that was parsed *)
-  let line n = Option.value ~default:"" (CCList.nth_opt lines n) in
+  let line n = if n >= 0 && n < Array.length lines then lines.(n) else "" in
   let result =
     match (Loc.line location, lines) with
-    | _, [] ->
+    | _, [||] ->
         ""
     | (0 | 1), _ ->
         line 0
@@ -73,32 +149,36 @@ let getErrorLines (location : Loc.t) : string =
   CCString.replace ~sub:"\t" ~by:" " result
 
 (** Takes an error and the lines of the code and returns an error message *)
-let reportErrorString (error : t) : string =
+let reportErrorString (reader : reader) (error : t) : string =
   match error with
   | SimpleError msg ->
       msg ^ "\n"
-  | PointedError (location, msg) ->
+  | PointedError (location, problem) ->
+      let msg = fullMessage problem in
       let loc = errorLocationMessage location in
-      let line = getErrorLines location in
+      let line = getErrorLines reader location in
       let indicator = errorLocationIndicator line location in
       loc ^ msg ^ "\n" ^ indicator
 
-let reportErrors (errors : t list) : string = CCList.map reportErrorString errors |> String.concat "\n"
+let reportErrors (errors : t list) : string =
+  CCList.map (reportErrorString (sourceReader ())) errors |> String.concat "\n"
 
-let reportWarningString (warning : warning) : string =
+let reportWarningString (reader : reader) (warning : warning) : string =
   let loc = locationMessage "Warning" warning.loc in
-  let line = getErrorLines warning.loc in
+  let line = getErrorLines reader warning.loc in
   let indicator = errorLocationIndicator line warning.loc in
-  loc ^ warning.msg ^ "\n" ^ indicator
+  loc ^ fullMessage warning.problem ^ "\n" ^ indicator
 
-let reportWarnings (warnings : warning list) : string = CCList.map reportWarningString warnings |> String.concat "\n"
+let reportWarnings (warnings : warning list) : string =
+  CCList.map (reportWarningString (sourceReader ())) warnings |> String.concat "\n"
 
 (** Returns a tuple with the error an all its information *)
-let reportErrorStringNoLoc (error : t) : string * string * int * int =
+let reportErrorStringNoLoc (reader : reader) (error : t) : string * string * int * int =
   match error with
-  | PointedError (location, msg) ->
+  | PointedError (location, problem) ->
+      let msg = fullMessage problem in
       let col_start = Loc.startColumn location in
-      let line = getErrorLines location in
+      let line = getErrorLines reader location in
       let indicator = errorLocationIndicator line location in
       let full_msg = msg ^ "\n" ^ indicator in
       (full_msg, Loc.file location, Loc.line location, col_start)
@@ -106,8 +186,8 @@ let reportErrorStringNoLoc (error : t) : string * string * int * int =
       (msg, "-", 0, 0)
 
 (** Returns a tuple with the warning an all its information *)
-let reportWarningStringNoLoc (warning : warning) : string * string * int * int =
-  reportErrorStringNoLoc (PointedError (warning.loc, warning.msg))
+let reportWarningStringNoLoc (reader : reader) (warning : warning) : string * string * int * int =
+  reportErrorStringNoLoc reader (PointedError (warning.loc, warning.problem))
 
 (** Joins two errors *)
 let joinErrors : t list -> t list -> t list = CCList.append
@@ -128,8 +208,15 @@ let joinErrorOptions : t list option -> t list option -> t list option =
 (** Joins a list of optional errors *)
 let joinErrorOptionsList : t list option list -> t list option = CCList.fold_left joinErrorOptions None
 
-let makeError (msg : string) (loc : Loc.t) = PointedError (loc, msg)
+let makeError ?(code = Other) ?(advice : advice option) (msg : string) (loc : Loc.t) : t =
+  PointedError (loc, {msg; code; advice})
 
-let raiseError (msg : string) (loc : Loc.t) = raise (Errors [makeError msg loc])
+let syntaxError ?(advice : advice option) ((loc, msg) : Loc.t * string) : t = makeError ~code:Syntax ?advice msg loc
+
+let makeWarning ?(advice : advice option) (code : code) (msg : string) (loc : Loc.t) : warning =
+  {loc; problem= {msg; code; advice}}
+
+let raiseError ?(code : code option) ?(advice : advice option) (msg : string) (loc : Loc.t) =
+  raise (Errors [makeError ?code ?advice msg loc])
 
 let raiseErrorMsg (msg : string) = raise (Errors [SimpleError msg])

@@ -106,8 +106,8 @@ let generateJSCode (code_string : Js.js_string Js.t) : Js.Unsafe.any Js.js_array
 
 (** Converts a compiler error into an Ace-editor annotation object.
     Line numbers are converted from 1-based to 0-based (Ace convention). *)
-let convertErrorToAce (error : Error.t) : ace_error Js.t =
-  let msg, _file, line, col = Error.reportErrorStringNoLoc error in
+let convertErrorToAce (reader : Error.reader) (error : Error.t) : ace_error Js.t =
+  let msg, _file, line, col = Error.reportErrorStringNoLoc reader error in
   object%js
     val text = Js.string msg
 
@@ -133,7 +133,7 @@ let checkCode (code_string : Js.js_string Js.t) : ace_error Js.t Js.js_array Js.
       results
     |> CCList.flatten
   in
-  errors |> CCList.map convertErrorToAce |> Array.of_list |> Js.array
+  errors |> CCList.map (convertErrorToAce (Error.sourceReader ())) |> Array.of_list |> Js.array
 
 (** Export the [vult] object to the global scope. In a browser, this makes
     the API available as [window.vult.*] or [globalThis.vult.*].

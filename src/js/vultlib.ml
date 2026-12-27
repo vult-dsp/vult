@@ -140,8 +140,8 @@ let convertInputFiles (files : js_file_code Js.t Js.js_array Js.t) : Args.input 
   files |> Js.to_array |> Array.to_list |> CCList.map convertInputFile
 
 (** Converts an [Error.t] into a JS error object with [msg], [file], [line], and [col] fields. *)
-let convertOutputError (error : Error.t) : error Js.t =
-  let msg, file, line, col = Error.reportErrorStringNoLoc error in
+let convertOutputError (reader : Error.reader) (error : Error.t) : error Js.t =
+  let msg, file, line, col = Error.reportErrorStringNoLoc reader error in
   object%js
     val msg = Js.string msg
 
@@ -154,12 +154,13 @@ let convertOutputError (error : Error.t) : error Js.t =
 
 (** Converts a list of errors into a JS array of error objects. *)
 let convertOutputErrors (errors : Error.t list) : error Js.t Js.js_array Js.t =
-  errors |> CCList.map convertOutputError |> Array.of_list |> Js.array
+  errors |> CCList.map (convertOutputError (Error.sourceReader ())) |> Array.of_list |> Js.array
 
 (** Converts a list of warnings into a JS array with the same shape as the errors. *)
 let convertOutputWarnings (warnings : Error.warning list) : error Js.t Js.js_array Js.t =
+  let reader = Error.sourceReader () in
   let convert warning =
-    let msg, file, line, col = Error.reportWarningStringNoLoc warning in
+    let msg, file, line, col = Error.reportWarningStringNoLoc reader warning in
     object%js
       val msg = Js.string msg
 
@@ -249,6 +250,29 @@ let showResult (result : Args.output) : Js.Unsafe.any =
            val _type = Js.string "interpret"
 
            val value = Js.string v
+        end )
+  | Signatures v ->
+      Js.Unsafe.inject
+        (object%js
+           val _type = Js.string "signatures"
+
+           val value = Js.string v
+        end )
+  | TestResults results ->
+      let convert (result : Args.test_result) =
+        object%js
+          val name = Js.string result.test
+
+          val passed = Js.bool (Option.is_none result.failure)
+
+          val message = Js.string (Option.value ~default:"" result.failure)
+        end
+      in
+      Js.Unsafe.inject
+        (object%js
+           val _type = Js.string "tests"
+
+           val value = results |> CCList.map convert |> Array.of_list |> Js.array
         end )
   | CheckOk ->
       Js.Unsafe.inject

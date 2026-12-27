@@ -1,7 +1,17 @@
+; The guide printed by -guide
+
+(rule
+ (with-stdout-to
+  guide.ml
+  (progn
+   (echo "let text = {guide|")
+   (cat guide.md)
+   (echo "|guide}\n"))))
+
 (library
  (name driver)
- (modules Loader Cli)
- (libraries generators util pparser core pla)
+ (modules Loader Cli JsonReport Guide)
+ (libraries generators util pparser core pla yojson)
  (preprocess
   (pps pla.ppx))
  (flags -w -30)

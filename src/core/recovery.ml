@@ -42,6 +42,12 @@ let start : t = {errors= []; variables= Set.empty; declarations= Set.empty; inco
 
 let addErrors (r : t) (errors : Error.t list) : t = {r with errors= CCList.rev_append errors r.errors; incomplete= true}
 
+(* Searching a similar name compares the unknown one with all the others, so it is only done for the
+   first errors of a program. *)
+let max_errors_with_suggestions = 100
+
+let canSuggest (r : t) : bool = CCList.compare_length_with r.errors max_errors_with_suggestions < 0
+
 let qualified (module_name : string) (name : string) : string = module_name ^ "." ^ name
 
 let addVariables (r : t) (names : string list) : t = {r with variables= Set.add_list r.variables names}
@@ -59,13 +65,16 @@ let isUnknown (r : t) (module_name : string) (path : Pparser.Syntax.path) : bool
 (** The errors in the order they were found. The statements that are expanded, like 'match', can report
     the same error several times. *)
 let errors (r : t) : Error.t list =
-  let same (e1 : Error.t) (e2 : Error.t) =
-    match (e1, e2) with
-    | PointedError (loc1, msg1), PointedError (loc2, msg2) ->
-        String.equal (Loc.file loc1) (Loc.file loc2) && Loc.isSameLoc loc1 loc2 && String.equal msg1 msg2
-    | SimpleError msg1, SimpleError msg2 ->
-        String.equal msg1 msg2
-    | PointedError _, SimpleError _ | SimpleError _, PointedError _ ->
-        false
+  let key (error : Error.t) =
+    match error with
+    | PointedError (loc, problem) ->
+        Printf.sprintf "%s:%i:%i: %s" (Loc.to_string loc) loc.start_pos.pos_cnum loc.end_pos.pos_cnum problem.msg
+    | SimpleError msg ->
+        msg
   in
-  CCList.uniq ~eq:same (CCList.rev r.errors)
+  let add (seen, errors) error =
+    let key = key error in
+    if Set.mem key seen then (seen, errors) else (Set.add key seen, error :: errors)
+  in
+  let _, errors = CCList.fold_left add (Set.empty, []) (CCList.rev r.errors) in
+  CCList.rev errors

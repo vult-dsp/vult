@@ -27,43 +27,86 @@ open Pparser
 open Core
 open Generators
 
-let showResult (args : args) (output : output) =
+let hasFailed (result : test_result) : bool = Option.is_some result.failure
+
+let showTestResult (result : test_result) : unit =
+  match result.failure with
+  | None ->
+      print_endline ("PASS " ^ result.test)
+  | Some reason ->
+      Printf.printf "FAIL %s (%s:%i): %s\n" result.test (Loc.file result.loc) (Loc.line result.loc) reason
+
+let showTestResults (results : test_result list) : unit =
+  CCList.iter showTestResult results ;
+  let failed = CCList.count hasFailed results in
+  match results with
+  | [] ->
+      prerr_endline "No tests were found. The tests are functions tagged with @[test]."
+  | _ :: _ ->
+      Printf.printf "%i passed, %i failed\n" (CCList.length results - failed) failed
+
+let writeFiles (args : args) (files : (Pla.t * string) list) : unit =
+  CCList.iter
+    (fun (text, filename) ->
+      let code = Pla.print text in
+      if Filename.check_suffix filename ".table" then FileIO.write_bytes filename code |> ignore
+      else if args.force_write then FileIO.write filename code |> ignore
+      else FileIO.writeIfDifferent filename code |> ignore )
+    files
+
+let showResult (args : args) (output : output) : unit =
   match output with
-  | Version v ->
-      print_endline v
-  | Message v ->
+  | Version v
+  | Message v
+  | EvalResult v
+  | AudioRendered v
+  | ParsedCode v
+  | Typed v
+  | Prog v
+  | Interpret v
+  | Signatures v ->
       print_endline v
   | Dependencies deps ->
       String.concat " " deps |> print_endline
-  | EvalResult v ->
-      print_endline v
-  | AudioRendered msg ->
-      print_endline msg
-  | ParsedCode v ->
-      print_endline v
-  | Typed v ->
-      print_endline v
-  | Prog v ->
-      print_endline v
   | GeneratedCode files when args.output <> None ->
-      CCList.iter
-        (fun (text, filename) ->
-          let code = Pla.print text in
-          if Filename.check_suffix filename ".table" then FileIO.write_bytes filename code |> ignore
-          else if args.force_write then FileIO.write filename code |> ignore
-          else FileIO.writeIfDifferent filename code |> ignore )
-        files
+      writeFiles args files
   | GeneratedCode files ->
       CCList.iter (fun (text, _) -> print_endline (Pla.print text)) files
-  | Interpret v ->
-      print_endline v
+  | TestResults results ->
+      showTestResults results
   | CheckOk ->
       ()
   | Errors errors ->
-      let error_strings = Error.reportErrors errors in
-      prerr_endline error_strings ; exit 1
+      prerr_endline (Error.reportErrors errors)
   | Warnings warnings ->
       prerr_endline (Error.reportWarnings warnings)
+
+let showJson (args : args) ~(success : bool) (results : output list) : unit =
+  let write = function GeneratedCode files when args.output <> None -> writeFiles args files | _ -> () in
+  CCList.iter write results ;
+  JsonReport.report args ~success results |> Yojson.Safe.pretty_to_string |> print_endline
+
+(* Running no tests is a failure, since it is likely a mistake *)
+let isSuccess (output : output) : bool =
+  match output with
+  | Errors _ | TestResults [] ->
+      false
+  | TestResults results ->
+      not (CCList.exists hasFailed results)
+  | Version _
+  | Message _
+  | Dependencies _
+  | ParsedCode _
+  | EvalResult _
+  | Typed _
+  | GeneratedCode _
+  | Prog _
+  | Interpret _
+  | Signatures _
+  | CheckOk
+  | AudioRendered _
+  | Warnings _ ->
+      true
 
 let generateCode args (stmts, iprog, acc) =
   (* Before the tables are generated, so their lookups are built in the target's precision. *)
@@ -147,6 +190,15 @@ let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog
   in
   (prog, iprog, eval_out @ render_out @ prog_out)
 
+(* The names of the files given by the user, without the modules they use *)
+let inputNames (args : args) : string list = CCList.map (function File name | Code (name, _) -> name) args.files
+
+(* Runs the tests declared in the files given by the user *)
+let runTests (args : args) env stmts : output =
+  let tests = UnitTest.find (inputNames args) stmts in
+  let _, iprog, _ = compileCode args env stmts in
+  TestResults (CCList.map (TestRunner.run args iprog) tests)
+
 let version = Version.version
 
 let warningsOutput (env : Env.env) : output list =
@@ -155,6 +207,7 @@ let warningsOutput (env : Env.env) : output list =
 let driver (args : args) : output list =
   try
     if args.show_version then [Version version]
+    else if args.show_guide then [Message Guide.text]
     else
       (* Parse the files *)
       match args.files with
@@ -170,7 +223,13 @@ let driver (args : args) : output list =
               (fun (r : Parse.parsed_file) ->
                 ParsedCode (String.concat "\n" (CCList.map Syntax.SExpr.print_top_stmt r.stmts)) )
               parsed
+          else if args.signatures then
+            let env, modules = Typechecking.typecheck args parsed in
+            warningsOutput env @ [Signatures (Signatures.print (inputNames args) env.subst parsed modules)]
           else
+            (* The tests are not part of the generated code *)
+            let withoutTests (file : Parse.parsed_file) = {file with stmts= UnitTest.remove file.stmts} in
+            let parsed = if args.run_tests || args.code = NoCode then parsed else CCList.map withoutTests parsed in
             let env, stmts =
               Util.Profile.time "Typechecking" (fun () -> Typechecking.typecheck_and_elaborate args parsed)
             in
@@ -179,14 +238,18 @@ let driver (args : args) : output list =
             else if args.dtoprog then
               let _, prog = Toprog.convert args env stmts in
               warnings @ [Prog (Pla.print (Prog.Print.print_prog prog))]
+            else if args.run_tests then warnings @ [runTests args env stmts]
             else warnings @ (compileCode args env stmts |> generateCode args)
   with Error.Errors errors when args.debug = false -> [Errors errors]
 
 let run (args : args) : unit =
   let results = driver args in
-  CCList.iter (showResult args) results ;
+  let success = CCList.for_all isSuccess results in
+  let () =
+    match args.format with Text -> CCList.iter (showResult args) results | Json -> showJson args ~success results
+  in
   if args.profile then Util.Profile.show () ;
-  exit 0
+  exit (if success then 0 else 1)
 
 let main () =
   let args = processArguments () in

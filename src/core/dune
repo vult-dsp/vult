@@ -20,6 +20,9 @@
   Interpreter
   Tablecheck
   Suggest
+  UnitTest
+  TestRunner
+  Signatures
   Recovery
   Lint)
  (libraries util pparser pla)

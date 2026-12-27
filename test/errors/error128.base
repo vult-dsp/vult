@@ -1,0 +1,23 @@
+The functions tagged with @[test] cannot have arguments.
+fun args(x : real) @[test] { return x > 1.0; }
+    ^^^^
+
+This test should return a value of type 'bool' but it returns 'real'. Add the value to compare with: 'test(expected = ...)'.
+fun args(x : real) @[test] { return x > 1.0; }
+fun notBool() @[test] { return 1.0; }
+    ^^^^^^^
+
+This test should return a value of type 'int' or 'int16' but it returns 'real'. Write the expected value as '1.0'.
+fun notBool() @[test] { return 1.0; }
+fun wrongType() @[test(expected = 1)] { return 1.0; }
+    ^^^^^^^^^
+
+The parameter 'tolerance' can only be used when 'expected' is a real number.
+fun wrongType() @[test(expected = 1)] { return 1.0; }
+fun badTolerance() @[test(expected = 1, tolerance = 0.1)] { return 1; }
+                                                    ^^^
+
+The attribute 'test' has no parameter 'expect', e.g. 'test' or 'test(expected = 1.0, tolerance = 0.001)'.
+fun badTolerance() @[test(expected = 1, tolerance = 0.1)] { return 1; }
+fun badParam() @[test(expect = 1.0)] { return 1.0; }
+                      ^^^^^^

@@ -35,24 +35,23 @@ open Util
 open Pparser
 open Syntax
 
-let warning (loc : Loc.t) (msg : string) : Error.warning = {loc; msg}
-
 (* {1 Attributes} *)
 
 let known_attributes =
-  ["init"; "mutable"; "pd"; "pdmessage"; "pdtilde"; "placeholder"; "save"; "table"; "vcv"; "wave"; "wavetable"]
+  ["init"; "mutable"; "pd"; "pdmessage"; "pdtilde"; "placeholder"; "save"; "table"; "test"; "vcv"; "wave"; "wavetable"]
 
 let checkAttribute (tag : Ptags.tag) : Error.warning option =
   match tag.g with
   | (TagId name | TagCall {name; _}) when not (CCList.mem ~eq:String.equal name known_attributes) ->
-      let hint =
+      let advice =
         match Suggest.nearest name known_attributes with
         | Some near ->
-            Suggest.didYouMean near
+            Suggest.didYouMean tag.loc near
         | None ->
-            "The attributes are: " ^ String.concat ", " known_attributes ^ "."
+            Error.advice ("The attributes are: " ^ String.concat ", " known_attributes ^ ".")
       in
-      Some (warning tag.loc (Printf.sprintf "The attribute '%s' does not exist and it is ignored. %s" name hint))
+      let msg = Printf.sprintf "The attribute '%s' does not exist and it is ignored" name in
+      Some (Error.makeWarning ~advice UnknownAttribute msg tag.loc)
   | _ ->
       None
 
@@ -61,21 +60,22 @@ let checkAttributes (tags : Ptags.tags) : Error.warning list = CCList.filter_map
 (* {1 Memory that is reset on every call} *)
 
 (* The statement and all the statements inside it *)
-let rec allStatements (s : stmt) : stmt list =
-  let children =
+let allStatements (s : stmt) : stmt list =
+  let rec add acc (s : stmt) =
+    let acc = s :: acc in
     match s.s with
     | SStmtBlock stmts ->
-        stmts
+        CCList.fold_left add acc stmts
     | SStmtIf (_, then_, else_) ->
-        then_ :: Option.to_list else_
+        Option.fold ~none:(add acc then_) ~some:(add (add acc then_)) else_
     | SStmtWhile (_, body) | SStmtIter {body; _} ->
-        [body]
+        add acc body
     | SStmtMatch {first_case; other_cases; _} ->
-        CCList.map snd (first_case :: other_cases)
+        CCList.fold_left (fun acc (_, body) -> add acc body) acc (first_case :: other_cases)
     | SStmtError | SStmtVal _ | SStmtMem _ | SStmtBind _ | SStmtReturn _ ->
-        []
+        acc
   in
-  s :: CCList.concat_map allStatements children
+  CCList.rev (add [] s)
 
 let rec isLiteral (e : exp) : bool =
   match e.e with
@@ -90,31 +90,42 @@ let rec isLiteral (e : exp) : bool =
   | SEId _ | SEIndex _ | SECall _ | SEOp _ | SEIf _ | SEMember _ | SETypeIntrinsic _ ->
       false
 
-let reads (name : string) (e : exp) : bool =
-  CCList.exists (fun (path : path) -> Option.is_none path.n && String.equal path.id name) (Mentions.inExp e)
-
-let writes (name : string) (l : lexp) : bool = CCList.mem ~eq:String.equal name (Mentions.writtenNames l)
+(* The variables that are assigned a value computed from their current one *)
+let updatedNames (statements : stmt list) : Maps.Set.t =
+  let updatedBy (s : stmt) =
+    match s.s with
+    | SStmtBind (l, e) ->
+        let read =
+          CCList.filter_map (fun (p : path) -> if Option.is_none p.n then Some p.id else None) (Mentions.inExp e)
+        in
+        Maps.Set.inter (Maps.Set.of_list (Mentions.writtenNames l)) (Maps.Set.of_list read)
+    | _ ->
+        Maps.Set.empty
+  in
+  CCList.fold_left (fun names s -> Maps.Set.union (updatedBy s) names) Maps.Set.empty statements
 
 (* 'mem x = 0;' assigns the value on every call. That is the purpose in the functions that reset the
    state, so it is only reported when the function also computes the next value from the current one. *)
 let checkResetMemory (def : function_def) : Error.warning list =
   let statements = allStatements def.body in
-  let updates name =
-    CCList.exists
-      (fun (s : stmt) -> match s.s with SStmtBind (l, e) -> writes name l && reads name e | _ -> false)
-      statements
-  in
+  let updated = lazy (updatedNames statements) in
   let report (name, loc) =
-    warning loc
-      (Printf.sprintf
-         "The memory variable '%s' gets this value on every call, so it does not keep its updates. Remove the value \
-          (the memory starts at zero), set it in a function tagged with @[init], or use 'val' if it is temporary."
-         name )
+    let advice =
+      Error.advice
+        "Remove the value (the memory starts at zero), set it in a function tagged with @[init], or use 'val' if it is \
+         temporary."
+    in
+    let msg =
+      Printf.sprintf "The memory variable '%s' gets this value on every call, so it does not keep its updates" name
+    in
+    Error.makeWarning ~advice MemoryReset msg loc
   in
   let checkStatement (s : stmt) =
     match s.s with
     | SStmtMem (d, Some e, _) when isLiteral e ->
-        Mentions.declaredNames d |> CCList.filter (fun (name, _) -> updates name) |> CCList.map report
+        Mentions.declaredNames d
+        |> CCList.filter (fun (name, _) -> Maps.Set.mem name (Lazy.force updated))
+        |> CCList.map report
     | _ ->
         []
   in
@@ -152,11 +163,16 @@ let constantIndex (index : Typed.exp) : int option =
   match index.e with EInt n -> Some n | EUnOp ("-", {e= EInt n; _}) -> Some (-n) | _ -> None
 
 let checkIndex (subst : Subst.t) (array_t : Typed.type_) (index : Typed.exp) : Error.warning list =
-  match (constantIndex index, arraySize subst array_t) with
-  | Some n, Some size when n < 0 || n >= size ->
+  let checkSize n size =
+    if n >= 0 && n < size then []
+    else
       let msg = Printf.sprintf "The index %i is out of range: the size of the array is %i." n size in
-      [warning index.loc msg]
-  | _ ->
+      [Error.makeWarning IndexOutOfRange msg index.loc]
+  in
+  match constantIndex index with
+  | Some n ->
+      Option.fold ~none:[] ~some:(checkSize n) (arraySize subst array_t)
+  | None ->
       []
 
 (** The constant indices that are out of the range of their arrays *)

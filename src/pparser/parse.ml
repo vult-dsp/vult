@@ -41,10 +41,9 @@ let fail = Stream.fail
 
 let addContext ~(expected : token_enum) (context : string) (f : unit -> 'a) : 'a =
   try f ()
-  with Stream.ParserError (Error.PointedError (loc, msg), buffer) ->
-    let enhanced_msg = Printf.sprintf "%s in %s" msg context in
-    let enhanced_msg = SyntaxHints.addTo enhanced_msg (SyntaxHints.unexpectedToken ~expected buffer) in
-    fail buffer (Error.PointedError (loc, enhanced_msg))
+  with Stream.ParserError (Error.PointedError (loc, {msg; _}), buffer) ->
+    let advice = SyntaxHints.unexpectedToken ~expected buffer in
+    fail buffer (Error.syntaxError ?advice (loc, Printf.sprintf "%s in %s" msg context))
 
 let consumeInContext (buffer : Stream.t) (kind : token_enum) (context : string) : Stream.t =
   addContext ~expected:kind context (fun () -> Stream.consume buffer kind)
@@ -55,7 +54,7 @@ let expectInContext (buffer : Stream.t) (kind : token_enum) (context : string) :
 let notExpectedErrorInContext (token : token_enum token) (context : string) (expected : string) : Error.t =
   let token_str = tokenToString token in
   let message = Printf.sprintf "Found %s, but expected %s in %s" token_str expected context in
-  Error.PointedError (Loc.getNext token.loc, message)
+  Error.syntaxError (Loc.getNext token.loc, message)
 
 let rec moveToNextTopStatement (buffer : Stream.t) : Stream.t =
   match Stream.peek buffer with
@@ -349,7 +348,7 @@ and type_nud (buffer : Stream.t) (token : 'kind token) : type_ * Stream.t =
       ({t= STSize (intOfToken token); loc}, buffer)
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Unexpected token in type definition. Expected a type name, wildcard '_', number, or generic type")
       in
       fail buffer message
@@ -364,7 +363,7 @@ and type_led (buffer : Stream.t) (token : 'kind token) (left : type_) : type_ * 
       type_call GT buffer token left
   | _ ->
       let message =
-        Error.PointedError (token.loc, "Unexpected token in type expression. Expected a member access or function call")
+        Error.syntaxError (token.loc, "Unexpected token in type expression. Expected a member access or function call")
       in
       fail buffer message
 
@@ -375,7 +374,7 @@ and type_member (buffer : Stream.t) (token : 'kind token) (left : type_) : type_
       ({right with t= STId {rpath with n= Some id}}, buffer)
   | _ ->
       let message =
-        Error.PointedError (token.loc, "Unexpected token in member access. Expected an identifier after the dot")
+        Error.syntaxError (token.loc, "Unexpected token in member access. Expected an identifier after the dot")
       in
       fail buffer message
 
@@ -385,7 +384,7 @@ and type_call clossing (buffer : Stream.t) (token : 'kind token) (left : type_) 
     | STId {id; _} ->
         id
     | _ ->
-        let message = Error.PointedError (token.loc, "Expected a type name for generic type parameters") in
+        let message = Error.syntaxError (token.loc, "Expected a type name for generic type parameters") in
         fail buffer message
   in
   let args, buffer = if Stream.peek buffer = clossing then ([], buffer) else type_list buffer in
@@ -407,7 +406,7 @@ and dexp_nud (buffer : Stream.t) (token : 'kind token) : dexp * Stream.t =
     match Stream.peek buffer with
     | RPAREN ->
         let message =
-          Error.PointedError
+          Error.syntaxError
             ( token.loc
             , "Empty parentheses are not allowed in variable declarations. Use 'val x = expression;' or remove the \
                parentheses" )
@@ -419,7 +418,7 @@ and dexp_nud (buffer : Stream.t) (token : 'kind token) : dexp * Stream.t =
         ({d= SDGroup e; loc= token.loc}, buffer) )
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid variable declaration. Expected a variable name, wildcard '_', or grouped declaration")
       in
       fail buffer message
@@ -434,7 +433,7 @@ and dexp_led (buffer : Stream.t) (token : 'kind token) (left : dexp) : dexp * St
       dtyped buffer token left
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid syntax in variable declaration. Expected comma, array index, or type annotation")
       in
       fail buffer message
@@ -457,7 +456,7 @@ and darray (buffer : Stream.t) (token : 'kind token) (left : dexp) : dexp * Stre
   | {d= SDId (id, None); _} ->
       ({d= SDId (id, Some size); loc= token.loc}, buffer)
   | _ ->
-      let message = Error.PointedError (token.loc, "Array declaration syntax error. Expected 'variable_name[size]'") in
+      let message = Error.syntaxError (token.loc, "Array declaration syntax error. Expected 'variable_name[size]'") in
       fail buffer message
 
 let rec lexp_expression (rbp : int) (buffer : Stream.t) : lexp * Stream.t =
@@ -473,7 +472,7 @@ and lexp_nud (buffer : Stream.t) (token : 'kind token) : lexp * Stream.t =
     match Stream.peek buffer with
     | RPAREN ->
         let message =
-          Error.PointedError
+          Error.syntaxError
             (token.loc, "Empty parentheses are not allowed on left side of assignment. Use variable names or patterns")
         in
         fail buffer message
@@ -483,7 +482,7 @@ and lexp_nud (buffer : Stream.t) (token : 'kind token) : lexp * Stream.t =
         ({l= SLGroup e; loc= token.loc}, buffer) )
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid assignment target. Expected a variable name, wildcard '_', or grouped expression")
       in
       fail buffer message
@@ -498,7 +497,7 @@ and lexp_led (buffer : Stream.t) (token : 'kind token) (left : lexp) : lexp * St
       lexp_index buffer token left
   | _ ->
       let message =
-        Error.PointedError (token.loc, "Invalid assignment syntax. Expected comma, member access, or array index")
+        Error.syntaxError (token.loc, "Invalid assignment syntax. Expected comma, member access, or array index")
       in
       fail buffer message
 
@@ -511,7 +510,7 @@ and lexp_member (buffer : Stream.t) (token : 'kind token) (left : lexp) : lexp *
       ({right with l= SLMember (left, id)}, buffer)
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid member access on left side of assignment. Expected a field name after the dot")
       in
       fail buffer message
@@ -576,7 +575,7 @@ and exp_nud (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
         ({e= SEArray elems; loc}, buffer) )
   | _ ->
       let message = "Unexpected token in expression. Expected a value, variable, or operator" in
-      fail buffer (Error.PointedError (token.loc, SyntaxHints.addTo message (SyntaxHints.expressionStart token)))
+      fail buffer (Error.syntaxError ?advice:(SyntaxHints.expressionStart token) (token.loc, message))
 
 and exp_led (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * Stream.t =
   match token.kind with
@@ -600,7 +599,7 @@ and exp_led (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * Strea
       exp_index buffer token left
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid expression syntax. Expected an operator, function call, or end of expression")
       in
       fail buffer message
@@ -636,7 +635,7 @@ and pattern_nud (buffer : Stream.t) (token : 'kind token) : pattern * Stream.t =
       ({p= SPBool false; loc}, buffer)
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (token.loc, "Invalid pattern in match expression. Expected a value, wildcard '_', or constructor")
       in
       fail buffer message
@@ -648,7 +647,7 @@ and pattern_led (buffer : Stream.t) (token : 'kind token) (left : pattern) : pat
   | DOT ->
       pattern_member buffer token left
   | _ ->
-      let message = Error.PointedError (token.loc, "Invalid pattern syntax. Expected comma or member access") in
+      let message = Error.syntaxError (token.loc, "Invalid pattern syntax. Expected comma or member access") in
       fail buffer message
 
 and pair_pattern (buffer : Stream.t) (token : 'kind token) (left : pattern) : pattern * Stream.t =
@@ -667,7 +666,7 @@ and pattern_member (buffer : Stream.t) (token : 'kind token) (left : pattern) : 
       ({right with p= SPMember (left, id)}, buffer)
   | _ ->
       let message =
-        Error.PointedError (token.loc, "Invalid pattern member access. Expected an identifier after the dot")
+        Error.syntaxError (token.loc, "Invalid pattern member access. Expected an identifier after the dot")
       in
       fail buffer message
 
@@ -679,7 +678,7 @@ and exp_member (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * St
   | SEId id ->
       ({right with e= SEMember (left, id)}, buffer)
   | _ ->
-      let message = Error.PointedError (token.loc, "Invalid member access. Expected a field name after the dot") in
+      let message = Error.syntaxError (token.loc, "Invalid member access. Expected a field name after the dot") in
       fail buffer message
 
 and pair (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * Stream.t =
@@ -699,14 +698,14 @@ and named_call (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * St
   | ({e= SEId _; _} | {e= SEIndex {e= {e= SEId _; _}; _}; _}), _ ->
       let loc = left.loc in
       let error =
-        Error.PointedError
+        Error.syntaxError
           (Loc.getNext loc, "Invalid instance call syntax. Expected a function call after ':' (e.g., name:foo())")
       in
       fail buffer error
   | _, {e= SECall {instance= None; _}; _} ->
       let loc = left.loc in
       let error =
-        Error.PointedError
+        Error.syntaxError
           ( Loc.getNext loc
           , "Invalid instance name. Use a simple identifier like 'name:foo()' or indexed like 'name[1]:foo()'" )
       in
@@ -714,13 +713,13 @@ and named_call (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * St
   | _, {e= SECall {instance= Some _; _}; _} ->
       let loc = left.loc in
       let error =
-        Error.PointedError (Loc.getNext loc, "Cannot apply instance name to a function that already has an instance")
+        Error.syntaxError (Loc.getNext loc, "Cannot apply instance name to a function that already has an instance")
       in
       fail buffer error
   | _ ->
       let loc = Loc.merge left.loc right.loc in
       let error =
-        Error.PointedError
+        Error.syntaxError
           ( Loc.getNext loc
           , "Invalid expression. Missing operator between expressions? (e.g., 'a + (b)' instead of 'a (b)')" )
       in
@@ -729,7 +728,7 @@ and named_call (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * St
 and call (buffer : Stream.t) (_token : 'kind token) (left : exp) : exp * Stream.t =
   let error () =
     let message =
-      Error.PointedError (left.loc, "Invalid function call. Expected a function name or module.function syntax")
+      Error.syntaxError (left.loc, "Invalid function call. Expected a function name or module.function syntax")
     in
     fail buffer message
   in
@@ -751,13 +750,13 @@ and typeIntrinsicCall (buffer : Stream.t) (path : path) : exp * Stream.t =
       ({e= SETypeIntrinsic (path.id, token.value); loc= path.loc}, buffer)
   | RPAREN ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (path.loc, "Type intrinsic '" ^ path.id ^ "' requires a type parameter (e.g., " ^ path.id ^ "('t))")
       in
       fail buffer message
   | _ ->
       let message =
-        Error.PointedError
+        Error.syntaxError
           (path.loc, "Type intrinsic '" ^ path.id ^ "' expects a generic type parameter (e.g., " ^ path.id ^ "('t))")
       in
       fail buffer message
@@ -786,7 +785,7 @@ and recordValues (buffer : Stream.t) : (path * exp) list * Stream.t = commaSepLi
 
 and record (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * Stream.t =
   let error () =
-    let message = Error.PointedError (left.loc, "Invalid record constructor. Expected a type name before the braces") in
+    let message = Error.syntaxError (left.loc, "Invalid record constructor. Expected a type name before the braces") in
     fail buffer message
   in
   let path = expToPath error left in
@@ -800,7 +799,7 @@ and anonymousRecord (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
   | RBRACE ->
       (* The brace is consumed so that the parser continues after the record *)
       let buffer = consumeInContext buffer RBRACE "record constructor" in
-      let message = Error.PointedError (token.loc, "A record needs at least one member") in
+      let message = Error.syntaxError (token.loc, "A record needs at least one member") in
       fail buffer message
   | _ ->
       let elems, buffer = recordValues buffer in
@@ -886,9 +885,9 @@ and stmtBindOrCall (buffer : Stream.t) : stmt * Stream.t =
     match parsed with
     | Error failed -> (
       match (SyntaxHints.statement ~start:buffer ~failed:bind_failed, bind_error) with
-      | Some hint, PointedError (loc, _) ->
+      | Some advice, PointedError (loc, _) ->
           let resume = skipForeignStatement ~start:buffer ~failed in
-          fail resume (Error.PointedError (loc, "Invalid statement. " ^ hint))
+          fail resume (Error.syntaxError ~advice (loc, "Invalid statement"))
       | None, _ | _, SimpleError _ ->
           fail failed bind_error )
     | Ok (({e= SECall _; _} as e), buffer) ->
@@ -963,7 +962,7 @@ and parseGenericParam (buffer : Stream.t) : generic_param * Stream.t =
   (* Validate parameter name *)
   ( if String.length param_name = 0 then
       let msg = "Generic parameter name cannot be empty" in
-      fail buffer (Error.PointedError (token.loc, msg)) ) ;
+      fail buffer (Error.syntaxError (token.loc, msg)) ) ;
   (* Check for invalid characters in parameter name *)
   ( if not (Str.string_match (Str.regexp "^[a-zA-Z_][a-zA-Z0-9_]*$") param_name 0) then
       let msg =
@@ -971,14 +970,14 @@ and parseGenericParam (buffer : Stream.t) : generic_param * Stream.t =
           "Generic parameter name '%s' contains invalid characters. Use only letters, numbers, and underscore."
           param_name
       in
-      fail buffer (Error.PointedError (token.loc, msg)) ) ;
+      fail buffer (Error.syntaxError (token.loc, msg)) ) ;
   (* Check for reserved names *)
   let reserved_names =
     ["int"; "real"; "bool"; "string"; "unit"; "if"; "else"; "while"; "for"; "return"; "fun"; "type"; "enum"]
   in
   ( if List.mem param_name reserved_names then
       let msg = Printf.sprintf "Generic parameter name '%s' is a reserved keyword" param_name in
-      fail buffer (Error.PointedError (token.loc, msg)) ) ;
+      fail buffer (Error.syntaxError (token.loc, msg)) ) ;
   match Stream.peek buffer with
   | COLON -> (
       let type_expr, buffer = type_ 20 (Stream.skip buffer) in
@@ -1026,14 +1025,14 @@ and parseGenericsAndArguments (buffer : Stream.t) : (generic_param list * arg li
           if List.mem param_name generic_names then
             let token = Stream.current buffer in
             let msg = Printf.sprintf "Duplicate generic parameter name '%s'" param_name in
-            fail buffer (Error.PointedError (token.loc, msg))
+            fail buffer (Error.syntaxError (token.loc, msg))
         in
         (* Check for conflict with existing regular argument names *)
         let () =
           if List.mem param_name arg_names then
             let token = Stream.current buffer in
             let msg = Printf.sprintf "Generic parameter '%s' conflicts with function argument name" param_name in
-            fail buffer (Error.PointedError (token.loc, msg))
+            fail buffer (Error.syntaxError (token.loc, msg))
         in
         let params = SlotGeneric generic_param :: params in
         match Stream.peek buffer with
@@ -1050,7 +1049,7 @@ and parseGenericsAndArguments (buffer : Stream.t) : (generic_param list * arg li
         let () =
           if List.mem arg_name generic_names then
             let msg = Printf.sprintf "Function argument '%s' conflicts with generic parameter name" arg_name in
-            fail buffer (Error.PointedError (arg_loc, msg))
+            fail buffer (Error.syntaxError (arg_loc, msg))
         in
         (* Note: Duplicate argument name checking is handled by the type checker *)
         let params = SlotArg arg :: params in
@@ -1336,7 +1335,7 @@ and topStmt (buffer : Stream.t) : top_stmt * Stream.t =
     | _ ->
         let token = Stream.current buffer in
         let message = "Expecting a function or type declaration" in
-        fail buffer (Error.PointedError (token.loc, SyntaxHints.addTo message (SyntaxHints.topStatement token)))
+        fail buffer (Error.syntaxError ?advice:(SyntaxHints.topStatement token) (token.loc, message))
   with Stream.ParserError (error, failed) ->
     let buffer = Stream.appendError failed error in
     let buffer = moveToNextTopStatement buffer in

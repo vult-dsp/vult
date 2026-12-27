@@ -90,7 +90,7 @@ type initialization = Uninitialized | Initialized
 type declaration = Argument | Variable of initialization | LoopCounter of string
 
 (* A local variable of a function and the number of times its value has been read *)
-type local = {var: var; declaration: declaration; reads: int}
+type local = {var: var; declaration: declaration; reads: int; assigned: bool}
 
 (* The local variables of a function: the innermost scope and the scopes that enclose it *)
 type scopes = {current: local Map.t; enclosing: local Map.t list}
@@ -568,10 +568,15 @@ let registerArguments (args : Typed.arg list) : local Map.t * Typed.type_ list =
       (fun locals ({name; t; loc} : Typed.arg) ->
         let () = checkBindingName "argument" name loc in
         let var = {name; t; kind= Val; tags= []; loc} in
-        Map.update (report loc) name {var; declaration= Argument; reads= 0} locals )
+        Map.update (report loc) name {var; declaration= Argument; reads= 0; assigned= false} locals )
       Map.empty args
   in
   (locals, CCList.map (fun (arg : Typed.arg) -> arg.t) args)
+
+(* The candidate that is most similar to a name that does not exist *)
+let nearestName (env : env) (name : string) (candidates : unit -> string list) : string option =
+  let enabled = match env.recovery with Some r -> Recovery.canSuggest r | None -> true in
+  if enabled then Suggest.nearest name (candidates ()) else None
 
 let mapKeys (m : 'a Map.t) : string list = Map.fold (fun name _ acc -> name :: acc) [] m
 
@@ -586,7 +591,7 @@ let suggestVariable (env : env) (name : string) : string option =
         []
   in
   let constants = mapKeys (getCurrentModule env).constants in
-  Suggest.nearest name (locals @ constants)
+  nearestName env name (fun () -> locals @ constants)
 
 let lookVar (env : env) (name : string) (loc : Loc.t) : var =
   let f = getCurrentFunction env in
@@ -603,8 +608,8 @@ let lookVar (env : env) (name : string) (loc : Loc.t) : var =
       | Some var ->
           var
       | None ->
-          let hint = match suggestVariable env name with Some near -> ". " ^ Suggest.didYouMean near | None -> "" in
-          Error.raiseError ("The variable '" ^ name ^ "' could not be found" ^ hint) loc ) )
+          let advice = Option.map (Suggest.didYouMean loc) (suggestVariable env name) in
+          Error.raiseError ~code:UnknownName ?advice ("The variable '" ^ name ^ "' could not be found") loc ) )
 
 let reportModuleNotFound n loc = Error.raiseError ("The module named '" ^ n ^ "' could not be found") loc
 
@@ -736,7 +741,7 @@ let addValVar (f : f) (context : context option) (name : string) (t : Typed.type
   let declaration =
     match Map.find name env.loop_counters with Some written -> LoopCounter written | None -> Variable Uninitialized
   in
-  let local = {var= {name; t; kind= Val; tags= []; loc}; declaration; reads= 0} in
+  let local = {var= {name; t; kind= Val; tags= []; loc}; declaration; reads= 0; assigned= false} in
   let current = Map.update report name local f.scopes.current in
   setCurrentScopes env {f.scopes with current}
 
@@ -844,6 +849,11 @@ let countPartialWrite (env : env) (name : string) : env =
       | Variable Uninitialized | LoopCounter _ ->
           local )
 
+(* Records that a local variable is assigned at [loc]. The bindings generated for a declaration have
+   its location, and they are not counted. *)
+let markAssigned (env : env) (name : string) (loc : Loc.t) : env =
+  updateLocal env name (fun local -> {local with assigned= local.assigned || not (Loc.isSameLoc local.var.loc loc)})
+
 (* The condition and the increment generated for an 'iter' loop read its counter twice *)
 let loop_counter_generated_reads = 2
 
@@ -857,8 +867,12 @@ let isUnused (local : local) : bool =
 let unusedWarning (local : local) : Error.warning option =
   let report what name =
     if isUnused local && not (String.starts_with ~prefix:"_" name) then
-      let msg = Printf.sprintf "The %s '%s' is never used. If this is intended, rename it to '_%s'." what name name in
-      Some {Error.loc= local.var.loc; msg}
+      let msg = Printf.sprintf "The %s '%s' is never used" what name in
+      let unused_name = "_" ^ name in
+      (* Renaming only the declaration would break the assignments *)
+      let fix = if local.assigned then None else Some (Error.replaceWith local.var.loc unused_name) in
+      let advice = Error.advice ?fix (Printf.sprintf "If this is intended, rename it to '%s'." unused_name) in
+      Some (Error.makeWarning ~advice Unused msg local.var.loc)
     else None
   in
   match local.declaration with
@@ -898,7 +912,9 @@ let reportUnusedArguments (env : env) : env =
    each specialization, so the repeated warnings are removed. *)
 let getWarnings (env : env) : Error.warning list =
   let same (w1 : Error.warning) (w2 : Error.warning) =
-    String.equal (Loc.file w1.loc) (Loc.file w2.loc) && Loc.isSameLoc w1.loc w2.loc && String.equal w1.msg w2.msg
+    String.equal (Loc.file w1.loc) (Loc.file w2.loc)
+    && Loc.isSameLoc w1.loc w2.loc
+    && String.equal w1.problem.msg w2.problem.msg
   in
   let compare (w1 : Error.warning) (w2 : Error.warning) =
     match String.compare (Loc.file w1.loc) (Loc.file w2.loc) with 0 -> Loc.compareLoc w1.loc w2.loc | c -> c
@@ -1316,60 +1332,62 @@ let moduleWithFunction (env : env) (name : string) : string option =
       if Option.is_none acc && (Map.mem name m.functions || Map.mem name m.generics) then Some module_name else acc )
     None env.modules
 
-let suggestLocalFunction (env : env) (name : string) : string option =
+let suggestLocalFunction (env : env) (path : path) : Error.code * Error.advice option =
   let m = getCurrentModule env in
-  let nearby () =
-    Suggest.nearest name (functionNames m @ mapKeys m.declarations @ builtinFunctionNames env)
-    |> Option.map Suggest.didYouMean
-  in
-  match (Map.find name m.declarations, Pparser.SyntaxHints.foreignType name, moduleWithFunction env name) with
-  | Some loc, _, _ ->
-      Some
-        (Printf.sprintf "It is declared later, at line %i. Functions must be declared before they are used."
-           (Loc.line loc) )
-  | None, Some type_name, _ ->
-      Some (Suggest.didYouMean type_name)
-  | None, None, Some module_name ->
-      Some (Suggest.didYouMean (module_name ^ "." ^ name))
-  | None, None, None ->
-      nearby ()
+  let name = path.id in
+  let candidates () = functionNames m @ mapKeys m.declarations @ builtinFunctionNames env in
+  match Map.find name m.declarations with
+  | Some loc ->
+      let hint =
+        Printf.sprintf "It is declared later, at line %i. Functions must be declared before they are used."
+          (Loc.line loc)
+      in
+      (DeclaredLater, Some (Error.advice hint))
+  | None ->
+      let suggestion =
+        match (Pparser.SyntaxHints.foreignType name, moduleWithFunction env name) with
+        | Some type_name, _ ->
+            Some type_name
+        | None, Some module_name ->
+            Some (module_name ^ "." ^ name)
+        | None, None ->
+            nearestName env name candidates
+      in
+      (UnknownName, Option.map (Suggest.didYouMean path.loc) suggestion)
 
-let suggestModuleFunction (env : env) (module_name : string) (name : string) : string option =
+let suggestModuleFunction (env : env) (module_name : string) (path : path) : Error.advice option =
+  let name = path.id in
   let in_module = Option.map functionNames (Map.find module_name env.modules) in
-  let near = Option.bind in_module (Suggest.nearest name) in
-  let is_builtin = CCList.mem ~eq:String.equal name (builtinFunctionNames env) in
-  match (near, in_module) with
-  | _ when is_builtin ->
-      Some (Printf.sprintf "'%s' is a builtin function, it is used without a module." name)
-  | Some near, _ ->
-      Some (Suggest.didYouMean (module_name ^ "." ^ near))
-  | None, None -> (
-    match Suggest.nearest module_name (mapKeys env.modules) with
-    | Some near ->
-        Some (Suggest.didYouMean (near ^ "." ^ name))
-    | None ->
-        Some (Printf.sprintf "The module '%s' was not found in the include paths (-i)." module_name) )
-  | None, Some _ ->
-      None
+  let near = Option.bind in_module (fun names -> nearestName env name (fun () -> names)) in
+  if CCList.mem ~eq:String.equal name (builtinFunctionNames env) then
+    Some (Error.advice (Printf.sprintf "'%s' is a builtin function, it is used without a module." name))
+  else
+    match (near, in_module) with
+    | Some near, _ ->
+        (* The location of a path only covers the name of the function *)
+        Some (Suggest.didYouMean ~replacement:near path.loc (module_name ^ "." ^ near))
+    | None, None -> (
+      match nearestName env module_name (fun () -> mapKeys env.modules) with
+      | Some near ->
+          Some (Error.advice (Printf.sprintf "Did you mean '%s.%s'?" near name))
+      | None ->
+          Some (Error.advice (Printf.sprintf "The module '%s' was not found in the include paths (-i)." module_name)) )
+    | None, Some _ ->
+        None
 
-let functionNotFoundMessage (env : env) (path : path) : string =
-  let hint =
+let raiseFunctionNotFound (env : env) (path : path) (loc : Loc.t) : 'a =
+  let code, advice =
     match path.n with
     | Some module_name when not (String.equal module_name (currentModuleName env)) ->
-        suggestModuleFunction env module_name path.id
+        (Error.UnknownName, suggestModuleFunction env module_name path)
     | Some _ | None ->
-        suggestLocalFunction env path.id
+        suggestLocalFunction env path
   in
-  let message = "A function with the name '" ^ pathString path ^ "' could not be found" in
-  match hint with Some hint -> message ^ ". " ^ hint | None -> message
+  Error.raiseError ~code ?advice ("A function with the name '" ^ pathString path ^ "' could not be found") loc
 
 (* Function lookup using the new generic lookup system *)
 let lookFunctionCall (env : env) (path : path) (loc : Loc.t) : env * f =
-  match findFunctionOf env path with
-  | env, Some f ->
-      (env, f)
-  | _, None ->
-      Error.raiseError (functionNotFoundMessage env path) loc
+  match findFunctionOf env path with env, Some f -> (env, f) | _, None -> raiseFunctionNotFound env path loc
 
 (** Try to find a function without raising an error *)
 let tryLookFunctionCall (env : env) (path : path) : env * f option = findFunctionOf env path
@@ -1524,11 +1542,13 @@ let lookType (env : env) (path : path) (loc : Loc.t) : t =
   | None ->
       let known () =
         let declared = match moduleOfPath env path with Some m -> mapKeys m.types | None -> [] in
-        Suggest.nearest path.id (declared @ mapKeys env.builtin_types)
+        nearestName env path.id (fun () -> declared @ mapKeys env.builtin_types)
       in
       let near = match Pparser.SyntaxHints.foreignType path.id with Some name -> Some name | None -> known () in
-      let hint = match near with Some name -> ". " ^ Suggest.didYouMean name | None -> "" in
-      Error.raiseError ("A type with the name '" ^ pathString path ^ "' could not be found" ^ hint) loc
+      let advice = Option.map (Suggest.didYouMean path.loc) near in
+      Error.raiseError ~code:UnknownType ?advice
+        ("A type with the name '" ^ pathString path ^ "' could not be found")
+        loc
 
 let builtin_functions_with_extensions (extensions : extension list) : Typed.fun_type Typed.fresh Map.t =
   CCList.fold_left

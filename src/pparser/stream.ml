@@ -91,7 +91,7 @@ let location (s : t) : Loc.t = s.current.loc
 let peek (s : t) : token_enum = s.current.kind
 
 (** Make an error at the current location *)
-let makeError (s : t) (message : string) : Error.t = Error.PointedError (Loc.getNext s.prev.loc, message)
+let makeError (s : t) (message : string) : Error.t = Error.syntaxError (Loc.getNext s.prev.loc, message)
 
 (** Returns the recovered errors in the order they were found *)
 let errors (s : t) : Error.t list = CCList.rev s.errors

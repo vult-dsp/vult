@@ -254,10 +254,10 @@ rule next_token_config source config = parse
   | eof         { makeToken source EOF lexbuf }
   | _ as c      {
                   let loc = Loc.getLocation source lexbuf in
-                  let hint =
-                    if c = '?' then ". Conditional expressions are written 'if condition then a else b'." else " "
+                  let advice =
+                    if c = '?' then Some (Error.advice "Conditional expressions are written 'if condition then a else b'.") else None
                   in
-                  let message = Error.PointedError(loc, Printf.sprintf "Invalid character '%c'%s" c hint) in
+                  let message = Error.syntaxError ?advice (loc, Printf.sprintf "Invalid character '%c' " c) in
                   raise (Error.Errors([message]))
                 }
 

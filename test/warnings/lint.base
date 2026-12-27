@@ -8,7 +8,7 @@ fun square(x : real) : real @[tabel(size = 128, min = 0.0, max = 1.0)] { return 
 fun saved(x : real) : real { mem y @[sav]; y = x; return y; }
                                      ^^^
 
-4:28: The attribute 'unrelated' does not exist and it is ignored. The attributes are: init, mutable, pd, pdmessage, pdtilde, placeholder, save, table, vcv, wave, wavetable.
+4:28: The attribute 'unrelated' does not exist and it is ignored. The attributes are: init, mutable, pd, pdmessage, pdtilde, placeholder, save, table, test, vcv, wave, wavetable.
 fun saved(x : real) : real { mem y @[sav]; y = x; return y; }
 type point { val x : real @[unrelated]; }
                             ^^^^^^^^^
