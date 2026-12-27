@@ -281,8 +281,9 @@ let rec printDvalue (dv : dvalue) : string =
       string_of_int i
   | DInt16 i ->
       string_of_int i
+  (* The sign of nan depends on the processor *)
   | DReal f ->
-      string_of_float f
+      if Float.is_nan f then "nan" else string_of_float f
   | DBool b ->
       string_of_bool b
   | DString s ->
