@@ -67,7 +67,8 @@ let files =
   ; "test/perf/saw_r_perf.vult"
   ; "test/perf/sawcore_perf.vult"
   ; "test/perf/saw_blit_perf.vult"
-  ; "test/perf/blit_perf.vult" (*; "test/perf/minblep_perf.vult"*)
+  ; "test/perf/blit_perf.vult"
+  ; "test/perf/minblep_perf.vult"
   ; "test/perf/noise_perf.vult"
   ; "test/perf/phd_perf.vult"
   ; "test/perf/sine_perf.vult"
@@ -344,7 +345,7 @@ let runInterpreter vultfile =
     let env, stmts = Core.Typechecking.typecheck_and_elaborate args parsed in
     let env, stmts = Core.Toprog.convert args env stmts in
     let stmts = Core.Passes.run args stmts in
-    let iprog = Core.Interpreter.transformProgram stmts in
+    let iprog = Driver.Cli.compileForInterpreter args stmts in
     let t1 = Sys.time () in
     let _result = Core.Interpreter.evaluateMainExpression args env iprog "Perf.main()" in
     let t2 = Sys.time () in

@@ -704,6 +704,30 @@ let makeWavetable (args : Args.args) _iprog (def : function_def) =
       let msg = "This attribute can only be applied to functions returning 'real'" in
       Util.Error.raiseError msg def.loc
 
+(* Replaces the externals tagged @[wave] and @[wavetable] by functions that read the samples of the
+   file, so the interpreter can call them. *)
+let expandWaves (args : Args.args) (stmts : top_stmt list) : top_stmt list =
+  let isWave (stmt : top_stmt) =
+    match stmt.top with TopExternal (def, _) -> Tags.has def.tags "wave" || Tags.has def.tags "wavetable" | _ -> false
+  in
+  let isPlaceholder (stmt : top_stmt) =
+    match stmt.top with TopFunction (def, _) -> Tags.has def.tags "placeholder" | _ -> false
+  in
+  let isConstant (stmt : top_stmt) = match stmt.top with TopConstant _ -> true | _ -> false in
+  let expand (stmt : top_stmt) =
+    match stmt.top with
+    | TopExternal (def, _) when Tags.has def.tags "wave" ->
+        makeWave args () def
+    | TopExternal (def, _) ->
+        makeWavetable args () def
+    | _ ->
+        [stmt]
+  in
+  let waves, rest = CCList.partition isWave stmts in
+  (* The samples go first because the initializer of a constant can read them *)
+  let samples, functions = CCList.partition isConstant (CCList.flat_map expand waves) in
+  samples @ functions @ CCList.filter (fun stmt -> not (isPlaceholder stmt)) rest
+
 let replaceFunction (args : Args.args) iprog stmt =
   match stmt.top with
   | TopFunction (({t= [{t= TInt | TInt16; _}], _; _} as def), _) when Tags.has def.tags "table" ->

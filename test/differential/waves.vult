@@ -1,0 +1,15 @@
+// Access to the samples of a wav file
+external wave(channel:int, index:int) : real @[wave(channels=1, file="wave.wav")];
+external wavetable(position:real) : real @[wavetable(file="wave.wav")];
+
+fun samples() : int {
+   return wave_samples();
+}
+
+fun sample(channel:int, index:int) : real {
+   return wave(channel, index);
+}
+
+fun interpolated(x:real) : real {
+   return wavetable(x);
+}

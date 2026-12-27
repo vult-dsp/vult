@@ -222,7 +222,7 @@ let zigDriver source modname calls =
 
 (* {2 Execution} *)
 
-let includes = [Filename.concat test_directory "differential"; Filename.concat test_directory "interpreter"]
+let includes = List.map (Filename.concat test_directory) ["differential"; "interpreter"; "passes"]
 
 let failOnErrors results =
   List.iter (function Args.Errors errors -> assert_failure (Error.reportErrors errors) | _ -> ()) results
@@ -472,6 +472,14 @@ let operators =
   ; program ~skip:float_only "ops_pow.vult" (onReals ReturnsReal ["power"])
   ; program "state.vult" (onInts ["counters"; "arrays"; "swap"])
   ; program "records.vult" (onInts ["records"])
+  ; program "waves.vult"
+      ( {fn= "samples"; args= []; return= ReturnsInt}
+        :: List.concat_map
+             (fun i -> List.map (fun channel -> {fn= "sample"; args= [Int channel; Int i]; return= ReturnsReal}) [0; 1])
+             [0; 3; 599; 603]
+      @ List.map
+          (fun x -> {fn= "interpolated"; args= [Real x]; return= ReturnsReal})
+          [-0.5; 0.0; 0.123; 0.5; 0.987; 1.0; 1.5] )
   ; program "early_return.vult" (onInts ["early"])
   ; program ~expected:"0" "identities.vult"
       (List.concat_map

@@ -114,12 +114,14 @@ let reportRuntimeErrors (f : unit -> 'a) : 'a =
   | Division_by_zero ->
       Error.raiseErrorMsg "Runtime error: Integer division by zero"
 
+(* Compiles the program for the interpreter *)
+let compileForInterpreter (args : args) (prog : Prog.top_stmt list) : Interpreter.iprog =
+  Interpreter.transformProgram (Tables.expandWaves args prog)
+
 let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog * output list =
   let env, stmts = Toprog.convert args env stmts in
   let prog = Util.Profile.time "Passes" (fun () -> Passes.run args stmts) in
-  let iprog =
-    Util.Profile.time "Compile" (fun () -> reportRuntimeErrors (fun () -> Interpreter.transformProgram prog))
-  in
+  let iprog = Util.Profile.time "Compile" (fun () -> reportRuntimeErrors (fun () -> compileForInterpreter args prog)) in
   let prog_out = if args.dprog then [Prog (Pla.print (Prog.Print.print_prog prog))] else [] in
   let eval_out =
     match args.eval with

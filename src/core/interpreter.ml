@@ -1184,9 +1184,10 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       (* A non-negative integer, like the rand() of the C++ runtime *)
       CDynamic (fun _fr -> DInt (Random.bits ()))
   (* Type conversion functions *)
-  | ECall {path= "real"; args= [a]} ->
+  (* The explicit conversions are used by the lookups of the wavetables *)
+  | ECall {path= "real" | "fix_to_float"; args= [a]} ->
       compileRealConversion ctx a
-  | ECall {path= "int"; args= [a]} ->
+  | ECall {path= "int" | "float_to_int" | "fix_to_int"; args= [a]} ->
       compileIntConversion ctx a
   | ECall {path= "int16"; args= [a]} ->
       compileInt16Conversion ctx a
@@ -1194,7 +1195,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compileBoolConversion ctx a
   | ECall {path= "string"; args= [a]} ->
       compileStringConversion ctx a
-  | ECall {path= "fix16"; args= [a]} ->
+  | ECall {path= "fix16" | "float_to_fix"; args= [a]} ->
       compileFixedConversion ctx a
   (* Array/string functions *)
   | ECall {path= "size"; args= [a]} ->
