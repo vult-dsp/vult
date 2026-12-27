@@ -1,4 +1,4 @@
-A function with the name 'NonExisting.foo' could not be found
+A function with the name 'NonExisting.foo' could not be found. The module 'NonExisting' was not found in the include paths (-i).
 fun foo() {
    val x = NonExisting.foo();
                        ^^^

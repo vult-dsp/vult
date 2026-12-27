@@ -1,0 +1,3 @@
+This expression has type 'real' but 'int' was expected. Both operands need the same type: convert the integer with 'real(...)'.
+fun foo(x : real, n : int) { return n * x; }
+                                        ^

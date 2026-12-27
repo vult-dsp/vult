@@ -1,0 +1,3 @@
+This expression has type 'int' but 'bool' was expected. Use a comparison, for example 'x <> 0'.
+fun foo(n : int) { if (n) return 1; return 2; }
+                       ^

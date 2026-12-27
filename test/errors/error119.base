@@ -1,0 +1,3 @@
+This expression has type 'int' but '(real|fix16)' was expected. Write it as '1.0'.
+fun foo() { return sin(1); }
+                       ^

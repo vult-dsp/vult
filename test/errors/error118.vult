@@ -1,0 +1,1 @@
+fun foo(n : int) { if (n) return 1; return 2; }

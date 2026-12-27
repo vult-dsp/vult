@@ -1,0 +1,3 @@
+A type with the name 'float' could not be found. Did you mean 'real'?
+fun foo(x : float) { return x; }
+            ^^^^^

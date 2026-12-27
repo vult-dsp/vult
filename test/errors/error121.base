@@ -1,0 +1,3 @@
+A function with the name 'bar' could not be found. It is declared later, at line 2. Functions must be declared before they are used.
+fun foo(x : real) { return bar(x); }
+                           ^^^

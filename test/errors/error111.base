@@ -1,0 +1,28 @@
+Expecting a function or type declaration. Outside of a function only constants can be declared: 'constant name = value;'.
+let global = 1;
+^^^
+
+Expecting a function or type declaration. Outside of a function only constants can be declared: 'constant name = value;'.
+fun a() {}
+mem state;
+^^^
+
+Expecting a function or type declaration. Functions are declared with 'fun name(x : real) : real { ... }'.
+fun b() {}
+def c() {}
+^^^
+
+Expecting a function or type declaration. Records are declared with 'type name { val x : real; }'.
+fun d() {}
+struct point { }
+^^^^^^
+
+Expecting a function or type declaration. Modules are not imported: use 'Module.name', which is looked up in 'module.vult'.
+fun e() {}
+import other;
+^^^^^^
+
+Expecting a function or type declaration. The attributes of a function are written after its arguments: 'fun name(x : real) @[attribute] { ... }'.
+fun f() {}
+@[init] fun g() {}
+^^

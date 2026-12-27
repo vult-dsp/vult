@@ -1,0 +1,11 @@
+let global = 1;
+fun a() {}
+mem state;
+fun b() {}
+def c() {}
+fun d() {}
+struct point { }
+fun e() {}
+import other;
+fun f() {}
+@[init] fun g() {}

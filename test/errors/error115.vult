@@ -1,0 +1,1 @@
+fun foo(x : real, n : int) { return n * x; }

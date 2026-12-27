@@ -1,0 +1,3 @@
+A function with the name 'Math.sin' could not be found. 'sin' is a builtin function, it is used without a module.
+fun foo(x : real) { return Math.sin(x); }
+                                ^^^

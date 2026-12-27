@@ -1,0 +1,4 @@
+A function with the name 'smoth' could not be found. Did you mean 'smooth'?
+fun smooth(x : real) { return x; }
+fun foo(x : real) { return smoth(x); }
+                           ^^^^^

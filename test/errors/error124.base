@@ -1,0 +1,3 @@
+Undefined symbol 'inptu'. Did you mean 'input'?
+fun foo(input : real) { return inptu; }
+                               ^^^^^

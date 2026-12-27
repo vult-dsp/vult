@@ -1,0 +1,1 @@
+fun foo(input : real) { imput = 1.0; return input; }

@@ -1,0 +1,13 @@
+fun notEqual(x : real) { return x != 0.0; }
+fun notEqualCondition(x : real) { if (x != 0.0) return x; return 0.0; }
+fun assignCondition(x : real) { if (x = 0.0) return x; return 0.0; }
+fun negation(x : real) { return !(x > 0.0); }
+fun declaration(x : real) { let y = x; return y; }
+fun typedDeclaration(x : real) { float y = x; return y; }
+fun update(x : real) { x += 1.0; return x; }
+fun memberUpdate(p : point) { p.x += 1.0; return p; }
+fun increment(x : int) { x++; return x; }
+fun forLoop(x : real) { for (i = 0; i < 3; i = i + 1) { x = x; } return x; }
+fun switch_(x : int) { switch (x) { case 1: return 1; } return x; }
+fun typeFirst(float x) { return x; }
+fun returnArrow(x : real) -> real { return x; }

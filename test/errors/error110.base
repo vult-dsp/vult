@@ -1,0 +1,68 @@
+Expecting a ';' but got '!' in return statement. Use '<>' to check that two values are different.
+fun notEqual(x : real) { return x != 0.0; }
+                                  ^ 
+
+Expecting a ')' but got '!' in if condition. Use '<>' to check that two values are different.
+fun notEqual(x : real) { return x != 0.0; }
+fun notEqualCondition(x : real) { if (x != 0.0) return x; return 0.0; }
+                                        ^ 
+
+Expecting a ')' but got '=' in if condition. Use '==' to compare two values.
+fun notEqualCondition(x : real) { if (x != 0.0) return x; return 0.0; }
+fun assignCondition(x : real) { if (x = 0.0) return x; return 0.0; }
+                                      ^ 
+
+Unexpected token in expression. Expected a value, variable, or operator. Use 'not(x)' to negate a condition.
+fun assignCondition(x : real) { if (x = 0.0) return x; return 0.0; }
+fun negation(x : real) { return !(x > 0.0); }
+                                ^
+
+Invalid statement. Variables are declared with 'val y = value;'.
+fun negation(x : real) { return !(x > 0.0); }
+fun declaration(x : real) { let y = x; return y; }
+                                ^ 
+
+Invalid statement. Variables are declared with 'val y : real = value;'.
+fun declaration(x : real) { let y = x; return y; }
+fun typedDeclaration(x : real) { float y = x; return y; }
+                                       ^ 
+
+Invalid statement. There is no '+=' operator. Write 'x = x + value;'.
+fun typedDeclaration(x : real) { float y = x; return y; }
+fun update(x : real) { x += 1.0; return x; }
+                         ^ 
+
+Invalid statement. There is no '+=' operator. Write 'x = x + value;'.
+fun update(x : real) { x += 1.0; return x; }
+fun memberUpdate(p : point) { p.x += 1.0; return p; }
+                                  ^ 
+
+Invalid statement. There is no '++' operator. Write 'x = x + 1;'.
+fun memberUpdate(p : point) { p.x += 1.0; return p; }
+fun increment(x : int) { x++; return x; }
+                           ^ 
+
+Invalid statement. Loops are written 'iter (i, count) { ... }' or 'while (condition) { ... }'.
+fun increment(x : int) { x++; return x; }
+fun forLoop(x : real) { for (i = 0; i < 3; i = i + 1) { x = x; } return x; }
+                            ^
+
+Invalid statement. Use 'match (x) { 1 -> { ... } _ -> { ... } }'.
+fun forLoop(x : real) { for (i = 0; i < 3; i = i + 1) { x = x; } return x; }
+fun switch_(x : int) { switch (x) { case 1: return 1; } return x; }
+                              ^
+
+Expecting a ')' but got 'x' in function parameter list. The type is written after the name: 'x : real'.
+fun switch_(x : int) { switch (x) { case 1: return 1; } return x; }
+fun typeFirst(float x) { return x; }
+                    ^ 
+
+Invalid statement. The return type is written after a colon: 'fun name(x : real) : real { ... }'.
+fun typeFirst(float x) { return x; }
+fun returnArrow(x : real) -> real { return x; }
+                          ^^
+
+Expecting a function or type declaration
+fun typeFirst(float x) { return x; }
+fun returnArrow(x : real) -> real { return x; }
+                                    ^^^^^^

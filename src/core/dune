@@ -18,7 +18,9 @@
   Initializer
   Serializer
   Interpreter
-  Tablecheck)
+  Tablecheck
+  Suggest
+  Lint)
  (libraries util pparser pla)
  (flags
   (:standard -w -30))

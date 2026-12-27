@@ -123,7 +123,7 @@ let parser_files =
   ; "new_type_spec.vult"
   ; "unbound.vult" ]
 
-let warnings_files = ["unused.vult"; "same_position.vult"]
+let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"]
 
 let errors_files =
   [ "error1.vult"
@@ -230,7 +230,23 @@ let errors_files =
   ; "error106.vult"
   ; "error107.vult"
   ; "error108.vult"
-  ; "error109.vult" ]
+  ; "error109.vult"
+  ; "error110.vult"
+  ; "error111.vult"
+  ; "error112.vult"
+  ; "error113.vult"
+  ; "error114.vult"
+  ; "error115.vult"
+  ; "error116.vult"
+  ; "error117.vult"
+  ; "error118.vult"
+  ; "error119.vult"
+  ; "error120.vult"
+  ; "error121.vult"
+  ; "error122.vult"
+  ; "error123.vult"
+  ; "error124.vult"
+  ; "error125.vult" ]
 
 let template_files =
   [ "sf_f.vult"

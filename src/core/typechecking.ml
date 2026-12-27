@@ -135,10 +135,55 @@ let useGuessedMember (env : env) ~(read : bool) (value : type_) (value_loc : Loc
     | Error (Mismatch | NoCommonAlternative _) ->
         Error.raiseError (noRecordTypeMessage [m]) loc )
 
+(* Tells how to fix a type mismatch, if it is known *)
+type mismatch_hint = env -> expected:type_ -> got:type_ -> string option
+
+let noHint : mismatch_hint = fun _ ~expected:_ ~got:_ -> None
+
+(* The name of a builtin type. A type that can be 'real' or 'fix16', like the arguments of the
+   mathematical functions, counts as 'real'. *)
+let rec builtinTypeName (env : env) (t : type_) : string option =
+  match (resolve env t).tx with
+  | TEId {id; n= None; _} ->
+      Some id
+  | TEOption (_, alternatives) ->
+      CCList.find_opt (String.equal "real") (CCList.filter_map (builtinTypeName env) alternatives)
+  | TEId _ | TENoReturn _ | TEUnbound _ | TESize _ | TEComposed _ | TEFunction _ ->
+      None
+
+(* The literals are written with the type that is expected and the other numbers are converted *)
+let conversionHint (e : exp) : mismatch_hint =
+ fun env ~expected ~got ->
+  match (builtinTypeName env expected, builtinTypeName env got, e.e) with
+  | Some "real", Some "int", EInt n ->
+      Some (Printf.sprintf "Write it as '%i.0'." n)
+  | Some "fix16", Some "int", EInt n ->
+      Some (Printf.sprintf "Write it as '%i.0x'." n)
+  | Some (("real" | "int" | "fix16") as name), Some ("real" | "int" | "fix16"), _ ->
+      Some (Printf.sprintf "Convert it with '%s(...)'." name)
+  | Some "bool", Some ("real" | "int" | "fix16"), _ ->
+      Some "Use a comparison, for example 'x <> 0'."
+  | _ ->
+      None
+
+(* In an operation any of the operands can be the wrong one: 'x * 2' and '2 * x' are both fixed by
+   changing the literal *)
+let operandsHint (operands : exp list) : mismatch_hint =
+ fun env ~expected ~got ->
+  let intLiteral (e : exp) = match e.e with EInt n -> Some n | _ -> None in
+  match (builtinTypeName env expected, builtinTypeName env got, CCList.find_map intLiteral operands) with
+  | Some "real", Some "int", Some n | Some "int", Some "real", Some n ->
+      Some (Printf.sprintf "Write '%i' as '%i.0'." n n)
+  | Some "real", Some "int", None | Some "int", Some "real", None ->
+      Some "Both operands need the same type: convert the integer with 'real(...)'."
+  | _ ->
+      None
+
 (* Unifies [t1] (the expected type) with [t2] (the type found at [loc]), raising an error if they
    do not match. When [t2] belongs to a tuple literal, [elem_locs] holds the locations of its
    elements, which are used to point at the offending element. *)
-let unifyRaise ?(bind = false) ?(elem_locs = []) (env : env) (loc : Loc.t) (t1 : type_) (t2 : type_) : env =
+let unifyRaise ?(bind = false) ?(elem_locs = []) ?(hint = noHint) (env : env) (loc : Loc.t) (t1 : type_) (t2 : type_) :
+    env =
   match Subst.unifyResult ~bind env.subst t1 t2 with
   | Ok subst ->
       {env with subst}
@@ -149,7 +194,9 @@ let unifyRaise ?(bind = false) ?(elem_locs = []) (env : env) (loc : Loc.t) (t1 :
   | Error Mismatch -> (
     match diagnoseUnifyFailure ~bind env t1 t2 with
     | env, TypeMismatch ->
-        Error.raiseError (typeMismatchMessage env t1 t2) loc
+        let message = typeMismatchMessage env t1 t2 in
+        let message = match hint env ~expected:t1 ~got:t2 with Some hint -> message ^ ". " ^ hint | None -> message in
+        Error.raiseError message loc
     | _, TupleSizeMismatch {expected; got} ->
         let msg = Pla.print {%pla|This expression has <#got#i> elements but <#expected#i> were expected|} in
         Error.raiseError msg loc
@@ -186,7 +233,12 @@ let unifyFreshRaise (env : env) (loc : Loc.t) (make : type_ fresh) (t2 : type_) 
    location of the element that does not match. *)
 let unifyExpRaise ?(bind = false) (env : env) (expected : type_) (e : exp) : env =
   let elem_locs = match e.e with ETuple elems -> CCList.map (fun (e : exp) -> e.loc) elems | _ -> [] in
-  unifyRaise ~bind ~elem_locs env e.loc expected e.t
+  unifyRaise ~bind ~elem_locs ~hint:(conversionHint e) env e.loc expected e.t
+
+(* Like [unifyExpRaise] with an expected type that is created with fresh variables *)
+let unifyFreshExpRaise (env : env) (make : type_ fresh) (e : exp) : env =
+  let env, expected = Env.fresh env make in
+  unifyExpRaise env expected e
 
 (* Only the arguments of a function can be arrays without size, and they are given one before
    their types are converted *)
@@ -272,7 +324,8 @@ let checkOrderedOperands (env : env) (op : string) (e1 : exp) (e2 : exp) (loc : 
   | _ ->
       ()
 
-let applyFunction (env : env) loc (args_t_in : type_ list) (ret : type_) (args_in : exp list) : env * type_ =
+let applyFunction ?(hint = conversionHint) (env : env) loc (args_t_in : type_ list) (ret : type_) (args_in : exp list) :
+    env * type_ =
   let rec loop env (args_t : type_ list) args =
     match (args_t, args) with
     | [], _ :: _ ->
@@ -290,7 +343,7 @@ let applyFunction (env : env) loc (args_t_in : type_ list) (ret : type_) (args_i
     | [], [] ->
         (env, ret)
     | h :: args_t, (ht : exp) :: args ->
-        let env = unifyRaise env ht.loc h ht.t in
+        let env = unifyRaise ~hint:(hint ht) env ht.loc h ht.t in
         loop env args_t args
   in
   loop env args_t_in args_in
@@ -472,7 +525,7 @@ and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
             ; t
             ; loc } )
       | None ->
-          Error.raiseError ("A function with the name '" ^ Env.pathString path ^ "' could not be found") loc ) )
+          Error.raiseError (Env.functionNotFoundMessage env path) loc ) )
 
 and generic_call (env : env) (instance : (string * Syntax.exp option) option) (generic_path : Syntax.path)
     (generic_func : Typed.generic_function) (args : Syntax.exp list) (_ : Loc.t) (eloc : Loc.t) : env * exp =
@@ -612,14 +665,21 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
             ("Type '" ^ name ^ "' cannot be used as a value. Use it in variable declarations or type annotations")
             loc
       | _, ExprNotFound ->
-          Error.raiseError ("Undefined symbol '" ^ name ^ "'. Check spelling or ensure it's declared before use") loc )
+          let hint =
+            match Env.suggestVariable env name with
+            | Some near ->
+                Suggest.didYouMean near
+            | None ->
+                "Check spelling or ensure it's declared before use"
+          in
+          Error.raiseError ("Undefined symbol '" ^ name ^ "'. " ^ hint) loc )
   | {e= SEIndex {e; index}; loc} ->
       let env, e = exp ~context env e in
       let env, index = exp ~context env index in
       let env, t = Env.fresh env (C.unbound Loc.default) in
       (* Allow indexing on arrays and lists *)
       let env = unifyFreshRaise env e.loc (C.indexable t) e.t in
-      let env = unifyFreshRaise env index.loc (C.int ~loc:Loc.default) index.t in
+      let env = unifyFreshExpRaise env (C.int ~loc:Loc.default) index in
       (* if the type is a builtin (a value) do not unify the constness *)
       let env = if (not context.in_constant) && not (Env.isBuiltinType env t) then unifyConstness env t e.t else env in
       (env, {e= EIndex {e; index}; t; loc})
@@ -632,7 +692,7 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
         CCList.fold_left
           (fun (env, acc, size) e ->
             let env, e = exp ~context env e in
-            let env = unifyRaise env e.loc h.t e.t in
+            let env = unifyExpRaise env h.t e in
             (env, e :: acc, size + 1) )
           (env, [], 1) t
       in
@@ -648,7 +708,7 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       let env, then_ = exp ~context env then_ in
       let env, else_ = exp ~context env else_ in
       let t = then_.t in
-      let env = unifyFreshRaise env cond.loc (C.bool ~loc) cond.t in
+      let env = unifyFreshExpRaise env (C.bool ~loc) cond in
       let env = unifyExpRaise env then_.t else_ in
       (env, {e= EIf {cond; then_; else_}; t; loc})
   (* we need to add a special case for int() in order to support conversion of enumerations *)
@@ -679,7 +739,8 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       let () = checkOrderedOperands env op e1 e2 loc in
       let env, f = if context.in_constant then Env.lookOperatorInModule env op else Env.lookOperator env op in
       let args_t, ret = f.t in
-      let env, t = applyFunction env e.loc args_t ret [e1; e2] in
+      let operands = [e1; e2] in
+      let env, t = applyFunction ~hint:(fun _ -> operandsHint operands) env e.loc args_t ret operands in
       (env, {e= EOp (op, e1, e2); t; loc})
   | {e= SEUnOp (op, e); loc} ->
       let env, e = exp ~context env e in
@@ -940,7 +1001,7 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
       let env, e = lexp ~const env e in
       let env, index = exp env index in
       let env, t = Env.fresh env (C.unbound loc) in
-      let env = unifyFreshRaise env index.loc (C.int ~loc) index.t in
+      let env = unifyFreshExpRaise env (C.int ~loc) index in
       let env = unifyFreshRaise env e.loc (C.array ~loc t) e.t in
       (env, {l= LIndex {e; index}; t; loc})
   | {l= SLMember (e, m); loc} -> (
@@ -1292,7 +1353,7 @@ and stmt_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
       (env, [{s= StmtReturn e; loc}])
   | {s= SStmtIf (cond, then_, else_); loc} ->
       let env, cond = exp env cond in
-      let env = unifyFreshRaise env cond.loc (C.bool ~loc) cond.t in
+      let env = unifyFreshExpRaise env (C.bool ~loc) cond in
       let env, then_ = stmt_generic env dexp_func return then_ in
       let env, else_ =
         match else_ with
@@ -1305,7 +1366,7 @@ and stmt_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
       (env, [{s= StmtIf (cond, stmt_block then_, else_); loc}])
   | {s= SStmtWhile (cond, body); loc} ->
       let env, cond = exp env cond in
-      let env = unifyFreshRaise env cond.loc (C.bool ~loc) cond.t in
+      let env = unifyFreshExpRaise env (C.bool ~loc) cond in
       let env, body = stmt_generic env dexp_func return body in
       (env, [{s= StmtWhile (cond, stmt_block body); loc}])
   | {s= SStmtIter {id= name, id_loc; value; body}; loc} ->
@@ -1889,6 +1950,8 @@ let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * t
         (env, [{top= TopConstant (path, dim, d.t, e, None); loc}]) )
 
 and top_stmt_list (iargs : Args.args) (env : env) (s : Syntax.top_stmt list) : env * top_stmt list =
+  let env = Env.setDeclarations env s in
+  let env = Env.addWarnings env (CCList.concat_map Lint.checkDeclaration s) in
   let env, rev_groups =
     CCList.fold_left
       (fun (env, acc) s ->
@@ -2049,7 +2112,8 @@ let typecheck (iargs : Args.args) (parsed : Parse.parsed_file list) : env * (str
   let env = resolveRecordGuesses env in
   let module_stmts = CCList.rev module_stmts in
   Tablecheck.check env.subst iargs.includes module_stmts ;
-  (env, module_stmts)
+  let index_warnings = CCList.concat_map (fun (_, stmts) -> Lint.checkIndices env.subst stmts) module_stmts in
+  (Env.addWarnings env index_warnings, module_stmts)
 
 (* Type checking with elaboration - for backwards compatibility.
    This is equivalent to calling typecheck followed by Elab.elaborate. *)
@@ -2060,5 +2124,7 @@ let typecheck_and_elaborate (iargs : Args.args) (parsed : Parse.parsed_file list
   let elaborated =
     Util.Profile.time "Typechecking: resolve program" (fun () -> Subst.zonkProgram env.subst elaborated)
   in
+  (* Checked again to include the specializations of the generic functions *)
+  let env = Env.addWarnings env (Lint.checkIndices env.subst elaborated) in
   let types = createTypes env in
   (env, types @ elaborated)

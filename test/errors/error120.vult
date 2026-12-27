@@ -1,0 +1,2 @@
+fun smooth(x : real) { return x; }
+fun foo(x : real) { return smoth(x); }

@@ -1,0 +1,2 @@
+fun foo(x : real) { return bar(x); }
+fun bar(x : real) { return x; }

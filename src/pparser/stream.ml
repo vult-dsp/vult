@@ -78,6 +78,12 @@ let take (s : t) : token * t = (s.current, skip s)
 (** Returns the current token in the stream *)
 let current (s : t) : token = s.current
 
+(** Returns the token before the current one *)
+let previous (s : t) : token = s.prev
+
+(** Returns the token after the current one *)
+let peekNext (s : t) : token option = match s.rest with [] -> None | next :: _ -> Some next
+
 (** Returns the current location of the stream *)
 let location (s : t) : Loc.t = s.current.loc
 

@@ -1,4 +1,4 @@
-This expression has type 'int' but 'real' was expected
+This expression has type 'int' but 'real' was expected. Write it as '1.0'.
 fun foo() {
    val x : real = 1;
                   ^

@@ -39,17 +39,18 @@ let fail = Stream.fail
 
 (** Contextual wrapper functions for better error messages *)
 
-let addContext (context : string) (f : unit -> 'a) : 'a =
+let addContext ~(expected : token_enum) (context : string) (f : unit -> 'a) : 'a =
   try f ()
   with Stream.ParserError (Error.PointedError (loc, msg), buffer) ->
     let enhanced_msg = Printf.sprintf "%s in %s" msg context in
+    let enhanced_msg = SyntaxHints.addTo enhanced_msg (SyntaxHints.unexpectedToken ~expected buffer) in
     fail buffer (Error.PointedError (loc, enhanced_msg))
 
 let consumeInContext (buffer : Stream.t) (kind : token_enum) (context : string) : Stream.t =
-  addContext context (fun () -> Stream.consume buffer kind)
+  addContext ~expected:kind context (fun () -> Stream.consume buffer kind)
 
 let expectInContext (buffer : Stream.t) (kind : token_enum) (context : string) : unit =
-  addContext context (fun () -> Stream.expect buffer kind)
+  addContext ~expected:kind context (fun () -> Stream.expect buffer kind)
 
 let notExpectedErrorInContext (token : token_enum token) (context : string) (expected : string) : Error.t =
   let token_str = tokenToString token in
@@ -77,6 +78,25 @@ let rec moveToNextStatement (buffer : Stream.t) : Stream.t =
       Stream.skip buffer
   | _ ->
       moveToNextStatement (Stream.skip buffer)
+
+(* Skips a group of tokens enclosed by [opening] and [closing], if the stream is at one *)
+let skipGroup ~(opening : token_enum) ~(closing : token_enum) (buffer : Stream.t) : Stream.t =
+  let rec loop depth buffer =
+    let kind = Stream.peek buffer in
+    let depth = if kind = opening then depth + 1 else if kind = closing then depth - 1 else depth in
+    if kind = EOF then buffer else if depth = 0 then Stream.skip buffer else loop depth (Stream.skip buffer)
+  in
+  if Stream.peek buffer = opening then loop 0 buffer else buffer
+
+(* Where to continue after a statement written in the syntax of another language. Statements like
+   'for (...) { ... }' are skipped completely, since their contents would only report more errors. *)
+let skipForeignStatement ~(start : Stream.t) ~(failed : Stream.t) : Stream.t =
+  let header = Stream.skip start in
+  match Stream.peek header with
+  | LPAREN ->
+      header |> skipGroup ~opening:LPAREN ~closing:RPAREN |> skipGroup ~opening:LBRACE ~closing:RBRACE
+  | _ ->
+      failed
 
 let expToPath error (exp : exp) : path =
   match exp with
@@ -555,10 +575,8 @@ and exp_nud (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
         let buffer = consumeInContext buffer RBRACK "array expression" in
         ({e= SEArray elems; loc}, buffer) )
   | _ ->
-      let message =
-        Error.PointedError (token.loc, "Unexpected token in expression. Expected a value, variable, or operator")
-      in
-      fail buffer message
+      let message = "Unexpected token in expression. Expected a value, variable, or operator" in
+      fail buffer (Error.PointedError (token.loc, SyntaxHints.addTo message (SyntaxHints.expressionStart token)))
 
 and exp_led (buffer : Stream.t) (token : 'kind token) (left : exp) : exp * Stream.t =
   match token.kind with
@@ -849,7 +867,8 @@ and stmtBind (buffer : Stream.t) : stmt * Stream.t =
       fail buffer (Stream.makeError buffer message)
 
 (* A statement that does not start with a keyword is an assignment or a call whose result is
-   discarded. When it is neither, the assignment error is the one reported. *)
+   discarded. When it is neither, the assignment error is the one reported, unless the statement is
+   recognized as the syntax of another language. *)
 and stmtBindOrCall (buffer : Stream.t) : stmt * Stream.t =
   try stmtBind buffer
   with Stream.ParserError (bind_error, bind_failed) -> (
@@ -865,8 +884,13 @@ and stmtBindOrCall (buffer : Stream.t) : stmt * Stream.t =
           Error bind_failed
     in
     match parsed with
-    | Error failed ->
-        fail failed bind_error
+    | Error failed -> (
+      match (SyntaxHints.statement ~start:buffer ~failed:bind_failed, bind_error) with
+      | Some hint, PointedError (loc, _) ->
+          let resume = skipForeignStatement ~start:buffer ~failed in
+          fail resume (Error.PointedError (loc, "Invalid statement. " ^ hint))
+      | None, _ | _, SimpleError _ ->
+          fail failed bind_error )
     | Ok (({e= SECall _; _} as e), buffer) ->
         ({s= SStmtBind ({l= SLWild; loc= e.loc}, e); loc= e.loc}, buffer)
     | Ok (e, buffer) ->
@@ -1310,8 +1334,9 @@ and topStmt (buffer : Stream.t) : top_stmt * Stream.t =
     | CONSTANT ->
         stmtConstant buffer
     | _ ->
-        let message = Printf.sprintf "Expecting a function or type declaration" in
-        fail buffer (Stream.makeError buffer message)
+        let token = Stream.current buffer in
+        let message = "Expecting a function or type declaration" in
+        fail buffer (Error.PointedError (token.loc, SyntaxHints.addTo message (SyntaxHints.topStatement token)))
   with Stream.ParserError (error, failed) ->
     let buffer = Stream.appendError failed error in
     let buffer = moveToNextTopStatement buffer in
