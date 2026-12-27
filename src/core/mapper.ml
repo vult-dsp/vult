@@ -116,7 +116,9 @@ let mapper_opt_expand mapper_app mapper env state e_opt =
       (state', Some e')
 
 type ('env, 'data) mapper =
-  { type_: ('env, 'data, type_) mapper_func
+  { whole_type: ('env, 'data, type_) mapper_func
+        (* Applied to the type of each element of the program, instead of to the types inside it *)
+  ; type_: ('env, 'data, type_) mapper_func
   ; exp: ('env, 'data, exp) mapper_func
   ; lexp: ('env, 'data, lexp) mapper_func
   ; dexp: ('env, 'data, dexp) mapper_func
@@ -138,7 +140,8 @@ type ('env, 'data) mapper =
   ; top_stmt_env: ('env, top_stmt) env_func }
 
 let identity =
-  { type_= None
+  { whole_type= None
+  ; type_= None
   ; exp= None
   ; lexp= None
   ; dexp= None
@@ -192,7 +195,8 @@ let seqExpandFunc a b =
 
 (** Merges two mappers *)
 let seq b a =
-  { type_= seqMapperFunc a.type_ b.type_
+  { whole_type= seqMapperFunc a.whole_type b.whole_type
+  ; type_= seqMapperFunc a.type_ b.type_
   ; exp= seqMapperFunc a.exp b.exp
   ; lexp= seqMapperFunc a.lexp b.lexp
   ; dexp= seqMapperFunc a.dexp b.dexp
@@ -213,7 +217,21 @@ let seq b a =
   ; function_def_env= seqEnvFunc a.function_def_env b.function_def_env
   ; top_stmt_env= seqEnvFunc a.top_stmt_env b.top_stmt_env }
 
+(* Every expression has a type and the type of a record contains the types of all its members, so
+   visiting the types is expensive. They are skipped when the mapper has nothing to apply to them. *)
+let ignoresTypes (mapper : ('env, 'data) mapper) : bool =
+  match mapper with
+  | {type_= None; member= None; struct_descr= None; type__env= None; member_env= None; struct_descr_env= None; _} ->
+      true
+  | _ ->
+      false
+
 let rec type_ (mapper : ('env, 'data) mapper) (env : 'env) (state : 'data state) (t : type_) : 'data state * type_ =
+  let state, t = apply mapper.whole_type env state t in
+  if ignoresTypes mapper then (state, t) else visit_type mapper env state t
+
+(* Visits the types inside of a type *)
+and visit_type (mapper : ('env, 'data) mapper) (env : 'env) (state : 'data state) (t : type_) : 'data state * type_ =
   let sub_env = enter mapper.type__env env t in
   let loc = t.loc in
   match t with
@@ -222,7 +240,7 @@ let rec type_ (mapper : ('env, 'data) mapper) (env : 'env) (state : 'data state)
   | {t= TVoid None; _} ->
       apply mapper.type_ env state t
   | {t= TVoid (Some elems); const; _} ->
-      let state, elems' = (mapper_list type_) mapper sub_env state elems in
+      let state, elems' = (mapper_list visit_type) mapper sub_env state elems in
       if elems' == elems then apply mapper.type_ env state t
       else apply mapper.type_ env state {t= TVoid (Some elems'); const; loc}
   | {t= TInt; _} ->
@@ -238,14 +256,14 @@ let rec type_ (mapper : ('env, 'data) mapper) (env : 'env) (state : 'data state)
   | {t= TFix16; _} ->
       apply mapper.type_ env state t
   | {t= TArray (dim, t1); const; _} ->
-      let state, t1' = type_ mapper sub_env state t1 in
+      let state, t1' = visit_type mapper sub_env state t1 in
       if t1' == t1 then apply mapper.type_ env state t
       else apply mapper.type_ env state {t= TArray (dim, t1'); const; loc}
   | {t= TList t1; const; _} ->
-      let state, t1' = type_ mapper sub_env state t1 in
+      let state, t1' = visit_type mapper sub_env state t1 in
       if t1' == t1 then apply mapper.type_ env state t else apply mapper.type_ env state {t= TList t1'; const; loc}
   | {t= TTuple elems; const; _} ->
-      let state, elems' = (mapper_list type_) mapper sub_env state elems in
+      let state, elems' = (mapper_list visit_type) mapper sub_env state elems in
       if elems' == elems then apply mapper.type_ env state t
       else apply mapper.type_ env state {t= TTuple elems'; const; loc}
   | {t= TStruct s; const; _} ->

@@ -354,7 +354,8 @@ let interpreter =
   ; ("irandom_range.vult", 1) ]
 
 let passes_files =
-  [ "split_mem.vult"
+  [ "cancel_terms.vult"
+  ; "split_mem.vult"
   ; "tuple_assign.vult"
   ; "if_to_stmt.vult"
   ; "context_simple.vult"

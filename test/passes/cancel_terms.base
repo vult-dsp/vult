@@ -1,0 +1,51 @@
+struct Cancel_terms_call_type {
+   y : real;
+}
+
+struct Cancel_terms_calls_type {
+   inst_15a65 : struct Cancel_terms_call_type;
+   inst_25a65 : struct Cancel_terms_call_type;
+}
+
+fun Cancel_terms_call_type_alloc() : struct Cancel_terms_call_type {
+   val _ctx : struct Cancel_terms_call_type;
+   (_ctx : struct Cancel_terms_call_type).y = 0.0;
+   return (_ctx : struct Cancel_terms_call_type);
+}
+
+fun Cancel_terms_calls_type_alloc() : struct Cancel_terms_calls_type {
+   val _ctx : struct Cancel_terms_calls_type;
+   (_ctx : struct Cancel_terms_calls_type).inst_15a65 = (Cancel_terms_call_type_alloc() : struct Cancel_terms_call_type);
+   (_ctx : struct Cancel_terms_calls_type).inst_25a65 = (Cancel_terms_call_type_alloc() : struct Cancel_terms_call_type);
+   return (_ctx : struct Cancel_terms_calls_type);
+}
+
+fun Cancel_terms_call(_ctx : struct Cancel_terms_call_type, x : real) : real {
+   (_ctx : struct Cancel_terms_call_type).y = ((x : real) + (_ctx : struct Cancel_terms_call_type).y);
+   return (_ctx : struct Cancel_terms_call_type).y;
+}
+
+fun Cancel_terms_ends(const a : real, const b : real) : real {
+   return (b : real);
+}
+
+fun Cancel_terms_middle(const a : real, const b : real, const c : real) : real {
+   return ((a : real) + (c : real));
+}
+
+fun Cancel_terms_repeated(const a : real, const b : real) : real {
+   return ((a : real) + (b : real));
+}
+
+fun Cancel_terms_integers(const a : int, const b : int) : int {
+   return (-(a : int));
+}
+
+fun Cancel_terms_everything(const a : real, const b : real) : real {
+   return 0.0;
+}
+
+fun Cancel_terms_calls(_ctx : struct Cancel_terms_calls_type, a : real) : real {
+   return ((Cancel_terms_call((_ctx : struct Cancel_terms_calls_type).inst_15a65, (a : real)) : real) + (-(Cancel_terms_call((_ctx : struct Cancel_terms_calls_type).inst_25a65, (a : real)) : real)));
+}
+

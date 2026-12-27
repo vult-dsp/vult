@@ -41,7 +41,7 @@ type env =
   ; bound_array: bool
   ; bound_record: bool
   ; current_function: function_def option
-  ; current_type: struct_descr option
+  ; parent_op: operator option (* The operator that uses the current expression as operand *)
   ; args: Util.Args.args }
 
 let default_data () : data =
@@ -56,7 +56,7 @@ let default_env args : env =
   ; bound_call= false
   ; bound_array= false
   ; bound_record= false
-  ; current_type= None }
+  ; parent_op= None }
 
 let reapply (state : data Mapper.state) =
   let data = Mapper.getData state in
@@ -126,13 +126,22 @@ module CollectDependencies = struct
     let data = {data with function_deps} in
     Mapper.setData state data
 
-  let addTypeDep (state : data Mapper.state) name dep =
-    let data = Mapper.getData state in
-    let set = match Map.find_opt name data.type_deps with None -> Set.empty | Some set -> set in
-    let set = Set.add dep set in
-    let type_deps = Map.add name set data.type_deps in
-    let data = {data with type_deps} in
-    Mapper.setData state data
+  (* The records that a type contains. The members of a record that was already found are skipped. *)
+  let rec recordsOfType (acc : Set.t) (t : type_) : Set.t =
+    match t.t with
+    | TStruct {path; _} when Set.mem path acc ->
+        acc
+    | TStruct {path; members} ->
+        recordsOfMembers (Set.add path acc) members
+    | TArray (_, elem) | TList elem ->
+        recordsOfType acc elem
+    | TTuple elems | TVoid (Some elems) ->
+        CCList.fold_left recordsOfType acc elems
+    | TVoid None | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
+        acc
+
+  and recordsOfMembers (acc : Set.t) (members : member list) : Set.t =
+    CCList.fold_left (fun acc (_, t, _, _) -> recordsOfType acc t) acc members
 
   let exp =
     Mapper.make
@@ -148,27 +157,13 @@ module CollectDependencies = struct
     | _ ->
         (state, e)
 
-  let type_ =
-    Mapper.make
-    @@ fun env state (p : type_) ->
-    match p with
-    | {t= TStruct {path; _}; _} -> (
-      match env.current_type with
-      | None ->
-          (state, p)
-      | Some {path= name; _} ->
-          let state = addTypeDep state name path in
-          (state, p) )
-    | _ ->
-        (state, p)
-
   let top_stmt =
     Mapper.makeExpander
     @@ fun _env state (top : top_stmt) ->
     let data = Mapper.getData state in
     match top with
-    | {top= TopType {path; _}; _} ->
-        let type_deps = initializeDeps data.type_deps path in
+    | {top= TopType {path; members}; _} ->
+        let type_deps = Map.add path (recordsOfMembers Set.empty members) data.type_deps in
         let data = {data with type_deps} in
         (Mapper.setData state data, [top])
     | {top= TopFunction ({name; _}, _); _} ->
@@ -178,20 +173,14 @@ module CollectDependencies = struct
     | _ ->
         (state, [top])
 
-  let mapper = {Mapper.identity with exp; type_; top_stmt}
+  let mapper = {Mapper.identity with exp; top_stmt}
 end
 
 module Location = struct
   let top_stmt_env =
     Mapper.makeEnv
     @@ fun env (s : top_stmt) ->
-    match s with
-    | {top= TopFunction (def, _); _} ->
-        {env with current_function= Some def}
-    | {top= TopType def; _} ->
-        {env with current_type= Some def}
-    | _ ->
-        env
+    match s with {top= TopFunction (def, _); _} -> {env with current_function= Some def} | _ -> env
 
   let exp_env =
     Mapper.makeEnv @@ fun env (e : exp) -> match e with {e= EIf _; _} -> {env with in_if_exp= true} | _ -> env
@@ -682,6 +671,48 @@ module FoldBuiltins = struct
   let mapper = {Mapper.identity with exp}
 end
 
+(* Replaces a scalar type by another one, also inside of the composed types. The records are converted
+   once, since the type of every expression that uses a record contains all its members. *)
+let replaceType ~(from : type_d_) ~(into : type_d_) : type_ -> type_ =
+  let converted : (string, struct_descr * struct_descr) Hashtbl.t = Hashtbl.create 16 in
+  let rec convert (t : type_) : type_ =
+    match t.t with
+    | TArray (dim, elem) ->
+        let elem' = convert elem in
+        if elem' == elem then t else {t with t= TArray (dim, elem')}
+    | TList elem ->
+        let elem' = convert elem in
+        if elem' == elem then t else {t with t= TList elem'}
+    | TTuple elems ->
+        let elems' = convertList elems in
+        if elems' == elems then t else {t with t= TTuple elems'}
+    | TVoid (Some elems) ->
+        let elems' = convertList elems in
+        if elems' == elems then t else {t with t= TVoid (Some elems')}
+    | TStruct descr ->
+        let descr' = convertStruct descr in
+        if descr' == descr then t else {t with t= TStruct descr'}
+    | TVoid None | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
+        if t.t = from then {t with t= into} else t
+  and convertList (elems : type_ list) : type_ list =
+    let elems' = CCList.map convert elems in
+    if CCList.equal ( == ) elems elems' then elems else elems'
+  and convertStruct (descr : struct_descr) : struct_descr =
+    match Hashtbl.find_opt converted descr.path with
+    | Some (original, result) when descr.members == original.members || descr.members == result.members ->
+        result
+    | Some _ | None ->
+        let convertMember ((name, t, tags, loc) as member : member) : member =
+          let t' = convert t in
+          if t' == t then member else (name, t', tags, loc)
+        in
+        let members = CCList.map convertMember descr.members in
+        let result = if CCList.equal ( == ) members descr.members then descr else {descr with members} in
+        Hashtbl.replace converted descr.path (descr, result) ;
+        result
+  in
+  convert
+
 module Cast = struct
   let exp =
     Mapper.make
@@ -726,16 +757,16 @@ module Cast = struct
     | _ ->
         (state, e)
 
-  let type_ =
-    Mapper.make
-    @@ fun env state (t : type_) ->
-    match t with
-    | {t= TReal; const; loc} when env.args.real = Fixed ->
-        (state, {t= TFix16; const; loc})
-    | _ ->
-        (state, t)
+  let whole_type () =
+    let convert = replaceType ~from:TReal ~into:TFix16 in
+    Mapper.make (fun _env state t -> (state, convert t))
 
-  let mapper = {Mapper.identity with exp; type_}
+  let mapper (real : Util.Args.real_format) =
+    match real with
+    | Float ->
+        {Mapper.identity with exp}
+    | Fixed ->
+        {Mapper.identity with exp; whole_type= whole_type ()}
 end
 
 (* Lowers fix16 to real. The Java backend has no fixed-point representation, and there is
@@ -747,11 +778,6 @@ end
    Types are rewritten first by the mapper, so by the time an expression is visited its own
    type and its arguments' types are already real. *)
 module Fix16ToReal = struct
-  let type_ =
-    Mapper.make
-    @@ fun _env state (t : type_) ->
-    match t with {t= TFix16; const; loc} -> (state, {t= TReal; const; loc}) | _ -> (state, t)
-
   let exp =
     Mapper.make
     @@ fun _env state (e : exp) ->
@@ -768,14 +794,22 @@ module Fix16ToReal = struct
     | _ ->
         (state, e)
 
-  let mapper = {Mapper.identity with exp; type_}
+  let mapper () =
+    let convert = replaceType ~from:TFix16 ~into:TReal in
+    {Mapper.identity with exp; whole_type= Mapper.make (fun _env state t -> (state, convert t))}
 
   let run (prog : prog) : prog =
-    let _, prog = Mapper.prog mapper () (Mapper.defaultState ()) prog in
+    let _, prog = Mapper.prog (mapper ()) () (Mapper.defaultState ()) prog in
     prog
 end
 
 module Canonize = struct
+  module ExpMap = CCMap.Make (struct
+    type t = exp
+
+    let compare = Compare.exp
+  end)
+
   (* Whether evaluating the expression calls a function that can have effects. Two such operands
      are never swapped, since that changes the order of the effects. *)
   let rec hasEffects (e : exp) =
@@ -814,28 +848,103 @@ module Canonize = struct
     | _ ->
         compare e1 e2
 
+  let isOperation op (e : exp) = match e.e with EOp (e_op, _, _) -> e_op = op | _ -> false
+
+  (* The operands of nested operations with the same operator, from left to right *)
+  let rec operands op (e : exp) (rest : exp list) : exp list =
+    match e.e with EOp (e_op, e1, e2) when e_op = op -> operands op e1 (operands op e2 rest) | _ -> e :: rest
+
+  let rec isRightNested op (e : exp) =
+    match e.e with EOp (e_op, e1, e2) when e_op = op -> (not (isOperation op e1)) && isRightNested op e2 | _ -> true
+
+  (* Sorts by swapping only the consecutive operands that can be swapped *)
+  let rec sortWithEffects (elems : exp list) : exp list =
+    let swap e1 rest =
+      match rest with e2 :: tail when compare_exp e1 e2 > 0 && canSwap e1 e2 -> e2 :: e1 :: tail | _ -> e1 :: rest
+    in
+    let sorted = CCList.fold_right swap elems [] in
+    if CCList.equal ( == ) sorted elems then elems else sortWithEffects sorted
+
+  let sortOperands (elems : exp list) : exp list =
+    if CCList.count hasEffects elems > 1 then sortWithEffects elems else CCList.stable_sort compare_exp elems
+
+  let zeroOf (t : type_) loc : exp option =
+    match t.t with
+    | TInt ->
+        Some (C.eint ~loc 0)
+    | TReal ->
+        Some (C.ereal ~loc 0.0)
+    | TFix16 ->
+        Some (C.efix16 ~loc 0.0)
+    | _ ->
+        None
+
+  (* The number of times that each value is added and subtracted *)
+  let countTerms (elems : exp list) : (int * int) ExpMap.t =
+    let add key (added, subtracted) counts =
+      let total_added, total_subtracted = Option.value ~default:(0, 0) (ExpMap.find_opt key counts) in
+      ExpMap.add key (total_added + added, total_subtracted + subtracted) counts
+    in
+    CCList.fold_left
+      (fun counts (e : exp) ->
+        match e.e with EUnOp (UOpNeg, value) -> add value (0, 1) counts | _ -> add e (1, 0) counts )
+      ExpMap.empty elems
+
+  let isNegation (e : exp) = match e.e with EUnOp (UOpNeg, _) -> true | _ -> false
+
+  (* Removes the pairs of simple values 'x' and '-x' from the operands of an addition *)
+  let cancelTerms (elems : exp list) : exp list =
+    let pairs = ExpMap.map (fun (added, subtracted) -> min added subtracted) (countTerms elems) in
+    let keep (to_add, to_subtract, kept) (e : exp) =
+      let remaining value counts =
+        if IfExpressions.isSimpleValue value then Option.value ~default:0 (ExpMap.find_opt value counts) else 0
+      in
+      match e.e with
+      | EUnOp (UOpNeg, value) when remaining value to_subtract > 0 ->
+          (to_add, ExpMap.add value (remaining value to_subtract - 1) to_subtract, kept)
+      | _ when remaining e to_add > 0 ->
+          (ExpMap.add e (remaining e to_add - 1) to_add, to_subtract, kept)
+      | _ ->
+          (to_add, to_subtract, e :: kept)
+    in
+    let _, _, kept = CCList.fold_left keep (pairs, pairs, []) elems in
+    CCList.rev kept
+
+  (* Rewrites a chain of additions or multiplications as 'e1 op (e2 op (e3 op ...))' with its operands
+     sorted and without the terms that cancel each other. Returns None if it already has that form. *)
+  let canonicalChain op (e : exp) : exp option =
+    let elems = operands op e [] in
+    let zero = if op = OpAdd then zeroOf e.t e.loc else None in
+    let terms = if Option.is_some zero && CCList.exists isNegation elems then cancelTerms elems else elems in
+    let sorted = sortOperands terms in
+    if isRightNested op e && CCList.equal ( == ) elems sorted then None
+    else
+      let combine (e1 : exp) (e2 : exp) = {e= EOp (op, e1, e2); t= e2.t; loc= Util.Loc.merge e1.loc e2.loc} in
+      match CCList.rev sorted with
+      | last :: rest ->
+          Some (CCList.fold_left (fun acc e -> combine e acc) last rest)
+      | [] ->
+          zero
+
+  let rec negate (e : exp) : exp =
+    match e.e with
+    | EOp (OpAdd, e1, e2) ->
+        {e with e= EOp (OpAdd, negate e1, negate e2)}
+    | _ ->
+        {e with e= EUnOp (UOpNeg, e)}
+
   let exp =
     Mapper.make
-    @@ fun _env state e ->
+    @@ fun env state e ->
     match e with
     (* do not modify string addition *)
     | {e= EOp (OpAdd, {t= {t= TString; _}; _}, _); _} ->
         (state, e)
-    (* (e1 op e2) op n3 -> (e1 op (e2 op n3)) *)
-    | {e= EOp (op1, {e= EOp (op2, e1, e2); _}, n3); _} when (op1 = OpAdd || op1 = OpMul) && op1 = op2 ->
-        let loc2 = Util.Loc.merge e2.loc n3.loc in
-        let loc1 = Util.Loc.merge e1.loc n3.loc in
-        let n2 = {e= EOp (op1, e2, n3); t= e2.t; loc= loc2} in
-        let n1 = {e= EOp (op1, e1, n2); t= e1.t; loc= loc1} in
-        (reapply state, n1)
-    (* (e2 op (e1 op n3)) -> (e1 op (e2 op n3)) *)
-    | {e= EOp (op1, e2, ({e= EOp (op2, e1, e3); _} as n2)); _} when (op1 = OpAdd || op1 = OpMul) && op1 = op2 ->
-        if compare_exp e2 e1 > 0 && canSwap e2 e1 then
-          let n2 = {n2 with e= EOp (op2, e2, e3)} in
-          (reapply state, {e with e= EOp (op1, e1, n2)})
-        else (state, e)
-    | {e= EOp (op, e1, e2); _} when op = OpAdd || op = OpMul ->
-        if compare_exp e1 e2 > 0 && canSwap e1 e2 then (reapply state, {e with e= EOp (op, e2, e1)}) else (state, e)
+    (* The chain is rewritten as a whole when its first operator is visited *)
+    | {e= EOp (((OpAdd | OpMul) as op), _, _); _} when env.parent_op = Some op ->
+        (state, e)
+    | {e= EOp (((OpAdd | OpMul) as op), _, _); _} -> (
+      match canonicalChain op e with Some e -> (reapply state, e) | None -> (state, e) )
     (* e1 - e2 -> e1 + (-e2) *)
     | {e= EOp (OpSub, e1, e2); _} ->
         (reapply state, {e with e= EOp (OpAdd, e1, {e2 with e= EUnOp (UOpNeg, e2)})})
@@ -843,14 +952,17 @@ module Canonize = struct
     | {e= EUnOp (UOpNeg, {e= EOp (OpMul, e1, e2); _}); _} when isValue e1 ->
         (reapply state, {e with e= EOp (OpMul, {e1 with e= EUnOp (UOpNeg, e1)}, e2)})
     (* - (e1 + e2) -> (-e1) + (-e2) *)
-    | {e= EUnOp (UOpNeg, {e= EOp (OpAdd, e1, e2); _}); _} ->
-        let e1 = {e1 with e= EUnOp (UOpNeg, e1)} in
-        let e2 = {e2 with e= EUnOp (UOpNeg, e2)} in
-        (reapply state, {e with e= EOp (OpAdd, e1, e2)})
+    | {e= EUnOp (UOpNeg, ({e= EOp (OpAdd, _, _); _} as sum)); _} ->
+        (reapply state, negate sum)
     | _ ->
         (state, e)
 
-  let mapper = {Mapper.identity with exp}
+  let exp_env =
+    Mapper.makeEnv
+    @@ fun env (e : exp) ->
+    match e.e with EOp (op, _, _) -> {env with parent_op= Some op} | _ -> {env with parent_op= None}
+
+  let mapper = {Mapper.identity with exp; exp_env}
 end
 
 module Simplify = struct
@@ -1319,27 +1431,6 @@ module StrengthReduction = struct
         (reapply state, {e= EOp (OpLsh, e2, C.eint ~loc shift_amount); t= e.t; loc})
     (* x / 2^n is not x >> n: the division rounds towards zero and the shift rounds down *)
     (* Removed x + x -> x * 2 transformation as it causes issues with constant propagation *)
-    (* x + (-x) -> 0 (the canonical form of x - x, preserve type) *)
-    | {e= EOp (OpAdd, e1, {e= EUnOp (UOpNeg, e2); _}); _} when Compare.exp e1 e2 = 0 && isSimpleValue e1 -> (
-      match e1.t.t with
-      | TInt ->
-          (reapply state, C.eint ~loc:e.loc 0)
-      | TReal ->
-          (reapply state, C.ereal ~loc:e.loc 0.0)
-      | TFix16 ->
-          (reapply state, C.efix16 ~loc:e.loc 0.0)
-      | _ ->
-          (state, e) )
-    | {e= EOp (OpAdd, {e= EUnOp (UOpNeg, e1); _}, e2); _} when Compare.exp e1 e2 = 0 && isSimpleValue e1 -> (
-      match e1.t.t with
-      | TInt ->
-          (reapply state, C.eint ~loc:e.loc 0)
-      | TReal ->
-          (reapply state, C.ereal ~loc:e.loc 0.0)
-      | TFix16 ->
-          (reapply state, C.efix16 ~loc:e.loc 0.0)
-      | _ ->
-          (state, e) )
     (* x * -1 -> -x *)
     | {e= EOp (OpMul, e1, {e= EInt -1; _}); _} ->
         (reapply state, {e with e= EUnOp (UOpNeg, e1)})
@@ -1618,21 +1709,7 @@ module DeadCodeElimination = struct
     | TopConstant (name, _, _, _, _) ->
         name
 
-  let rec depsOfType (acc : Set.t) (t : type_) : Set.t =
-    match t.t with
-    | TStruct {path; members; _} ->
-        let acc = Set.add path acc in
-        List.fold_left (fun acc (_, mt, _, _) -> depsOfType acc mt) acc members
-    | TArray (_, elem) ->
-        depsOfType acc elem
-    | TList elem ->
-        depsOfType acc elem
-    | TTuple elems ->
-        List.fold_left depsOfType acc elems
-    | TVoid (Some elems) ->
-        List.fold_left depsOfType acc elems
-    | TVoid None | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
-        acc
+  let depsOfType = CollectDependencies.recordsOfType
 
   let rec depsOfExp (constants : Set.t) (acc : Set.t) (e : exp) : Set.t =
     let acc = depsOfType acc e.t in
@@ -1845,11 +1922,12 @@ module DeadCodeElimination = struct
         List.filter (fun s -> Set.mem (nameOfTopStmt s) reachable_set) prog
 end
 
-let passes =
+let passes (real : Util.Args.real_format) =
   Location.mapper |> Mapper.seq Markers.mapper |> Mapper.seq Canonize.mapper |> Mapper.seq ConstantPropagation.mapper
   |> Mapper.seq StrengthReduction.mapper |> Mapper.seq Simplify.mapper |> Mapper.seq FoldBuiltins.mapper
   |> Mapper.seq CircularBuffers.mapper |> Mapper.seq IfExpressions.mapper |> Mapper.seq Tuples.mapper
-  |> Mapper.seq Cast.mapper |> Mapper.seq LiteralArrays.mapper |> Mapper.seq LiteralRecords.mapper
+  |> Mapper.seq (Cast.mapper real)
+  |> Mapper.seq LiteralArrays.mapper |> Mapper.seq LiteralRecords.mapper
 
 (* Number of expressions in a top statement. Some rewrites simplify one nesting level per
    application, so the number of repetitions a statement needs grows with its size. *)
@@ -1862,7 +1940,7 @@ let countExpressions (s : top_stmt) : int =
 (* The limit is taken from the statement before it is rewritten, since folding makes it smaller *)
 let repeatLimit (prog : prog) : int = match prog with [] -> 0 | h :: _ -> 20 + countExpressions h
 
-let rec apply env state prog n limit =
+let rec apply passes env state prog n limit =
   if n > limit then
     let loc = match prog with h :: _ -> h.loc | [] -> Util.Loc.default in
     Util.Error.raiseError "Internal error: the optimization of this code did not converge." loc
@@ -1875,16 +1953,19 @@ let rec apply env state prog n limit =
         let data = Mapper.getData state in
         if data.repeat then
           let data = {data with repeat= false} in
-          let state, h = apply env (Mapper.setData state data) h (n + 1) limit in
-          apply env state (h @ t) (n + 1) limit
+          let state, h = apply passes env (Mapper.setData state data) h (n + 1) limit in
+          apply passes env state (h @ t) (n + 1) limit
         else
-          let state, t = apply env state t 0 (repeatLimit t) in
+          let state, t = apply passes env state t 0 (repeatLimit t) in
           (state, h @ t)
 
 let fix16ToReal (prog : prog) : prog = Fix16ToReal.run prog
 
 let applyPasses args (prog : prog) : prog =
-  snd (apply (default_env args) (Mapper.defaultState (default_data ())) prog 0 (repeatLimit prog))
+  snd
+    (apply (passes args.Util.Args.real) (default_env args)
+       (Mapper.defaultState (default_data ()))
+       prog 0 (repeatLimit prog) )
 
 (* The stages of the optimization, in order. The flag -stop-after names the last one to run. *)
 let stages (args : Util.Args.args) : (string * (prog -> prog)) list =

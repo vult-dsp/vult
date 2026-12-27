@@ -1,0 +1,16 @@
+// The terms that cancel each other are removed from any position of a sum
+
+fun call(x : real) : real { mem y; y = y + x; return y; }
+
+fun ends(a : real, b : real) : real { return a + b - a; }
+
+fun middle(a : real, b : real, c : real) : real { return b + (a - b) + c; }
+
+fun repeated(a : real, b : real) : real { return a + a + b - a; }
+
+fun integers(a : int, b : int) : int { return b - a - b; }
+
+fun everything(a : real, b : real) : real { return a - b - a + b; }
+
+// Every call has to be kept
+fun calls(a : real) : real { return call(a) + a - call(a) - a; }
