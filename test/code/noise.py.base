@@ -12,8 +12,8 @@ class Noise_pinker_type:
 
 class Noise_process_type:
     __slots__ = ['inst_16d3d', 'x1', 'x2']
-    def __init__(self, inst_16d3d=Noise_pinker_type(), x1=0, x2=0):
-        self.inst_16d3d = inst_16d3d
+    def __init__(self, inst_16d3d=None, x1=0, x2=0):
+        self.inst_16d3d = Noise_pinker_type() if inst_16d3d is None else inst_16d3d
         self.x1 = x1
         self.x2 = x2
 

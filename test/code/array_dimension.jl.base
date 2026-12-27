@@ -40,6 +40,8 @@ end
 function Array_dimension_main()
    x = [Float32(1.0), Float32(2.0)]
    y = [Float32(1.0), Float32(2.0), Float32(3.0)]
+   Array_dimension_total_array_of_real_size_2(x)
+   Array_dimension_total_array_of_real_size_3(y)
    Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y)
 end
 

@@ -175,4 +175,4 @@ A table function has one argument. `@[save]` after a `mem` variable includes it 
 - Others: `not(x)`, `size(array)`, `length(string)`, `wrap_array`
 - Lists, of type `list(real)`: `list_append(l, x)`, `list_get(l, i)`, `list_set(l, i, x)`,
   `list_insert(l, i, x)`, `list_remove(l, i)`, `list_clear(l)`, `list_reserve(l, n)`,
-  `list_capacity(l)`
+  `list_size(l)`, `list_capacity(l)`

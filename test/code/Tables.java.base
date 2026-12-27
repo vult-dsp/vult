@@ -41,6 +41,12 @@ static boolean[] makeArray(int size, boolean init) {
     return a;
 }
 
+static short[] makeArray(int size, short init) {
+    short a[] = new short[size];
+    Arrays.fill(a, init);
+    return a;
+}
+
 static int float_to_int(float x) {
     return (int)x;
 }
@@ -98,17 +104,17 @@ private float Tables_sineTable3(float x) {
 
 public static final float[] Tables_power2_table = new float[]{0.0625f, 0.125f, 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f};
 private float Tables_power2(int x) {
-   return Tables_power2_table[(int_clip(x, -4, 4) + 4)];
+   return Tables_power2_table[(clip(x, -4, 4) + 4)];
 }
 
 public static final int[] Tables_square_table = new int[]{16, 9, 4, 1, 0, 1, 4, 9, 16};
 private int Tables_square(int x) {
-   return Tables_square_table[(int_clip(x, -4, 4) + 4)];
+   return Tables_square_table[(clip(x, -4, 4) + 4)];
 }
 
 public static final short[] Tables_square16_table = new short[]{16, 9, 4, 1, 0, 1, 4, 9, 16};
 private short Tables_square16(short x) {
-   return Tables_square16_table[(int_clip(x, -4, 4) + 4)];
+   return Tables_square16_table[(clip((int)(x), -4, 4) + 4)];
 }
 
 

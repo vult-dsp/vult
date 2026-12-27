@@ -65,6 +65,12 @@ static boolean[] makeArray(int size, boolean init) {
     Arrays.fill(a, init);
     return a;
 }
+
+static short[] makeArray(int size, short init) {
+    short a[] = new short[size];
+    Arrays.fill(a, init);
+    return a;
+}
 |}
     )
   ; (["not"], {%pla|
@@ -169,7 +175,7 @@ float random() {
 |})
   ; (["irandom"], {%pla|
 int irandom() {
-    return rand.nextInt();
+    return rand.nextInt() & 0x7fffffff;
 }
 |})
   ; ( ["get"]
@@ -290,6 +296,20 @@ static boolean[] initializeArray(boolean v, int size) {
     Arrays.fill(a, v);
     return a;
 }
+
+static short[] initializeArray(short v, int size) {
+    short[] a = new short[size];
+    Arrays.fill(a, v);
+    return a;
+}
+|}
+    )
+  ; ( ["fillArray"]
+    , {%pla|
+static <T> T[] fillArray(T[] a, java.util.function.Supplier<T> init) {
+    for(int i = 0; i < a.length; i++) a[i] = init.get();
+    return a;
+}
 |}
     )
   ; (["eps"], {%pla|
@@ -367,14 +387,31 @@ static int fix_div(int x, int y) {
 |}
     ) ]
 
+let isPrimitive (t : type_) =
+  match t.t with
+  | TInt | TInt16 | TReal | TBool | TFix16 ->
+      true
+  | TString | TTuple _ | TArray _ | TList _ | TStruct _ | TVoid _ | TEmptyType ->
+      false
+
 let runtime (stmts : prog) =
   let calls = Usage.calledFunctions stmts in
-  (* makeArray is not a call in the program: the printer emits it when it
+  (* makeArray and fillArray are not calls in the program: the printer emits them when it
      initializes an array too large to write as a literal (see getInitValue). *)
-  let uses_large_array =
-    Usage.existsType (fun t -> match t.t with TArray (size, _) -> size >= 32 | _ -> false) stmts
+  let uses_array f =
+    Usage.existsType (fun t -> match t.t with TArray (size, elem_t) -> f size elem_t | _ -> false) stmts
   in
-  let needed name = Util.Maps.Set.mem name calls || (name = "makeArray" && uses_large_array) in
+  let uses_large_array = uses_array (fun size _ -> size >= 32) in
+  let uses_object_array =
+    uses_array (fun size elem_t -> size >= 32 && not (isPrimitive elem_t))
+    || Usage.existsExp
+         (fun e ->
+           match e.e with ECall {path= "initializeArray"; args= init :: _} -> not (isPrimitive init.t) | _ -> false )
+         stmts
+  in
+  let needed name =
+    Util.Maps.Set.mem name calls || (name = "makeArray" && uses_large_array) || (name = "fillArray" && uses_object_array)
+  in
   let fragments =
     CCList.filter_map (fun (names, code) -> if CCList.exists needed names then Some code else None) runtime_helpers
   in
@@ -488,19 +525,72 @@ let rec print_type_ (t : type_) =
       let t = print_type_ t in
       {%pla|<#t#>[]|}
   | TList t ->
-      let t = print_type_ t in
-      {%pla|ArrayList<<#t#>>|}
+      let t = print_boxed_type t in
+      {%pla|java.util.ArrayList<<#t#>>|}
   | TStruct {path; _} ->
       {%pla|<#path#s>|}
 
+(* The generic classes only take objects *)
+and print_boxed_type (t : type_) =
+  match t.t with
+  | TInt | TFix16 ->
+      Pla.string "Integer"
+  | TInt16 ->
+      Pla.string "Short"
+  | TReal ->
+      Pla.string "Float"
+  | TBool ->
+      Pla.string "Boolean"
+  | TVoid _ | TEmptyType | TString | TTuple _ | TArray _ | TList _ | TStruct _ ->
+      print_type_ t
+
+(* An element of a list, converted to its primitive type: '==' compares the boxed values by reference *)
+let list_element (t : type_) (l : Pla.t) (index : Pla.t) =
+  let t = print_type_ t in
+  {%pla|((<#t#>)<#l#>.get(<#index#>))|}
+
+(* An array of objects, each one made by the given expression *)
+let print_object_array (elem_t : type_) (size : int) (init : Pla.t) =
+  let rec split (t : type_) =
+    match t.t with
+    | TArray (_, inner) ->
+        let base, dims = split inner in
+        (base, dims ^ "[]")
+    | _ ->
+        (print_type_ t, "")
+  in
+  let base, dims = split elem_t in
+  {%pla|fillArray(new <#base#>[<#size#i>]<#dims#s>, () -> <#init#>)|}
+
+(* The operators of Java compare the strings by reference *)
+let string_operation (op : operator) (e1 : Pla.t) (e2 : Pla.t) =
+  match op with
+  | OpEq ->
+      {%pla|<#e1#>.equals(<#e2#>)|}
+  | OpNe ->
+      {%pla|(!<#e1#>.equals(<#e2#>))|}
+  | OpLt | OpLe | OpGt | OpGe ->
+      let op = operator op in
+      {%pla|(<#e1#>.compareTo(<#e2#>) <#op#> 0)|}
+  | OpAdd | OpSub | OpMul | OpDiv | OpMod | OpLand | OpLor | OpBor | OpBand | OpBxor | OpLsh | OpRsh ->
+      let op = operator op in
+      {%pla|(<#e1#> <#op#> <#e2#>)|}
+
 let rec print_exp e =
   match e.e with
-  | EEmptyValue ->
-      Pla.string "null"
+  | EEmptyValue -> (
+    match e.t.t with
+    | TList _ ->
+        let t = print_type_ e.t in
+        {%pla|new <#t#>()|}
+    | _ ->
+        Pla.string "null" )
   | EUnit ->
       Pla.string ""
   | EBool v ->
       Pla.string (if v then "true" else "false")
+  | EInt n when e.t.t = TInt16 ->
+      {%pla|((short)<#n#i>)|}
   | EInt n ->
       {%pla|<#n#i>|}
   | EReal n ->
@@ -513,13 +603,16 @@ let rec print_exp e =
       Pla.string_quoted s
   | EId id ->
       Pla.string id
+  | EIndex {e= {t= {t= TList elem_t; _}; _} as e; index} ->
+      list_element elem_t (print_exp e) (print_exp index)
   | EIndex {e; index} ->
       let e = print_exp e in
       let index = print_exp index in
       {%pla|<#e#>[<#index#>]|}
   | EArray l ->
+      let print_element (e : exp) = match e.e with EInt n -> Pla.int n | _ -> print_exp e in
       let t = print_type_ e.t in
-      let l = Pla.map_sep Pla.commaspace print_exp l in
+      let l = Pla.map_sep Pla.commaspace print_element l in
       {%pla|new <#t#>{<#l#>}|}
   | ECall {path= "size"; args= [e1]} ->
       let e1 = print_exp e1 in
@@ -557,7 +650,7 @@ let rec print_exp e =
   | ECall {path= "list_get"; args= [l; i]} ->
       let l = print_exp l in
       let i = print_exp i in
-      {%pla|<#l#>.get(<#i#>)|}
+      list_element e.t l i
   | ECall {path= "list_set"; args= [l; i; v]} ->
       let l = print_exp l in
       let i = print_exp i in
@@ -575,6 +668,16 @@ let rec print_exp e =
   | ECall {path= "int16"; args= [e1]} ->
       let e1 = print_exp e1 in
       {%pla|int16(<#e1#>)|}
+  | ECall {path= "bool"; args= [({t= {t= TBool; _}; _} as e1)]} ->
+      print_exp e1
+  | ECall {path= "string"; args= [e1]} ->
+      let e1 = print_exp e1 in
+      {%pla|String.valueOf(<#e1#>)|}
+  | ECall {path= "initializeArray"; args= [init; {e= EInt size; _}]} when not (isPrimitive init.t) ->
+      print_object_array init.t size (print_exp init)
+  | ECall {path= ("abs" | "min" | "max" | "clip") as path; args} when e.t.t = TInt16 ->
+      let args = Pla.map_sep Pla.commaspace print_exp args in
+      {%pla|int16(<#path#s>(<#args#>))|}
   | ECall {path= "bool"; args= [e1]} ->
       let e1 = print_exp e1 in
       {%pla|((<#e1#>) != 0)|}
@@ -585,6 +688,14 @@ let rec print_exp e =
       let e = print_exp e in
       let op = uoperator op in
       {%pla|(<#op#><#e#>)|}
+  | EOp (op, ({t= {t= TString; _}; _} as e1), e2) ->
+      string_operation op (print_exp e1) (print_exp e2)
+  (* The operators give an int *)
+  | EOp (op, e1, e2) when e.t.t = TInt16 ->
+      let e1 = print_exp e1 in
+      let e2 = print_exp e2 in
+      let op = operator op in
+      {%pla|((short)(<#e1#> <#op#> <#e2#>))|}
   | EOp (op, e1, e2) ->
       let se1 = print_exp e1 in
       let se2 = print_exp e2 in
@@ -637,7 +748,7 @@ let rec getInitValue (t : type_) =
   | TInt ->
       Pla.string "0"
   | TInt16 ->
-      Pla.string "0"
+      Pla.string "((short)0)"
   | TReal ->
       Pla.string "0.0f"
   | TBool ->
@@ -652,13 +763,17 @@ let rec getInitValue (t : type_) =
       if size < 32 then
         let elems = CCList.init size (fun _ -> elem_init) |> Pla.join_sep Pla.comma in
         {%pla|new <#elem_type#>[]{<#elems#>}|}
-      else {%pla|makeArray(<#size#i>, <#elem_init#>)|}
+      else if isPrimitive elem_t then {%pla|makeArray(<#size#i>, <#elem_init#>)|}
+      else print_object_array elem_t size elem_init
   | TStruct {path; _} ->
       {%pla|new <#path#s>()|}
   | TTuple l ->
       let class_name = tupleName l in
       {%pla|new <#class_name#s>()|}
-  | _ ->
+  | TList _ ->
+      let t = print_type_ t in
+      {%pla|new <#t#>()|}
+  | TVoid _ | TEmptyType ->
       Pla.string "null"
 
 let rec print_stmt (s : stmt) =
@@ -738,14 +853,17 @@ let print_function_def ?(force_public = false) ?(is_performance = false) (def : 
   let static_keyword = "" in
   {%pla|<#visibility#s> <#static_keyword#s><#ret#> <#name#s>(<#args#>) {|}
 
-let print_body body =
+(* Java does not know that a match covers every value, so the end of such functions needs a statement *)
+let print_body (ret : type_) (body : stmt) =
+  let needs_end = match ret.t with TVoid _ -> false | _ -> Tocode.completes body in
+  let end_ = if needs_end then {%pla|<#>   throw new IllegalStateException();<#>|} else Pla.unit in
   match body.s with
   | StmtBlock stmts ->
       let stmts = Pla.map_sep_all Pla.newline print_stmt stmts in
-      {%pla|<#stmts#+>}|}
+      {%pla|<#stmts#+><#end_#>}|}
   | _ ->
       let stmt = print_stmt body in
-      {%pla|<#stmt#+><#>}|}
+      {%pla|<#stmt#+><#end_#><#>}|}
 
 let print_member (n, (t : type_), _, _) =
   let t = print_type_ t in
@@ -816,7 +934,7 @@ let print_top_stmt (args : Util.Args.args) root_context_types (aliases : (string
 }|} in
           {%pla|<#def#><#body#><#><#>|}
       | _ ->
-          let body = print_body body in
+          let body = print_body (snd func_def.t) body in
           {%pla|<#def#><#body#><#><#>|}
       end
   | TopExternal _ ->

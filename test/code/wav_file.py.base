@@ -12,13 +12,13 @@ class Wav_file_index_type:
 
 class Wav_file_osc_wave_type:
     __slots__ = ['inst_1e19a']
-    def __init__(self, inst_1e19a=Wav_file_index_type()):
-        self.inst_1e19a = inst_1e19a
+    def __init__(self, inst_1e19a=None):
+        self.inst_1e19a = Wav_file_index_type() if inst_1e19a is None else inst_1e19a
 
 class Wav_file_process_type:
     __slots__ = ['inst_19a53']
-    def __init__(self, inst_19a53=Wav_file_osc_wave_type()):
-        self.inst_19a53 = inst_19a53
+    def __init__(self, inst_19a53=None):
+        self.inst_19a53 = Wav_file_osc_wave_type() if inst_19a53 is None else inst_19a53
 
 Wav_file_ext_wave_chan_0 = {}
 def Wav_file_ext_wave_samples():

@@ -41,6 +41,12 @@ static boolean[] makeArray(int size, boolean init) {
     return a;
 }
 
+static short[] makeArray(int size, short init) {
+    short a[] = new short[size];
+    Arrays.fill(a, init);
+    return a;
+}
+
 static int float_to_int(float x) {
     return (int)x;
 }
@@ -59,6 +65,12 @@ static int[] initializeArray(int v, int size) {
 
 static boolean[] initializeArray(boolean v, int size) {
     boolean[] a = new boolean[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
+static short[] initializeArray(short v, int size) {
+    short[] a = new short[size];
     Arrays.fill(a, v);
     return a;
 }

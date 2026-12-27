@@ -1,0 +1,48 @@
+this.List_test_testListSize_type_alloc = function () {
+   var _ctx = {};
+   _ctx.items = [];
+   return _ctx;
+};
+
+this.List_test_testListAppend_type_alloc = function () {
+   var _ctx = {};
+   _ctx.items = [];
+   return _ctx;
+};
+
+this.List_test_testListAccess_type_alloc = function () {
+   var _ctx = {};
+   _ctx.items = [];
+   return _ctx;
+};
+
+this.List_test_testListClear_type_alloc = function () {
+   var _ctx = {};
+   _ctx.items = [];
+   return _ctx;
+};
+
+this.List_test_testListSize = function (_ctx) {
+   return (_ctx.items.length|0);
+};
+
+this.List_test_testListAppend = function (_ctx) {
+   _ctx.items.push((10|0));
+   _ctx.items.push((20|0));
+   _ctx.items.push((30|0));
+   return (_ctx.items.length|0);
+};
+
+this.List_test_testListAccess = function (_ctx) {
+   _ctx.items.push((100|0));
+   _ctx.items.push((200|0));
+   return _ctx.items[1];
+};
+
+this.List_test_testListClear = function (_ctx) {
+   _ctx.items.push((1|0));
+   _ctx.items.push((2|0));
+   (_ctx.items.length = 0);
+   return (_ctx.items.length|0);
+};
+

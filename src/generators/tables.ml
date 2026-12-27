@@ -418,7 +418,8 @@ let makeNewBody2 bound_check fname ~locals ~cells ~points in_precision t min max
 
 let makeIntAccessBody fname out_type min max input =
   let atype = makeArrayType out_type (max - min) in
-  let index = C.ecall "int_clip" [input; C.eint min; C.eint max] C.int_t in
+  let input = match (input : exp).t.t with TInt16 -> C.ecall "int" [input] C.int_t | _ -> input in
+  let index = C.ecall "clip" [input; C.eint min; C.eint max] C.int_t in
   let index = C.eadd index (C.eint (-min)) in
   C.sreturn (C.eindex (C.eid (fname ^ "_table") atype) index out_type)
 

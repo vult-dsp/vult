@@ -472,6 +472,21 @@ let operators =
   ; program ~skip:float_only "ops_pow.vult" (onReals ReturnsReal ["power"])
   ; program "state.vult" (onInts ["counters"; "arrays"; "swap"])
   ; program "records.vult" (onInts ["records"])
+  ; program "lists.vult" ~skip:[(Zig, "lists are not supported")] (onInts ["equal"; "index"; "records"])
+  ; program "statements.vult"
+      (onInts
+         [ "bits"
+         ; "bool_to_int"
+         ; "clip_once"
+         ; "nested"
+         ; "empty_blocks"
+         ; "switch_locals"
+         ; "small_builtins"
+         ; "literals"
+         ; "negated"
+         ; "short_circuit"
+         ; "default_values"
+         ; "int_table" ] )
   ; program "waves.vult"
       ( {fn= "samples"; args= []; return= ReturnsInt}
         :: List.concat_map
@@ -489,65 +504,24 @@ let operators =
 
 (* The interpreter tests: they check themselves and return a code from main() *)
 let selfChecking (files : (string * int) list) =
+  let fixed = (CppFixed, "the programs compare reals with tolerances below the fixed-point resolution") in
+  let skip file =
+    match file with
+    | "list_records.vult" ->
+        [fixed; (Zig, "lists are not supported")]
+    | "vm_strings.vult" ->
+        [fixed; (Zig, "strings cannot be concatenated")]
+    | _ ->
+        [fixed]
+  in
   List.map
     (fun (file, _) ->
-      { file= "interpreter/" ^ file
-      ; calls= [{fn= "main"; args= []; return= ReturnsInt}]
-      ; expected= None
-      ; skip= [(CppFixed, "the programs compare reals with tolerances below the fixed-point resolution")] } )
+      {file= "interpreter/" ^ file; calls= [{fn= "main"; args= []; return= ReturnsInt}]; expected= None; skip= skip file} )
     files
 
 (* {2 Known bugs} *)
 
 let known_bugs : known_bug list =
-  let bug bug affected = List.map (fun (backends, program, scope) -> {backends; program; scope; bug}) affected in
-  let main = Functions ["main"] in
-  List.concat
-    [ bug "fix_to_int rounds down instead of towards zero"
-        [ ([CppFixed], "ops_real", Functions ["round_trip"; "to_int"])
-        ; ([CppFixed], "ops_real_int16", Functions ["to_int16"]) ]
-    ; bug "an int16 overflow saturates in the interpreter but not in the generated code"
-        [([CppFloat; CppFixed; Java; Lua], "ops_int16", Functions ["small_mul"]); ([Zig], "ops_int16", Program)]
-    ; bug "int16 is not implemented"
-        [ ([Js; Python], "ops_int16", Functions ["small_add"; "small_mul"; "small_neg"])
-        ; ([Js; Python], "ops_int16_div", Functions ["small_div"; "small_mod"])
-        ; ([Js; Python], "ops_real_int16", Functions ["to_int16"])
-        ; ([Js; Python], "int16_test", main) ]
-    ; bug "int16 constants need a cast" [([Java], "int16_test", Program)]
-    ; bug "int16 operands need @divTrunc and @rem" [([Zig], "ops_int16_div", Program)]
-    ; bug "fix16 is not implemented"
-        [([Js; Lua; Python], "strength_reduction", main); ([Zig], "strength_reduction", Program)]
-    ; bug "bool() is not implemented"
-        [([Js], "ops_int", Functions ["from_bool"]); ([Js], "ops_real", Functions ["to_bool"])]
-    ; bug "math builtins are not defined"
-        [ ([Js], "ops_real", Functions ["hyperbolic"])
-        ; ([Js], "ops_float", Functions ["logarithm"])
-        ; ([Lua], "ops_pow", Functions ["power"])
-        ; ([Zig], "ops_pow", Program) ]
-    ; bug "the math module is not imported" [([Python], "ops_pow", Functions ["power"])]
-    ; bug "length() is not implemented" [([Js; Lua; Python], "builtins", main); ([Js; Lua; Python], "vm_strings", main)]
-    ; bug "string operations do not compile" [([CppFloat; Java; Zig], "vm_strings", Program)]
-    ; bug "constants that call functions are emitted before the functions"
-        [([CppFloat; Java; Lua; Js; Python], "function_calls_in_constants", Program)]
-    ; bug "an array of records is filled without creating the array" [([Js; Lua; Python], "vm_lvalues", main)]
-    ; bug "record allocators are called without this" [([Js], "parallel_assign", main)]
-    ; bug "irandom() can be negative" [([Java], "irandom_range", main)]
-    ; bug "no initializeArray for arrays of reals" [([Java], "nested_arrays", Program)]
-    ; bug "unreachable statements are rejected"
-        [ ([Java], "early_return", Program)
-        ; ([Java; Lua; Zig], "specialization_const_params", Program)
-        ; ([Java; Lua; Zig], "specialization_nonspec_types", Program) ]
-    ; bug "a function that matches every case has no final return" [([Java; Zig], "qualified_enum_patterns", Program)]
-    ; bug "records and arrays that are passed to functions are declared const"
-        (List.map
-           (fun program -> ([Zig], program, Program))
-           [ "records"
-           ; "record_inference"
-           ; "record_literals"
-           ; "parallel_assign"
-           ; "spec_name_collision"
-           ; "specialization_lhs_index" ] )
-    ; bug "variable names shadow runtime functions and primitive types"
-        (List.map
-           (fun program -> ([Zig], program, Program))
-           ["edge_cases"; "generics_comprehensive"; "generics_stress"] ) ]
+  let bug = "int() of a negative fix16 rounds down: a shift is one instruction, and the tables depend on it" in
+  [ {backends= [CppFixed]; program= "ops_real"; scope= Functions ["to_int"; "round_trip"]; bug}
+  ; {backends= [CppFixed]; program= "ops_real_int16"; scope= Functions ["to_int16"]; bug} ]

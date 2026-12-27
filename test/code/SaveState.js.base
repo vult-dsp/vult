@@ -29,7 +29,7 @@ this.SaveState_main_type_alloc = function () {
    _ctx.p1 = this.SaveState_point_alloc();
    _ctx.p2 = this.SaveState_point_alloc();
    var i_0 = (0|0);
-   var temp_1;
+   var temp_1 = [];
    while ((i_0 < (3|0))) {
       {
          temp_1[i_0] = this.SaveState_point_alloc();

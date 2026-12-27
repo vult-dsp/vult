@@ -32,3 +32,11 @@ float Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(const std::a
    return acc;
 }
 
+void Array_dimension_main() {
+   std::array<float, 2> x = { 1.0f, 2.0f };
+   std::array<float, 3> y = { 1.0f, 2.0f, 3.0f };
+   Array_dimension_total_array_of_real_size_2(x);
+   Array_dimension_total_array_of_real_size_3(y);
+   Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y);
+}
+

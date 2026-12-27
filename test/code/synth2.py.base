@@ -46,9 +46,9 @@ class Synth2_lpfilter_type:
 
 class Synth2_osc_type:
     __slots__ = ['inst_177e5', 'inst_24fe5', 'm', 'output', 'phase', 'rate', 'state_pulse', 'state_saw', 'state_triang']
-    def __init__(self, inst_177e5=Synth2_change_type(), inst_24fe5=Synth2_dcblock_type(), m=0.0, output=0.0, phase=0.0, rate=0.0, state_pulse=0.0, state_saw=0.0, state_triang=0.0):
-        self.inst_177e5 = inst_177e5
-        self.inst_24fe5 = inst_24fe5
+    def __init__(self, inst_177e5=None, inst_24fe5=None, m=0.0, output=0.0, phase=0.0, rate=0.0, state_pulse=0.0, state_saw=0.0, state_triang=0.0):
+        self.inst_177e5 = Synth2_change_type() if inst_177e5 is None else inst_177e5
+        self.inst_24fe5 = Synth2_dcblock_type() if inst_24fe5 is None else inst_24fe5
         self.m = m
         self.output = output
         self.phase = phase
@@ -65,37 +65,37 @@ class Synth2_svf_step_type:
 
 class Synth2_svf_type:
     __slots__ = ['g', 'inst_177a7', 'step']
-    def __init__(self, g=0.0, inst_177a7=Synth2_change_type(), step=Synth2_svf_step_type()):
+    def __init__(self, g=0.0, inst_177a7=None, step=None):
         self.g = g
-        self.inst_177a7 = inst_177a7
-        self.step = step
+        self.inst_177a7 = Synth2_change_type() if inst_177a7 is None else inst_177a7
+        self.step = Synth2_svf_step_type() if step is None else step
 
 class Synth2_lfo_type:
     __slots__ = ['inst_1445f', 'inst_2cb5f', 'phase']
-    def __init__(self, inst_1445f=Synth2_edge_type(), inst_2cb5f=Synth2_each_type(), phase=0.0):
-        self.inst_1445f = inst_1445f
-        self.inst_2cb5f = inst_2cb5f
+    def __init__(self, inst_1445f=None, inst_2cb5f=None, phase=0.0):
+        self.inst_1445f = Synth2_edge_type() if inst_1445f is None else inst_1445f
+        self.inst_2cb5f = Synth2_each_type() if inst_2cb5f is None else inst_2cb5f
         self.phase = phase
 
 class Synth2_mono_noteOn_type:
     __slots__ = ['count', 'notes', 'pre']
-    def __init__(self, count=0, notes=[0.0] * 4, pre=0):
+    def __init__(self, count=0, notes=None, pre=0):
         self.count = count
-        self.notes = notes
+        self.notes = [0] * 4 if notes is None else notes
         self.pre = pre
 
 class Synth2_process_type:
     __slots__ = ['amp_s', 'cut', 'inst_15fb7', 'inst_2e5b7', 'inst_3dfb7', 'inst_4a7b7', 'lfo_amt', 'lfo_rate', 'monoin', 'pitch', 'pw', 'res', 'volume', 'wave']
-    def __init__(self, amp_s=0.0, cut=0.0, inst_15fb7=Synth2_lfo_type(), inst_2e5b7=Synth2_osc_type(), inst_3dfb7=Synth2_smooth_type(), inst_4a7b7=Synth2_svf_type(), lfo_amt=0.0, lfo_rate=0.0, monoin=Synth2_mono_noteOn_type(), pitch=0.0, pw=0.0, res=0.0, volume=0.0, wave=0.0):
+    def __init__(self, amp_s=0.0, cut=0.0, inst_15fb7=None, inst_2e5b7=None, inst_3dfb7=None, inst_4a7b7=None, lfo_amt=0.0, lfo_rate=0.0, monoin=None, pitch=0.0, pw=0.0, res=0.0, volume=0.0, wave=0.0):
         self.amp_s = amp_s
         self.cut = cut
-        self.inst_15fb7 = inst_15fb7
-        self.inst_2e5b7 = inst_2e5b7
-        self.inst_3dfb7 = inst_3dfb7
-        self.inst_4a7b7 = inst_4a7b7
+        self.inst_15fb7 = Synth2_lfo_type() if inst_15fb7 is None else inst_15fb7
+        self.inst_2e5b7 = Synth2_osc_type() if inst_2e5b7 is None else inst_2e5b7
+        self.inst_3dfb7 = Synth2_smooth_type() if inst_3dfb7 is None else inst_3dfb7
+        self.inst_4a7b7 = Synth2_svf_type() if inst_4a7b7 is None else inst_4a7b7
         self.lfo_amt = lfo_amt
         self.lfo_rate = lfo_rate
-        self.monoin = monoin
+        self.monoin = Synth2_mono_noteOn_type() if monoin is None else monoin
         self.pitch = pitch
         self.pw = pw
         self.res = res

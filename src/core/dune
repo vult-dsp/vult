@@ -18,6 +18,7 @@
   Initializer
   Serializer
   Interpreter
+  Constants
   Tablecheck
   Suggest
   UnitTest

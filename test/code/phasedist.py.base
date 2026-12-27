@@ -12,19 +12,19 @@ class Phasedist_change_type:
 
 class Phasedist_phasor_type:
     __slots__ = ['inst_1e817', 'phase', 'rate']
-    def __init__(self, inst_1e817=Phasedist_change_type(), phase=0.0, rate=0.0):
-        self.inst_1e817 = inst_1e817
+    def __init__(self, inst_1e817=None, phase=0.0, rate=0.0):
+        self.inst_1e817 = Phasedist_change_type() if inst_1e817 is None else inst_1e817
         self.phase = phase
         self.rate = rate
 
 class Phasedist_process_type:
     __slots__ = ['detune', 'inst_117e9', 'inst_275e9', 'inst_317e9', 'inst_475e9', 'pitch', 'pre_phase1', 'volume']
-    def __init__(self, detune=0.0, inst_117e9=Phasedist_phasor_type(), inst_275e9=Phasedist_smooth_type(), inst_317e9=Phasedist_phasor_type(), inst_475e9=Phasedist_smooth_type(), pitch=0.0, pre_phase1=0.0, volume=0.0):
+    def __init__(self, detune=0.0, inst_117e9=None, inst_275e9=None, inst_317e9=None, inst_475e9=None, pitch=0.0, pre_phase1=0.0, volume=0.0):
         self.detune = detune
-        self.inst_117e9 = inst_117e9
-        self.inst_275e9 = inst_275e9
-        self.inst_317e9 = inst_317e9
-        self.inst_475e9 = inst_475e9
+        self.inst_117e9 = Phasedist_phasor_type() if inst_117e9 is None else inst_117e9
+        self.inst_275e9 = Phasedist_smooth_type() if inst_275e9 is None else inst_275e9
+        self.inst_317e9 = Phasedist_phasor_type() if inst_317e9 is None else inst_317e9
+        self.inst_475e9 = Phasedist_smooth_type() if inst_475e9 is None else inst_475e9
         self.pitch = pitch
         self.pre_phase1 = pre_phase1
         self.volume = volume

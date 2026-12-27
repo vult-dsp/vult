@@ -1410,5 +1410,8 @@ let parseString (file : string option) (text : string) =
   let file = Option.value file ~default:"live.vult" in
   parseBuffer file buffer
 
+(** Parses code made by the compiler, which is not in any file. The name gives the name of the module. *)
+let parseCode ~(name : string) (code : string) = parseBuffer name (Stream.fromCode ~name code)
+
 (** Parses a string containing a list of statements and returns the results *)
 let parseTagString (text : string) : Ptags.tag = parseStringWith (tag 0) text

@@ -7,14 +7,14 @@ class Tuple_variables_pair_type:
 
 class Tuple_variables_split_type:
     __slots__ = ['inst_14623']
-    def __init__(self, inst_14623=Tuple_variables_pair_type()):
-        self.inst_14623 = inst_14623
+    def __init__(self, inst_14623=None):
+        self.inst_14623 = Tuple_variables_pair_type() if inst_14623 is None else inst_14623
 
 class Tuple_variables_main_type:
     __slots__ = ['inst_1238e', 'inst_2238e']
-    def __init__(self, inst_1238e=Tuple_variables_split_type(), inst_2238e=Tuple_variables_split_type()):
-        self.inst_1238e = inst_1238e
-        self.inst_2238e = inst_2238e
+    def __init__(self, inst_1238e=None, inst_2238e=None):
+        self.inst_1238e = Tuple_variables_split_type() if inst_1238e is None else inst_1238e
+        self.inst_2238e = Tuple_variables_split_type() if inst_2238e is None else inst_2238e
 
 def Tuple_variables_pair_type_alloc():
    _ctx = Tuple_variables_pair_type()

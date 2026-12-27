@@ -1,6 +1,7 @@
 
 // Runtime functions
 this.float_to_int = function(i)  { return Math.floor(i); };
+this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };
 var Saturate_soft_tanh_table_c = {};
 this.Saturate_soft_tanh_table_raw_c0 = function (index) {
    return Saturate_soft_tanh_table_c[(index * (3|0))];
@@ -16,7 +17,7 @@ this.Saturate_soft_tanh_table_raw_c2 = function (index) {
 
 this.Saturate_soft_tanh_table = function (x) {
    var value = ((((x) < (-24.0) ? (-24.0) : ((x) > (24.0) ? (24.0) : (x))) + 24.0) * 5.020833);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((240|0)) ? ((240|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (240|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Saturate_soft_tanh_table_c[index] + (u * (Saturate_soft_tanh_table_c[(index + (1|0))] + (Saturate_soft_tanh_table_c[(index + (2|0))] * u))));

@@ -1,6 +1,7 @@
 
 // Runtime functions
 this.float_to_int = function(i)  { return Math.floor(i); };
+this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };
 this.Util_edge_type_alloc = function () {
    var _ctx = {};
    _ctx.pre = false;
@@ -51,7 +52,7 @@ this.Util_pitchToRate_1024_raw_c2 = function (index) {
 
 this.Util_pitchToRate_1024 = function (pitch) {
    var value = (((pitch) < (0.0) ? (0.0) : ((pitch) > (127.0) ? (127.0) : (pitch))) * 0.251968);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + (1|0))] + (Util_pitchToRate_1024_c[(index + (2|0))] * u))));
@@ -72,7 +73,7 @@ this.Util_cvToRate_1024_raw_c2 = function (index) {
 
 this.Util_cvToRate_1024 = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (0.9) ? (0.9) : (cv))) * 35.555555);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + (1|0))] + (Util_cvToRate_1024_c[(index + (2|0))] * u))));
@@ -123,7 +124,7 @@ this.Util_cvToperiod_raw_c2 = function (index) {
 
 this.Util_cvToperiod = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (1.0) ? (1.0) : (cv))) * 32.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + (1|0))] + (Util_cvToperiod_c[(index + (2|0))] * u))));
@@ -163,7 +164,7 @@ this.Util_pitchToRate_raw_c2 = function (index) {
 
 this.Util_pitchToRate = function (pitch) {
    var value = (((pitch) < (0.0) ? (0.0) : ((pitch) > (127.0) ? (127.0) : (pitch))) * 0.251968);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + (1|0))] + (Util_pitchToRate_c[(index + (2|0))] * u))));
@@ -184,7 +185,7 @@ this.Util_cvToRate_raw_c2 = function (index) {
 
 this.Util_cvToRate = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (0.9) ? (0.9) : (cv))) * 142.222222);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((127|0)) ? ((127|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (127|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + (1|0))] + (Util_cvToRate_c[(index + (2|0))] * u))));
@@ -300,7 +301,7 @@ this.Util_cvTokHz_raw_c2 = function (index) {
 
 this.Util_cvTokHz = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (1.0) ? (1.0) : (cv))) * 32.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + (1|0))] + (Util_cvTokHz_c[(index + (2|0))] * u))));
@@ -345,7 +346,7 @@ this.Tables_nsine_raw_c2 = function (index) {
 
 this.Tables_nsine = function (x) {
    var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 128.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((127|0)) ? ((127|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (127|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Tables_nsine_c[index] + (u * (Tables_nsine_c[(index + (1|0))] + (Tables_nsine_c[(index + (2|0))] * u))));

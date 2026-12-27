@@ -1,3 +1,6 @@
+
+// Runtime functions
+this.int16 = function(x)         { return Math.max(-32768, Math.min(32767, x|0)); };
 this.Bool_casts_toInt = function (b) {
    return ((b)|0);
 };
@@ -11,6 +14,6 @@ this.Bool_casts_toReal = function (b) {
 };
 
 this.Bool_casts_toFix = function (b) {
-   return this.fix16(b);
+   return (b);
 };
 

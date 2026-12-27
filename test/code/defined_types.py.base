@@ -7,19 +7,19 @@ class Defined_types_dot:
 
 class Defined_types_foo_type:
     __slots__ = ['p1']
-    def __init__(self, p1=Defined_types_dot()):
-        self.p1 = p1
+    def __init__(self, p1=None):
+        self.p1 = Defined_types_dot() if p1 is None else p1
 
 class Defined_types_process_type:
     __slots__ = ['inst_1a5d1']
-    def __init__(self, inst_1a5d1=Defined_types_foo_type()):
-        self.inst_1a5d1 = inst_1a5d1
+    def __init__(self, inst_1a5d1=None):
+        self.inst_1a5d1 = Defined_types_foo_type() if inst_1a5d1 is None else inst_1a5d1
 
 class Defined_types_micro:
     __slots__ = ['dot_0', 'dot_1']
-    def __init__(self, dot_0=Defined_types_dot(), dot_1=Defined_types_dot()):
-        self.dot_0 = dot_0
-        self.dot_1 = dot_1
+    def __init__(self, dot_0=None, dot_1=None):
+        self.dot_0 = Defined_types_dot() if dot_0 is None else dot_0
+        self.dot_1 = Defined_types_dot() if dot_1 is None else dot_1
 
 def Defined_types_dot_alloc():
    _ctx = Defined_types_dot()

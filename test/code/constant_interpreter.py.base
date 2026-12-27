@@ -1,0 +1,7 @@
+
+Constant_interpreter_one = {}
+Constant_interpreter_num = {}
+Constant_interpreter_foo_table = {}
+def Constant_interpreter_foo(x):
+   return Constant_interpreter_foo_table[(((0) if (x) < (0) else ((2) if (x) > (2) else (x))) + 0)]
+

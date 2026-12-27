@@ -109,8 +109,9 @@ let isSuccess (output : output) : bool =
       true
 
 let generateCode args (stmts, iprog, acc) =
+  let stmts = Constants.evaluate iprog stmts in
   (* Before the tables are generated, so their lookups are built in the target's precision. *)
-  let stmts = if args.code = JavaCode then Passes.fix16ToReal stmts else stmts in
+  let stmts = if args.code = CppCode then stmts else Passes.fix16ToReal stmts in
   (* The tables were checked after type checking; -check skips their (slow) evaluation *)
   let stmts =
     if args.tables && not args.check then Util.Profile.time "Generate Tables" (fun () -> Tables.create args iprog stmts)

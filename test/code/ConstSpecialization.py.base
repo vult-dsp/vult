@@ -16,13 +16,13 @@ class ConstSpecialization_accumulate_real_dyn_real_type:
 
 class ConstSpecialization_test_accumulate_spec_type:
     __slots__ = ['inst_124c4']
-    def __init__(self, inst_124c4=ConstSpecialization_accumulate_real_real_2_type()):
-        self.inst_124c4 = inst_124c4
+    def __init__(self, inst_124c4=None):
+        self.inst_124c4 = ConstSpecialization_accumulate_real_real_2_type() if inst_124c4 is None else inst_124c4
 
 class ConstSpecialization_test_accumulate_nonspec_type:
     __slots__ = ['inst_1053f']
-    def __init__(self, inst_1053f=ConstSpecialization_accumulate_real_dyn_real_type()):
-        self.inst_1053f = inst_1053f
+    def __init__(self, inst_1053f=None):
+        self.inst_1053f = ConstSpecialization_accumulate_real_dyn_real_type() if inst_1053f is None else inst_1053f
 
 class ConstSpecialization_scale_typed_real_int_2_type:
     __slots__ = ['last']
@@ -36,21 +36,21 @@ class ConstSpecialization_scale_typed_int_int_2_type:
 
 class ConstSpecialization_test_typed_int_type:
     __slots__ = ['inst_1e935']
-    def __init__(self, inst_1e935=ConstSpecialization_scale_typed_int_int_2_type()):
-        self.inst_1e935 = inst_1e935
+    def __init__(self, inst_1e935=None):
+        self.inst_1e935 = ConstSpecialization_scale_typed_int_int_2_type() if inst_1e935 is None else inst_1e935
 
 class ConstSpecialization_test_typed_real_type:
     __slots__ = ['inst_1537d']
-    def __init__(self, inst_1537d=ConstSpecialization_scale_typed_real_int_2_type()):
-        self.inst_1537d = inst_1537d
+    def __init__(self, inst_1537d=None):
+        self.inst_1537d = ConstSpecialization_scale_typed_real_int_2_type() if inst_1537d is None else inst_1537d
 
 class ConstSpecialization_main_type:
     __slots__ = ['inst_13dfa', 'inst_201fa', 'inst_3e2fa', 'inst_477fa']
-    def __init__(self, inst_13dfa=ConstSpecialization_test_accumulate_spec_type(), inst_201fa=ConstSpecialization_test_accumulate_nonspec_type(), inst_3e2fa=ConstSpecialization_test_typed_int_type(), inst_477fa=ConstSpecialization_test_typed_real_type()):
-        self.inst_13dfa = inst_13dfa
-        self.inst_201fa = inst_201fa
-        self.inst_3e2fa = inst_3e2fa
-        self.inst_477fa = inst_477fa
+    def __init__(self, inst_13dfa=None, inst_201fa=None, inst_3e2fa=None, inst_477fa=None):
+        self.inst_13dfa = ConstSpecialization_test_accumulate_spec_type() if inst_13dfa is None else inst_13dfa
+        self.inst_201fa = ConstSpecialization_test_accumulate_nonspec_type() if inst_201fa is None else inst_201fa
+        self.inst_3e2fa = ConstSpecialization_test_typed_int_type() if inst_3e2fa is None else inst_3e2fa
+        self.inst_477fa = ConstSpecialization_test_typed_real_type() if inst_477fa is None else inst_477fa
 
 def ConstSpecialization_accumulate_real_real_2_type_alloc():
    _ctx = ConstSpecialization_accumulate_real_real_2_type()

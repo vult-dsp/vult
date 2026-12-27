@@ -47,24 +47,23 @@ function Tables_sineTable3_raw_c1(index)
 end
 
 function Tables_sineTable3(x)
-   value = (clip(x, Float32(0.0), Float32(1.0)) * Float32(33.0))
-   index = (trunc(Int32, value) * Int32(2))
-   decimal = (value - floor(value))
-   return (@inbounds Tables_sineTable3_c[index + 1] + (@inbounds Tables_sineTable3_c[(index + Int32(1)) + 1] * decimal))
+   cell = clamp(trunc(Int32, (x * Float32(32.0))), Int32(0), Int32(31))
+   index = (cell * Int32(2))
+   return (@inbounds Tables_sineTable3_c[index + 1] + ((x - Float32(0.5)) * @inbounds Tables_sineTable3_c[(index + Int32(1)) + 1]))
 end
 
 Tables_power2_table = nothing
 function Tables_power2(x)
-   return @inbounds Tables_power2_table[(int_clip(x, Int32(-4), Int32(4)) + Int32(4)) + 1]
+   return @inbounds Tables_power2_table[(clamp(x, Int32(-4), Int32(4)) + Int32(4)) + 1]
 end
 
 Tables_square_table = nothing
 function Tables_square(x)
-   return @inbounds Tables_square_table[(int_clip(x, Int32(-4), Int32(4)) + Int32(4)) + 1]
+   return @inbounds Tables_square_table[(clamp(x, Int32(-4), Int32(4)) + Int32(4)) + 1]
 end
 
 Tables_square16_table = nothing
 function Tables_square16(x)
-   return @inbounds Tables_square16_table[(int_clip(x, Int32(-4), Int32(4)) + Int32(4)) + 1]
+   return @inbounds Tables_square16_table[(clamp(trunc(Int32, x), Int32(-4), Int32(4)) + Int32(4)) + 1]
 end
 

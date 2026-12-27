@@ -27,29 +27,29 @@ class Synth1_each_type:
 
 class Synth1_phasor_type:
     __slots__ = ['inst_1be86', 'phase', 'rate']
-    def __init__(self, inst_1be86=Synth1_change_type(), phase=0.0, rate=0.0):
-        self.inst_1be86 = inst_1be86
+    def __init__(self, inst_1be86=None, phase=0.0, rate=0.0):
+        self.inst_1be86 = Synth1_change_type() if inst_1be86 is None else inst_1be86
         self.phase = phase
         self.rate = rate
 
 class Synth1_lfo_type:
     __slots__ = ['inst_11e7d', 'phase']
-    def __init__(self, inst_11e7d=Synth1_edge_type(), phase=0.0):
-        self.inst_11e7d = inst_11e7d
+    def __init__(self, inst_11e7d=None, phase=0.0):
+        self.inst_11e7d = Synth1_edge_type() if inst_11e7d is None else inst_11e7d
         self.phase = phase
 
 class Synth1_process_type:
     __slots__ = ['count', 'detune', 'gate', 'inst_17d3d', 'inst_2863d', 'inst_3dc3d', 'inst_4863d', 'inst_5dc3d', 'inst_6dc3d', 'lfo_amt', 'lfo_rate', 'n1', 'n2', 'n3', 'n4', 'pitch', 'pre_phase1', 'volume']
-    def __init__(self, count=0, detune=0.0, gate=0, inst_17d3d=Synth1_lfo_type(), inst_2863d=Synth1_phasor_type(), inst_3dc3d=Synth1_smooth_type(), inst_4863d=Synth1_phasor_type(), inst_5dc3d=Synth1_smooth_type(), inst_6dc3d=Synth1_smooth_type(), lfo_amt=0.0, lfo_rate=0.0, n1=0, n2=0, n3=0, n4=0, pitch=0.0, pre_phase1=0.0, volume=0.0):
+    def __init__(self, count=0, detune=0.0, gate=0, inst_17d3d=None, inst_2863d=None, inst_3dc3d=None, inst_4863d=None, inst_5dc3d=None, inst_6dc3d=None, lfo_amt=0.0, lfo_rate=0.0, n1=0, n2=0, n3=0, n4=0, pitch=0.0, pre_phase1=0.0, volume=0.0):
         self.count = count
         self.detune = detune
         self.gate = gate
-        self.inst_17d3d = inst_17d3d
-        self.inst_2863d = inst_2863d
-        self.inst_3dc3d = inst_3dc3d
-        self.inst_4863d = inst_4863d
-        self.inst_5dc3d = inst_5dc3d
-        self.inst_6dc3d = inst_6dc3d
+        self.inst_17d3d = Synth1_lfo_type() if inst_17d3d is None else inst_17d3d
+        self.inst_2863d = Synth1_phasor_type() if inst_2863d is None else inst_2863d
+        self.inst_3dc3d = Synth1_smooth_type() if inst_3dc3d is None else inst_3dc3d
+        self.inst_4863d = Synth1_phasor_type() if inst_4863d is None else inst_4863d
+        self.inst_5dc3d = Synth1_smooth_type() if inst_5dc3d is None else inst_5dc3d
+        self.inst_6dc3d = Synth1_smooth_type() if inst_6dc3d is None else inst_6dc3d
         self.lfo_amt = lfo_amt
         self.lfo_rate = lfo_rate
         self.n1 = n1

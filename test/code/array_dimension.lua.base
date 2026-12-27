@@ -39,6 +39,8 @@ end
 function Array_dimension_main()
    local x = {1.0, 2.0}
    local y = {1.0, 2.0, 3.0}
+   Array_dimension_total_array_of_real_size_2(x)
+   Array_dimension_total_array_of_real_size_3(y)
    Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y)
 end
 

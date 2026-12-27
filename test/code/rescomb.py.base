@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def clip(x, low, high):
+    return low if x < low else (high if x > high else x)
+
 def intMod(a, b):
     return int(math.fmod(a, b))
 
@@ -39,23 +42,23 @@ class Util_average2_type:
 
 class Rescomb_delay_type:
     __slots__ = ['buffer', 'write_pos']
-    def __init__(self, buffer=[0.0] * 675, write_pos=0):
-        self.buffer = buffer
+    def __init__(self, buffer=None, write_pos=0):
+        self.buffer = [0.0] * 675 if buffer is None else buffer
         self.write_pos = write_pos
 
 class Rescomb_do_type:
     __slots__ = ['inst_1b000', 'inst_26400', 'inst_3a900', 'output', 'stone']
-    def __init__(self, inst_1b000=Util_change_type(), inst_26400=Util_dcblock_type(), inst_3a900=Rescomb_delay_type(), output=0.0, stone=0.0):
-        self.inst_1b000 = inst_1b000
-        self.inst_26400 = inst_26400
-        self.inst_3a900 = inst_3a900
+    def __init__(self, inst_1b000=None, inst_26400=None, inst_3a900=None, output=0.0, stone=0.0):
+        self.inst_1b000 = Util_change_type() if inst_1b000 is None else inst_1b000
+        self.inst_26400 = Util_dcblock_type() if inst_26400 is None else inst_26400
+        self.inst_3a900 = Rescomb_delay_type() if inst_3a900 is None else inst_3a900
         self.output = output
         self.stone = stone
 
 class Rescomb_process_type:
     __slots__ = ['inst_100b6']
-    def __init__(self, inst_100b6=Rescomb_do_type()):
-        self.inst_100b6 = inst_100b6
+    def __init__(self, inst_100b6=None):
+        self.inst_100b6 = Rescomb_do_type() if inst_100b6 is None else inst_100b6
 
 def Util_edge_type_alloc():
    _ctx = Util_edge_type()
@@ -141,7 +144,7 @@ def Saturate_soft_tanh_table_raw_c2(index):
 
 def Saturate_soft_tanh_table(x):
    value = ((((-24.0) if (x) < (-24.0) else ((24.0) if (x) > (24.0) else (x))) + 24.0) * 5.020833)
-   cell = ((0) if (float_to_int(value)) < (0) else ((240) if (float_to_int(value)) > (240) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 240)
    u = (value - float(cell))
    index = (cell * 3)
    return (Saturate_soft_tanh_table_c[index] + (u * (Saturate_soft_tanh_table_c[(index + 1)] + (Saturate_soft_tanh_table_c[(index + 2)] * u))))
@@ -216,7 +219,7 @@ def Util_pitchToRate_1024_raw_c2(index):
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
@@ -234,7 +237,7 @@ def Util_pitchToRate_raw_c2(index):
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
@@ -255,7 +258,7 @@ def Util_cvToRate_1024_raw_c2(index):
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
@@ -273,7 +276,7 @@ def Util_cvToRate_raw_c2(index):
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
@@ -294,7 +297,7 @@ def Util_cvToperiod_raw_c2(index):
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
@@ -312,7 +315,7 @@ def Util_cvTokHz_raw_c2(index):
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))
@@ -354,7 +357,7 @@ def Rescomb_toneCurve_raw_c2(index):
 
 def Rescomb_toneCurve(tone):
    value = ((((-1.2) if (tone) < (-1.2) else ((1.2) if (tone) > (1.2) else (tone))) + 1.2) * 26.666666)
-   cell = ((0) if (float_to_int(value)) < (0) else ((63) if (float_to_int(value)) > (63) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 63)
    u = (value - float(cell))
    index = (cell * 3)
    return (Rescomb_toneCurve_c[index] + (u * (Rescomb_toneCurve_c[(index + 1)] + (Rescomb_toneCurve_c[(index + 2)] * u))))

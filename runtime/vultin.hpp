@@ -99,6 +99,7 @@ static_inline fix16_t int_to_fix(int a) {
 
 static_inline fix16_t fix_to_fix(fix16_t a) { return a; }
 
+// A single instruction, since the tables use it in every access. It rounds down: -2.5 gives -3.
 static_inline int fix_to_int(fix16_t a) { return (a >> 16); }
 
 static_inline int int_clip(int v, int minv, int maxv) { return v > maxv ? maxv : (v < minv ? minv : v); }
@@ -125,6 +126,7 @@ static_inline int16_t int16_mod(int16_t a, int16_t b) { return b == 0 ? 0 : (int
 static_inline int16_t int16_abs(int16_t a) { return a == -32768 ? 32767 : (a < 0 ? (int16_t)(-a) : a); }
 static_inline int16_t int16_min(int16_t a, int16_t b) { return a < b ? a : b; }
 static_inline int16_t int16_max(int16_t a, int16_t b) { return a > b ? a : b; }
+static_inline int16_t int16_clip(int16_t v, int16_t minv, int16_t maxv) { return v > maxv ? maxv : (v < minv ? minv : v); }
 
 // Basic operations for fixed point numbers
 static_inline fix16_t fix_add(fix16_t x, fix16_t y) { return x + y; }

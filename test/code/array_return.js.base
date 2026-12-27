@@ -97,7 +97,7 @@ this.Array_return_foo6 = function (_ctx) {
 this.Array_return_foo7 = function (_ctx) {
    var d = this.initializeArray((0|0), (4|0));
    _ctx.Array_return_foo7_ret_0 = d[0];
-   var s;
+   var s = [];
    _ctx.Array_return_foo7_ret_1 = s[0];
    return ;
 };

@@ -7,10 +7,10 @@ class Multi_return_foo_type:
 
 class Multi_return_bar_type:
     __slots__ = ['Multi_return_bar_ret_0', 'Multi_return_bar_ret_1', 'inst_16585']
-    def __init__(self, Multi_return_bar_ret_0=0.0, Multi_return_bar_ret_1=0.0, inst_16585=Multi_return_foo_type()):
+    def __init__(self, Multi_return_bar_ret_0=0.0, Multi_return_bar_ret_1=0.0, inst_16585=None):
         self.Multi_return_bar_ret_0 = Multi_return_bar_ret_0
         self.Multi_return_bar_ret_1 = Multi_return_bar_ret_1
-        self.inst_16585 = inst_16585
+        self.inst_16585 = Multi_return_foo_type() if inst_16585 is None else inst_16585
 
 def Multi_return_foo_type_alloc():
    _ctx = Multi_return_foo_type()

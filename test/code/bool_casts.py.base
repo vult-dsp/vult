@@ -1,4 +1,9 @@
 
+# Runtime functions
+
+def int16(x):
+    return max(-32768, min(32767, int(x)))
+
 def Bool_casts_toInt(b):
    return int(b)
 
@@ -9,5 +14,5 @@ def Bool_casts_toReal(b):
    return float(b)
 
 def Bool_casts_toFix(b):
-   return fix16(b)
+   return float(b)
 

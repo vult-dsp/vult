@@ -46,6 +46,8 @@ private float Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(floa
 private void Array_dimension_main() {
    float[] x = new float[]{1.0f, 2.0f};
    float[] y = new float[]{1.0f, 2.0f, 3.0f};
+   Array_dimension_total_array_of_real_size_2(x);
+   Array_dimension_total_array_of_real_size_3(y);
    Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y);
 }
 

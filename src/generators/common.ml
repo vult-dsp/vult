@@ -39,6 +39,23 @@ let moduleName (args : Util.Args.args) : string =
   | [] ->
       "Top"
 
+(* Whether the code of an expression can be written more than once: it is short to compute and has no
+   effects *)
+let rec isRepeatable (e : exp) =
+  match e.e with
+  | EUnit | EBool _ | EInt _ | EReal _ | EString _ | EId _ | EFixed _ ->
+      true
+  | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
+      isRepeatable e
+  | EOp (_, lhs, rhs) | EIndex {e= lhs; index= rhs} ->
+      isRepeatable lhs && isRepeatable rhs
+  | EEmptyValue | EArray _ | ECall _ | EIf _ | ETuple _ | ERecord _ ->
+      false
+
+(* A clip that cannot be written as comparisons, since its arguments would be evaluated more than once *)
+let isClipCall (e : exp) =
+  match e.e with ECall {path= "clip"; args} -> not (CCList.for_all isRepeatable args) | _ -> false
+
 let splitArray into elems =
   let rec loop current acc count elems =
     match elems with

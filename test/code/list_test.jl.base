@@ -1,0 +1,87 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+mutable struct List_test_testListSize_type
+       items::Any
+end
+
+# Default constructor for List_test_testListSize_type
+function List_test_testListSize_type()
+    return List_test_testListSize_type(Any[])
+end
+
+mutable struct List_test_testListAppend_type
+       items::Any
+end
+
+# Default constructor for List_test_testListAppend_type
+function List_test_testListAppend_type()
+    return List_test_testListAppend_type(Any[])
+end
+
+mutable struct List_test_testListAccess_type
+       items::Any
+end
+
+# Default constructor for List_test_testListAccess_type
+function List_test_testListAccess_type()
+    return List_test_testListAccess_type(Any[])
+end
+
+mutable struct List_test_testListClear_type
+       items::Any
+end
+
+# Default constructor for List_test_testListClear_type
+function List_test_testListClear_type()
+    return List_test_testListClear_type(Any[])
+end
+
+function List_test_testListSize_type_alloc()
+   _ctx = List_test_testListSize_type()
+   _ctx.items = Any[]
+   return _ctx
+end
+
+function List_test_testListAppend_type_alloc()
+   _ctx = List_test_testListAppend_type()
+   _ctx.items = Any[]
+   return _ctx
+end
+
+function List_test_testListAccess_type_alloc()
+   _ctx = List_test_testListAccess_type()
+   _ctx.items = Any[]
+   return _ctx
+end
+
+function List_test_testListClear_type_alloc()
+   _ctx = List_test_testListClear_type()
+   _ctx.items = Any[]
+   return _ctx
+end
+
+function List_test_testListSize(_ctx)
+   return Int32(length(_ctx.items))
+end
+
+function List_test_testListAppend(_ctx)
+   push!(_ctx.items, Int32(10))
+   push!(_ctx.items, Int32(20))
+   push!(_ctx.items, Int32(30))
+   return Int32(length(_ctx.items))
+end
+
+function List_test_testListAccess(_ctx)
+   push!(_ctx.items, Int32(100))
+   push!(_ctx.items, Int32(200))
+   return @inbounds _ctx.items[2]
+end
+
+function List_test_testListClear(_ctx)
+   push!(_ctx.items, Int32(1))
+   push!(_ctx.items, Int32(2))
+   empty!(_ctx.items)
+   return Int32(length(_ctx.items))
+end
+

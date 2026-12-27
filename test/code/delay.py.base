@@ -30,52 +30,52 @@ class Delay_each_type:
 
 class Delay_phasor_type:
     __slots__ = ['inst_18071', 'phase', 'rate']
-    def __init__(self, inst_18071=Delay_change_type(), phase=0.0, rate=0.0):
-        self.inst_18071 = inst_18071
+    def __init__(self, inst_18071=None, phase=0.0, rate=0.0):
+        self.inst_18071 = Delay_change_type() if inst_18071 is None else inst_18071
         self.phase = phase
         self.rate = rate
 
 class Delay_lfo_type:
     __slots__ = ['inst_11461', 'phase']
-    def __init__(self, inst_11461=Delay_edge_type(), phase=0.0):
-        self.inst_11461 = inst_11461
+    def __init__(self, inst_11461=None, phase=0.0):
+        self.inst_11461 = Delay_edge_type() if inst_11461 is None else inst_11461
         self.phase = phase
 
 class Delay_phd_osc_type:
     __slots__ = ['inst_171c4', 'inst_277c4', 'inst_371c4', 'pre_phase1']
-    def __init__(self, inst_171c4=Delay_phasor_type(), inst_277c4=Delay_smooth_type(), inst_371c4=Delay_phasor_type(), pre_phase1=0.0):
-        self.inst_171c4 = inst_171c4
-        self.inst_277c4 = inst_277c4
-        self.inst_371c4 = inst_371c4
+    def __init__(self, inst_171c4=None, inst_277c4=None, inst_371c4=None, pre_phase1=0.0):
+        self.inst_171c4 = Delay_phasor_type() if inst_171c4 is None else inst_171c4
+        self.inst_277c4 = Delay_smooth_type() if inst_277c4 is None else inst_277c4
+        self.inst_371c4 = Delay_phasor_type() if inst_371c4 is None else inst_371c4
         self.pre_phase1 = pre_phase1
 
 class Delay_delay_type:
     __slots__ = ['buffer', 'write_pos']
-    def __init__(self, buffer=[0.0] * 30000, write_pos=0):
-        self.buffer = buffer
+    def __init__(self, buffer=None, write_pos=0):
+        self.buffer = [0.0] * 30000 if buffer is None else buffer
         self.write_pos = write_pos
 
 class Delay_mono_noteOn_type:
     __slots__ = ['count', 'notes', 'pre']
-    def __init__(self, count=0, notes=[0.0] * 4, pre=0):
+    def __init__(self, count=0, notes=None, pre=0):
         self.count = count
-        self.notes = notes
+        self.notes = [0] * 4 if notes is None else notes
         self.pre = pre
 
 class Delay_process_type:
     __slots__ = ['detune', 'feedback', 'inst_16101', 'inst_2c401', 'inst_37701', 'inst_47701', 'inst_57701', 'inst_68e01', 'lfo_amt', 'lfo_rate', 'notes', 'pitch', 'time', 'volume']
-    def __init__(self, detune=0.0, feedback=0.0, inst_16101=Delay_lfo_type(), inst_2c401=Delay_phd_osc_type(), inst_37701=Delay_smooth_type(), inst_47701=Delay_smooth_type(), inst_57701=Delay_smooth_type(), inst_68e01=Delay_delay_type(), lfo_amt=0.0, lfo_rate=0.0, notes=Delay_mono_noteOn_type(), pitch=0.0, time=0.0, volume=0.0):
+    def __init__(self, detune=0.0, feedback=0.0, inst_16101=None, inst_2c401=None, inst_37701=None, inst_47701=None, inst_57701=None, inst_68e01=None, lfo_amt=0.0, lfo_rate=0.0, notes=None, pitch=0.0, time=0.0, volume=0.0):
         self.detune = detune
         self.feedback = feedback
-        self.inst_16101 = inst_16101
-        self.inst_2c401 = inst_2c401
-        self.inst_37701 = inst_37701
-        self.inst_47701 = inst_47701
-        self.inst_57701 = inst_57701
-        self.inst_68e01 = inst_68e01
+        self.inst_16101 = Delay_lfo_type() if inst_16101 is None else inst_16101
+        self.inst_2c401 = Delay_phd_osc_type() if inst_2c401 is None else inst_2c401
+        self.inst_37701 = Delay_smooth_type() if inst_37701 is None else inst_37701
+        self.inst_47701 = Delay_smooth_type() if inst_47701 is None else inst_47701
+        self.inst_57701 = Delay_smooth_type() if inst_57701 is None else inst_57701
+        self.inst_68e01 = Delay_delay_type() if inst_68e01 is None else inst_68e01
         self.lfo_amt = lfo_amt
         self.lfo_rate = lfo_rate
-        self.notes = notes
+        self.notes = Delay_mono_noteOn_type() if notes is None else notes
         self.pitch = pitch
         self.time = time
         self.volume = volume

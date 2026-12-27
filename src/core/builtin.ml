@@ -75,6 +75,7 @@ type t =
   | ListRemove
   | ListReserve
   | ListSet
+  | ListSize
 
 (* The name the source language and every backend use for the builtin. *)
 let name = function
@@ -166,6 +167,8 @@ let name = function
       "list_reserve"
   | ListSet ->
       "list_set"
+  | ListSize ->
+      "list_size"
 
 (* A pure call may be duplicated, removed or reordered: its result depends only
    on its arguments and evaluating it leaves no trace. *)
@@ -202,7 +205,16 @@ let is_pure = function
   | Irandom | Random ->
       false
   (* Read or write storage that other statements can change. *)
-  | WrapArray | ListAppend | ListCapacity | ListClear | ListGet | ListInsert | ListRemove | ListReserve | ListSet ->
+  | WrapArray
+  | ListAppend
+  | ListCapacity
+  | ListClear
+  | ListGet
+  | ListInsert
+  | ListRemove
+  | ListReserve
+  | ListSet
+  | ListSize ->
       false
 
 (* Every builtin. A missing entry makes that builtin unknown to the
@@ -251,10 +263,21 @@ let all =
   ; ListInsert
   ; ListRemove
   ; ListReserve
-  ; ListSet ]
+  ; ListSet
+  ; ListSize ]
 
 let by_name = lazy (CCList.fold_left (fun m b -> Util.Maps.Map.add (name b) b m) Util.Maps.Map.empty all)
 
 let of_name path = Util.Maps.Map.find_opt path (Lazy.force by_name)
+
+let is_discardable = function
+  | WrapArray | ListCapacity | ListGet | ListSize ->
+      true
+  | Irandom | Random | ListAppend | ListClear | ListInsert | ListRemove | ListReserve | ListSet ->
+      false
+  | builtin ->
+      is_pure builtin
+
+let is_discardable_name path = match of_name path with Some b -> is_discardable b | None -> false
 
 let is_pure_name path = match of_name path with Some b -> is_pure b | None -> false

@@ -1,0 +1,7 @@
+var Constant_interpreter_one = {};
+var Constant_interpreter_num = {};
+var Constant_interpreter_foo_table = {};
+this.Constant_interpreter_foo = function (x) {
+   return Constant_interpreter_foo_table[(((x) < ((0|0)) ? ((0|0)) : ((x) > ((2|0)) ? ((2|0)) : (x))) + (0|0))];
+};
+

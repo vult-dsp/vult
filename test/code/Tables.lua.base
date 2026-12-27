@@ -53,24 +53,23 @@ function Tables_sineTable3_raw_c1(index)
 end
 
 function Tables_sineTable3(x)
-   local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 33.0)
-   local index = ((modf(value)) * 2)
-   local decimal = (value - floor(value))
-   return (Tables_sineTable3_c[(index) + 1] + (Tables_sineTable3_c[((index + 1)) + 1] * decimal))
+   local cell = clipValue(floor((x * 32.0)), 0, 31)
+   local index = (cell * 2)
+   return (Tables_sineTable3_c[(index) + 1] + ((x - 0.5) * Tables_sineTable3_c[((index + 1)) + 1]))
 end
 
 Tables_power2_table = {};
 function Tables_power2(x)
-   return Tables_power2_table[((int_clip(x, -4, 4) + 4)) + 1]
+   return Tables_power2_table[((((x) > (4) and (4) or ((x) < (-4) and (-4) or (x))) + 4)) + 1]
 end
 
 Tables_square_table = {};
 function Tables_square(x)
-   return Tables_square_table[((int_clip(x, -4, 4) + 4)) + 1]
+   return Tables_square_table[((((x) > (4) and (4) or ((x) < (-4) and (-4) or (x))) + 4)) + 1]
 end
 
 Tables_square16_table = {};
 function Tables_square16(x)
-   return Tables_square16_table[((int_clip(x, -4, 4) + 4)) + 1]
+   return Tables_square16_table[((clipValue((modf(x)), -4, 4) + 4)) + 1]
 end
 

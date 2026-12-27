@@ -61,12 +61,18 @@ let fromLexbuf (source : Loc.source) (lexbuf : Lexing.lexbuf) : t =
   in
   loop []
 
+let fromSource ?name (source : Loc.source) (str : string) : t =
+  let lexbuf = Lexing.from_string str in
+  let () = Option.iter (Lexing.set_filename lexbuf) name in
+  fromLexbuf source lexbuf
+
 (** Creates a token stream given a string *)
 let fromString ?file (str : string) : t =
-  let lexbuf = Lexing.from_string str in
-  let () = Option.iter (Lexing.set_filename lexbuf) file in
   let source = match file with Some f -> Loc.File f | None -> Loc.Text str in
-  fromLexbuf source lexbuf
+  fromSource ?name:file source str
+
+(** Creates a token stream given code that is not in a file. The errors use the name. *)
+let fromCode ~(name : string) (code : string) : t = fromSource ~name (Loc.Text code) code
 
 (** Returns the stream advanced by one token *)
 let skip (s : t) : t =

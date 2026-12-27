@@ -1,0 +1,26 @@
+// The calls with effects are kept when the value of the expression that contains them is not used.
+type counter { val n : int; }
+
+fun next(c : counter) : int {
+   c.n = c.n + 1;
+   return c.n;
+}
+
+fun main() : int {
+   val c = counter { n = 0 };
+   _ = next(c) + 1;
+   val unused = next(c) * 2;
+   _ = next(c) * 0;
+   val zero = next(c) * 0;
+   val no = next(c) > 0 && false;
+   val yes = next(c) > 0 || true;
+   if (next(c) > 100) { }
+   _ = false && next(c) > 0;
+   _ = c.n > 100 && next(c) > 0;
+   _ = c.n > 100 || next(c) > 0;
+   _ = [next(c), next(c)];
+   _ = if c.n > 0 then next(c) else 0;
+   val result = c.n * 10 + zero;
+   if (yes && not(no)) { return result; }
+   return -1;
+}

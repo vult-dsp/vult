@@ -25,6 +25,12 @@ static boolean[] initializeArray(boolean v, int size) {
     return a;
 }
 
+static short[] initializeArray(short v, int size) {
+    short[] a = new short[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
 public static class ConstSpecialization_accumulate_real_real_2_type {
    public float sum;
 

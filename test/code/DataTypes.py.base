@@ -7,9 +7,9 @@ class DataTypes_point:
 
 class DataTypes_test2_type:
     __slots__ = ['p2', 'result']
-    def __init__(self, p2=DataTypes_point(), result=DataTypes_point()):
-        self.p2 = p2
-        self.result = result
+    def __init__(self, p2=None, result=None):
+        self.p2 = DataTypes_point() if p2 is None else p2
+        self.result = DataTypes_point() if result is None else result
 
 def DataTypes_point_alloc():
    _ctx = DataTypes_point()

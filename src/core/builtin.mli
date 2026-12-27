@@ -69,6 +69,7 @@ type t =
   | ListRemove
   | ListReserve
   | ListSet
+  | ListSize
 
 (* The name the source language and every backend use for the builtin. *)
 val name : t -> string
@@ -82,3 +83,7 @@ val is_pure_name : string -> bool
 val of_name : string -> t option
 
 val all : t list
+
+val is_discardable_name : string -> bool
+(** True when a call whose result is not used can be removed: the function can read storage, but it
+    does not change anything. *)

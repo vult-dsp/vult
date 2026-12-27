@@ -152,6 +152,14 @@ module Cpp = struct
         Some "float_max"
     | "abs", [TFix16], TFix16 ->
         Some "fix_abs"
+    | "abs", [TInt16], TInt16 ->
+        Some "int16_abs"
+    | "min", [TInt16; _], TInt16 ->
+        Some "int16_min"
+    | "max", [TInt16; _], TInt16 ->
+        Some "int16_max"
+    | "clip", [TInt16; _; _], TInt16 ->
+        Some "int16_clip"
     | "sqrt", [TFix16], TFix16 ->
         Some "fix_sqrt"
     | "sin", [TReal], TReal ->
@@ -393,11 +401,11 @@ module Lua = struct
     match (op, e1.t, e2.t, ret.t) with
     | OpDiv, TInt, TInt, TInt ->
         Some "intDiv"
-    | OpDiv, TInt16, TInt16, TInt16 ->
+    | OpDiv, TInt16, TInt16, _ ->
         Some "intDiv"
     | OpMod, TInt, TInt, TInt ->
         Some "truncMod"
-    | OpMod, TInt16, TInt16, TInt16 ->
+    | OpMod, TInt16, TInt16, _ ->
         Some "truncMod"
     | OpMod, TReal, TReal, TReal ->
         Some "truncMod"
@@ -662,7 +670,7 @@ module Python = struct
     match (op, e1.t, e2.t, ret.t) with
     | OpMod, TInt, TInt, TInt ->
         Some "intMod"
-    | OpMod, TInt16, TInt16, TInt16 ->
+    | OpMod, TInt16, TInt16, _ ->
         Some "intMod"
     | OpMod, TReal, TReal, TReal ->
         Some "math.fmod"
@@ -717,6 +725,8 @@ module Python = struct
         Some "math.log"
     | "log10", [TReal], TReal ->
         Some "math.log10"
+    | "pow", [TReal; TReal], TReal ->
+        Some "math.pow"
     (* Math constants *)
     | "pi", [], TReal ->
         Some "math.pi"
@@ -791,11 +801,105 @@ module Zig = struct
     ; "while" ]
     |> Util.Maps.Set.of_list
 
+  (* The names defined by the prelude of the generated file (see [Zig.runtime]) and the primitive types *)
+  let reserved =
+    [ "intDiv"
+    ; "intMod"
+    ; "fmodf"
+    ; "int_abs"
+    ; "sinf"
+    ; "cosf"
+    ; "tanf"
+    ; "sinhf"
+    ; "coshf"
+    ; "tanhf"
+    ; "expf"
+    ; "logf"
+    ; "log10f"
+    ; "floorf"
+    ; "ceilf"
+    ; "asinf"
+    ; "acosf"
+    ; "atanf"
+    ; "atan2f"
+    ; "float_min"
+    ; "float_max"
+    ; "int_min"
+    ; "int_max"
+    ; "fabsf"
+    ; "sqrtf"
+    ; "powf"
+    ; "float_pi"
+    ; "float_eps"
+    ; "float_samplerate"
+    ; "float_clip"
+    ; "int_clip"
+    ; "rand_state"
+    ; "next_rand"
+    ; "int_random"
+    ; "float_random"
+    ; "int_to_float"
+    ; "float_to_int"
+    ; "int_to_bool"
+    ; "float_to_bool"
+    ; "bool_to_int"
+    ; "bool_to_float"
+    ; "int16_to_int"
+    ; "int16_to_float"
+    ; "int16_to_bool"
+    ; "int16_to_int16"
+    ; "int_to_int16"
+    ; "float_to_int16"
+    ; "bool_to_int16"
+    ; "int16_abs"
+    ; "int16_min"
+    ; "int16_max"
+    ; "int16_clip"
+    ; "sys"
+    ; "std"
+    ; "now_ns"
+    ; "printResult"
+    ; "main"
+    ; "anyerror"
+    ; "anyframe"
+    ; "anyopaque"
+    ; "bool"
+    ; "c_int"
+    ; "c_uint"
+    ; "c_long"
+    ; "c_short"
+    ; "c_char"
+    ; "comptime_float"
+    ; "comptime_int"
+    ; "f16"
+    ; "f32"
+    ; "f64"
+    ; "f80"
+    ; "f128"
+    ; "false"
+    ; "isize"
+    ; "noreturn"
+    ; "null"
+    ; "true"
+    ; "type"
+    ; "undefined"
+    ; "usize"
+    ; "void" ]
+    |> Util.Maps.Set.of_list
+
+  (* Integer types of any size, like i32 or u8 *)
+  let isIntegerType (id : string) : bool =
+    String.length id > 1
+    && (id.[0] = 'i' || id.[0] = 'u')
+    && CCString.for_all (fun c -> c >= '0' && c <= '9') (CCString.drop 1 id)
+
+  let isReserved (id : string) : bool = Util.Maps.Set.mem id reserved || isIntegerType id
+
   let op_to_fun (op : Core.Prog.operator) (e1 : type_) (e2 : type_) (ret : type_) =
     match (op, e1.t, e2.t, ret.t) with
     | OpMod, TReal, TReal, TReal ->
         Some "fmodf"
-    | OpDiv, TInt, TInt, TInt ->
+    | OpDiv, TInt, TInt, _ ->
         Some "intDiv"
     | OpMod, TInt, TInt, TInt ->
         Some "intMod"
@@ -865,8 +969,18 @@ module Zig = struct
         Some "fabsf"
     | "abs", [TInt], TInt ->
         Some "int_abs"
+    | "abs", [TInt16], TInt16 ->
+        Some "int16_abs"
+    | "min", [TInt16; _], TInt16 ->
+        Some "int16_min"
+    | "max", [TInt16; _], TInt16 ->
+        Some "int16_max"
+    | "clip", [TInt16; _; _], TInt16 ->
+        Some "int16_clip"
     | "sqrt", [TReal], TReal ->
         Some "sqrtf"
+    | "pow", [TReal; TReal], TReal ->
+        Some "powf"
     (* cast *)
     | "int", [TReal], _ ->
         Some "float_to_int"
@@ -936,6 +1050,12 @@ let op_to_fun (lang : Util.Args.code) (op : Core.Prog.operator) (e1 : type_) (e2
   | _ ->
       None
 
+(* Conversion of the result of an int16 operation, which is computed as an int *)
+let int_to_int16 (lang : Util.Args.code) : string = match lang with CppCode | ZigCode -> "int_to_int16" | _ -> "int16"
+
+(* Zig is the only language that does not convert the operands to int *)
+let int16_to_int (lang : Util.Args.code) : string option = match lang with ZigCode -> Some "int16_to_int" | _ -> None
+
 let keyword (lang : Util.Args.code) id =
   match lang with
   | CppCode ->
@@ -954,3 +1074,7 @@ let keyword (lang : Util.Args.code) id =
       if Util.Maps.Set.mem id Python.keywords then id ^ "_" else id
   | _ ->
       id
+
+(* The variables of Zig cannot have the name of a function or of a primitive type *)
+let variable (lang : Util.Args.code) id =
+  match lang with ZigCode when Zig.isReserved id -> id ^ "_" | _ -> keyword lang id

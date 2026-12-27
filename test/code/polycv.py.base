@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def clip(x, low, high):
+    return low if x < low else (high if x > high else x)
+
 def initializeArray(v, size):
     return [v for _ in range(size)]
 
@@ -36,7 +39,7 @@ class Util_average2_type:
 
 class Polycv_poly_noteOn_type:
     __slots__ = ['Polycv_polyState_ret_0', 'Polycv_polyState_ret_1', 'Polycv_polyState_ret_10', 'Polycv_polyState_ret_11', 'Polycv_polyState_ret_2', 'Polycv_polyState_ret_3', 'Polycv_polyState_ret_4', 'Polycv_polyState_ret_5', 'Polycv_polyState_ret_6', 'Polycv_polyState_ret_7', 'Polycv_polyState_ret_8', 'Polycv_polyState_ret_9', 'notes', 'vel']
-    def __init__(self, Polycv_polyState_ret_0=0.0, Polycv_polyState_ret_1=0.0, Polycv_polyState_ret_10=0.0, Polycv_polyState_ret_11=0.0, Polycv_polyState_ret_2=0.0, Polycv_polyState_ret_3=0.0, Polycv_polyState_ret_4=0.0, Polycv_polyState_ret_5=0.0, Polycv_polyState_ret_6=0.0, Polycv_polyState_ret_7=0.0, Polycv_polyState_ret_8=0.0, Polycv_polyState_ret_9=0.0, notes=[0.0] * 4, vel=[0.0] * 4):
+    def __init__(self, Polycv_polyState_ret_0=0.0, Polycv_polyState_ret_1=0.0, Polycv_polyState_ret_10=0.0, Polycv_polyState_ret_11=0.0, Polycv_polyState_ret_2=0.0, Polycv_polyState_ret_3=0.0, Polycv_polyState_ret_4=0.0, Polycv_polyState_ret_5=0.0, Polycv_polyState_ret_6=0.0, Polycv_polyState_ret_7=0.0, Polycv_polyState_ret_8=0.0, Polycv_polyState_ret_9=0.0, notes=None, vel=None):
         self.Polycv_polyState_ret_0 = Polycv_polyState_ret_0
         self.Polycv_polyState_ret_1 = Polycv_polyState_ret_1
         self.Polycv_polyState_ret_10 = Polycv_polyState_ret_10
@@ -49,12 +52,12 @@ class Polycv_poly_noteOn_type:
         self.Polycv_polyState_ret_7 = Polycv_polyState_ret_7
         self.Polycv_polyState_ret_8 = Polycv_polyState_ret_8
         self.Polycv_polyState_ret_9 = Polycv_polyState_ret_9
-        self.notes = notes
-        self.vel = vel
+        self.notes = [0] * 4 if notes is None else notes
+        self.vel = [0] * 4 if vel is None else vel
 
 class Polycv_process_type:
     __slots__ = ['Polycv_process_ret_0', 'Polycv_process_ret_1', 'Polycv_process_ret_10', 'Polycv_process_ret_11', 'Polycv_process_ret_2', 'Polycv_process_ret_3', 'Polycv_process_ret_4', 'Polycv_process_ret_5', 'Polycv_process_ret_6', 'Polycv_process_ret_7', 'Polycv_process_ret_8', 'Polycv_process_ret_9', 'channel_in', 'poly']
-    def __init__(self, Polycv_process_ret_0=0.0, Polycv_process_ret_1=0.0, Polycv_process_ret_10=0.0, Polycv_process_ret_11=0.0, Polycv_process_ret_2=0.0, Polycv_process_ret_3=0.0, Polycv_process_ret_4=0.0, Polycv_process_ret_5=0.0, Polycv_process_ret_6=0.0, Polycv_process_ret_7=0.0, Polycv_process_ret_8=0.0, Polycv_process_ret_9=0.0, channel_in=0, poly=Polycv_poly_noteOn_type()):
+    def __init__(self, Polycv_process_ret_0=0.0, Polycv_process_ret_1=0.0, Polycv_process_ret_10=0.0, Polycv_process_ret_11=0.0, Polycv_process_ret_2=0.0, Polycv_process_ret_3=0.0, Polycv_process_ret_4=0.0, Polycv_process_ret_5=0.0, Polycv_process_ret_6=0.0, Polycv_process_ret_7=0.0, Polycv_process_ret_8=0.0, Polycv_process_ret_9=0.0, channel_in=0, poly=None):
         self.Polycv_process_ret_0 = Polycv_process_ret_0
         self.Polycv_process_ret_1 = Polycv_process_ret_1
         self.Polycv_process_ret_10 = Polycv_process_ret_10
@@ -68,7 +71,7 @@ class Polycv_process_type:
         self.Polycv_process_ret_8 = Polycv_process_ret_8
         self.Polycv_process_ret_9 = Polycv_process_ret_9
         self.channel_in = channel_in
-        self.poly = poly
+        self.poly = Polycv_poly_noteOn_type() if poly is None else poly
 
 def Util_edge_type_alloc():
    _ctx = Util_edge_type()
@@ -223,7 +226,7 @@ def Util_pitchToRate_1024_raw_c2(index):
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
@@ -241,7 +244,7 @@ def Util_pitchToRate_raw_c2(index):
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
@@ -262,7 +265,7 @@ def Util_cvToRate_1024_raw_c2(index):
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
@@ -280,7 +283,7 @@ def Util_cvToRate_raw_c2(index):
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
@@ -301,7 +304,7 @@ def Util_cvToperiod_raw_c2(index):
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
@@ -319,7 +322,7 @@ def Util_cvTokHz_raw_c2(index):
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))

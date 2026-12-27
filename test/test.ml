@@ -157,6 +157,7 @@ let errors_files =
   ; "error32.vult"
   ; "error33.vult"
   ; "error34.vult"
+  ; "error35.vult"
   ; "error36.vult"
   ; "error37.vult"
   ; "error38.vult"
@@ -351,7 +352,10 @@ let interpreter =
   ; ("unit_function.vult", 2)
   ; ("generic_tuple_declaration.vult", 704)
   ; ("effect_order.vult", -18898)
-  ; ("irandom_range.vult", 1) ]
+  ; ("irandom_range.vult", 1)
+  ; ("list_records.vult", 3600)
+  ; ("discarded_calls.vult", 110)
+  ; ("generics_composed_types.vult", 600) ]
 
 let passes_files =
   [ "cancel_terms.vult"
@@ -428,8 +432,10 @@ let all_files =
   ; "../test/compile/multi_return.vult"
   ; "../test/compile/multi_iter.vult"
   ; "../test/compile/array_no_const.vult"
+  ; "../test/compile/constant_interpreter.vult"
   ; "../test/compile/record_init.vult"
   ; "../test/compile/bool_casts.vult"
+  ; "../test/compile/list_test.vult"
   ; "../test/interpreter/companion_return_infer.vult"
   ; "../test/interpreter/spec_name_collision.vult"
   ; "../test/interpreter/tuple_variables.vult"

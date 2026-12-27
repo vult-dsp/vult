@@ -1,0 +1,53 @@
+
+
+-- Core runtime functions
+function list_clear(t)      for k in pairs(t) do t[k] = nil end end
+
+function List_test_testListSize_type_alloc()
+   local _ctx = {};
+   _ctx.items = {}
+   return _ctx
+end
+
+function List_test_testListAppend_type_alloc()
+   local _ctx = {};
+   _ctx.items = {}
+   return _ctx
+end
+
+function List_test_testListAccess_type_alloc()
+   local _ctx = {};
+   _ctx.items = {}
+   return _ctx
+end
+
+function List_test_testListClear_type_alloc()
+   local _ctx = {};
+   _ctx.items = {}
+   return _ctx
+end
+
+function List_test_testListSize(_ctx)
+   return #_ctx.items
+end
+
+function List_test_testListAppend(_ctx)
+   table.insert(_ctx.items, 10)
+   table.insert(_ctx.items, 20)
+   table.insert(_ctx.items, 30)
+   return #_ctx.items
+end
+
+function List_test_testListAccess(_ctx)
+   table.insert(_ctx.items, 100)
+   table.insert(_ctx.items, 200)
+   return _ctx.items[2]
+end
+
+function List_test_testListClear(_ctx)
+   table.insert(_ctx.items, 1)
+   table.insert(_ctx.items, 2)
+   list_clear(_ctx.items)
+   return #_ctx.items
+end
+

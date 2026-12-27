@@ -15,10 +15,10 @@ private String StringType_test1() {
 }
 
 private String StringType_test2() {
-   String str1 = string(1);
-   String str2 = string(1.0f);
-   String str3 = string(1.0f);
-   String str4 = string(true);
+   String str1 = String.valueOf(1);
+   String str2 = String.valueOf(1.0f);
+   String str3 = String.valueOf(1.0f);
+   String str4 = String.valueOf(true);
    return (((str1 + str2) + str3) + str4);
 }
 

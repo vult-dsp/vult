@@ -1,0 +1,26 @@
+// Elements of lists compared with each other, indexed and replaced.
+type pair { val a:int; val b:int; }
+
+fun equal(a:int, b:int) : int {
+   mem l : list(int);
+   list_append(l, a);
+   list_append(l, a);
+   if (list_get(l, 0) == list_get(l, 1)) return b;
+   return -1;
+}
+
+fun index(a:int, b:int) : int {
+   mem l : list(int);
+   list_append(l, a);
+   list_append(l, b);
+   list_set(l, 0, l[1] + 1);
+   return l[0] * 10 + list_size(l);
+}
+
+fun records(a:int, b:int) : int {
+   mem l : list(pair);
+   list_append(l, { a = a, b = b });
+   list_insert(l, 0, { a = b, b = a });
+   list_set(l, 1, { a = a + 1, b = b });
+   return list_get(l, 0).a * 100 + l[1].a;
+}

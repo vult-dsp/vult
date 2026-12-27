@@ -1,0 +1,10 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+Constant_interpreter_one = nothing
+Constant_interpreter_num = nothing
+Constant_interpreter_foo_table = nothing
+function Constant_interpreter_foo(x)
+   return @inbounds Constant_interpreter_foo_table[(clamp(x, Int32(0), Int32(2)) + Int32(0)) + 1]
+end
+

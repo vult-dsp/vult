@@ -6,10 +6,10 @@ this.StringType_test1 = function () {
 };
 
 this.StringType_test2 = function () {
-   var str1 = this.string((1|0));
-   var str2 = this.string(1.0);
-   var str3 = this.string(1.0);
-   var str4 = this.string(true);
+   var str1 = String((1|0));
+   var str2 = String(1.0);
+   var str3 = String(1.0);
+   var str4 = String(true);
    return (((str1 + str2) + str3) + str4);
 };
 

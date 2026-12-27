@@ -37,6 +37,8 @@ this.Array_dimension_sum_array_of_real_size_2_array_of_real_size_3 = function (d
 this.Array_dimension_main = function () {
    var x = [1.0, 2.0];
    var y = [1.0, 2.0, 3.0];
+   this.Array_dimension_total_array_of_real_size_2(x);
+   this.Array_dimension_total_array_of_real_size_3(y);
    this.Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y);
 };
 

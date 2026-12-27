@@ -418,7 +418,7 @@ module C = struct
 
   let eunit = {e= EUnit; t= void_t; loc= Loc.default}
 
-  let ebool ?(loc = Loc.default) i = {e= EBool i; t= int_t; loc}
+  let ebool ?(loc = Loc.default) i = {e= EBool i; t= bool_t; loc}
 
   let eid ?(loc = Loc.default) id t = {e= EId id; t; loc}
 

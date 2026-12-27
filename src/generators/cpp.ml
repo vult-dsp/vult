@@ -194,7 +194,12 @@ let parenthesize outer inner =
 
 let uoperator (op : Core.Prog.uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot -> Pla.string "not"
 
-let rec print_exp state (prec : operator option) (e : exp) =
+(* Two literals cannot be added or compared: they are pointers *)
+let rec print_string state (e : exp) =
+  let text = print_exp state None e in
+  match e.e with EString _ -> {%pla|std::string(<#text#>)|} | _ -> text
+
+and print_exp state (prec : operator option) (e : exp) =
   match e.e with
   | EEmptyValue -> (
     match e.t.t with TList _ -> Pla.string "{}" | _ -> Pla.string "nullptr" )
@@ -258,7 +263,7 @@ let rec print_exp state (prec : operator option) (e : exp) =
       let e1 = print_exp state prec e1 in
       {%pla|static_cast<int32_t>(<#e1#>.size())|}
   | ECall {path= "length"; args= [e1]} ->
-      let e1 = print_exp state prec e1 in
+      let e1 = print_string state e1 in
       {%pla|static_cast<int32_t>(<#e1#>.size())|}
   (* List operations *)
   | ECall {path= "list_size"; args= [e1]} ->
@@ -309,6 +314,11 @@ let rec print_exp state (prec : operator option) (e : exp) =
       let operand = match e.e with EOp _ -> {%pla|(<#operand#>)|} | _ -> operand in
       let op = uoperator op in
       {%pla|(<#op#> <#operand#>)|}
+  | EOp (op, ({e= EString _; _} as e1), e2) ->
+      let e1 = print_string state e1 in
+      let e2 = print_exp state None e2 in
+      let op = operator op in
+      {%pla|(<#e1#> <#op#> <#e2#>)|}
   | EOp (op, e1, e2) ->
       let inner = Some op in
       let se1 = print_exp state inner e1 in
@@ -400,6 +410,16 @@ let print_decl_alloc state (n, (t : type_)) =
       let t = print_type_ state t in
       {%pla|<#t#> <#n#s>|}
 
+(* Sets every element of an array. The elements that are arrays are filled in place. *)
+let rec print_fill state (name : Pla.t) (def : exp) =
+  match def.e with
+  | ECall {path= "initializeArray"; args= [def; _]} ->
+      let inner = print_fill state (Pla.string "row") def in
+      {%pla|for (auto& row : <#name#>) { <#inner#> }|}
+  | _ ->
+      let def = print_exp state None def in
+      {%pla|for (auto& elem : <#name#>) { elem = <#def#>; }|}
+
 let rec print_stmt state s =
   match s.s with
   (* declares and initializes a structure *)
@@ -419,8 +439,8 @@ let rec print_stmt state s =
   (* Special case when initializing an array using initializeArray. Here we declare the variable and not a reference *)
   | StmtDecl ({d= DId (n, _); t; _}, Some {e= ECall {path= "initializeArray"; args= [def; _]}; _}) ->
       let t = print_decl_alloc state (n, t) in
-      let def = print_exp state None def in
-      {%pla|<#t#>; for (auto& elem : <#n#s>) { elem = <#def#>; }|}
+      let fill = print_fill state (Pla.string n) def in
+      {%pla|<#t#>; <#fill#>|}
   (* Special case for structures. When the structure is the result of a function call we need to declare it *)
   | StmtDecl ({d= DId (n, _); t= {t= TStruct _; _} as t; _}, Some ({e= ECall _; _} as rhs)) ->
       let t = print_decl_alloc state (n, t) in
@@ -469,19 +489,25 @@ let rec print_stmt state s =
         Pla.map_sep_all Pla.newline
           (fun (e1, body) ->
             let e1 = print_exp state None e1 in
-            let body = print_stmt state body in
+            let body = print_case state body in
             {%pla|case <#e1#>:<#body#+><#break#+>|} )
           cases
       in
       let default_case =
         Option.map
           (fun body ->
-            let body = print_stmt state body in
+            let body = print_case state body in
             Pla.indent {%pla|default:<#body#+><#break#+>|} )
           default_case
       in
       let default_case = Option.value default_case ~default:Pla.unit in
       {%pla| switch (<#e#>) {<#cases#+><#default_case#><#>}|}
+
+(* A jump to a case cannot skip the declarations of the previous ones, so they need their own scope *)
+and print_case state (body : stmt) =
+  let isDecl (s : stmt) = match s.s with StmtDecl _ -> true | _ -> false in
+  let stmts = match body.s with StmtBlock stmts -> stmts | _ -> [body] in
+  if CCList.exists isDecl stmts then Pla.indent (print_block state body) else print_stmt state body
 
 and print_block state body =
   match body with

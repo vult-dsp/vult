@@ -32,6 +32,8 @@ def Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(data1, data2):
 def Array_dimension_main():
    x = [1.0, 2.0]
    y = [1.0, 2.0, 3.0]
+   _ = Array_dimension_total_array_of_real_size_2(x)
+   _ = Array_dimension_total_array_of_real_size_3(y)
    _ = Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y)
 
 

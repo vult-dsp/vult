@@ -14,6 +14,6 @@ function Bool_casts_toReal(b)
 end
 
 function Bool_casts_toFix(b)
-   return fix16(b)
+   return Float32(b)
 end
 

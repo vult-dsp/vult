@@ -276,7 +276,9 @@ let builtin_type (b : Builtin.t) =
     | ListGet ->
         C.list_get
     | ListSet ->
-        C.list_set )
+        C.list_set
+    | ListSize ->
+        C.list_size )
 
 (* Operators are spelled by their symbol and never reach [Builtin.t]: the
    parser turns them into EOp and EUnOp nodes. *)

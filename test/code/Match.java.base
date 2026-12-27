@@ -20,7 +20,7 @@ private int Match_foo1(int x) {
 }
 
 private int Match_foo2(int x, String y) {
-   if (((x == 1) && (y == "e"))) {
+   if (((x == 1) && y.equals("e"))) {
       return (1 + x);
    } else {
       if ((x == 3)) {

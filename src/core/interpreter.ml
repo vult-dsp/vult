@@ -594,16 +594,24 @@ let[@inline always] compile_binop_rr_cp (r1 : compiled_result) (r2 : compiled_re
   | _ ->
       CDynamic (compile_binop_rr (to_closure r1) (to_closure r2) op err)
 
-(* Both operands are always evaluated, matching evalBinop *)
-let[@inline always] compile_binop_bb_cp (r1 : compiled_result) (r2 : compiled_result) (op : bool -> bool -> bool)
-    (err : string) : compiled_result =
-  match (r1, r2) with
-  | CConstant (DBool a), CConstant (DBool b) ->
-      CConstant (dbool (op a b))
+(* Compiles '&&' and '||'. The second operand is evaluated only if the first one is not [decisive], the
+   value that gives the result by itself, as in the generated code. *)
+let compile_logical ~(decisive : bool) (r1 : compiled_result) (r2 : compiled_result) (err : string) : compiled_result =
+  match r1 with
+  | CConstant (DBool a) ->
+      if Bool.equal a decisive then r1 else r2
   | _ ->
       let f1 = to_closure r1 in
       let f2 = to_closure r2 in
-      CDynamic (fun fr -> match (f1 fr, f2 fr) with DBool a, DBool b -> dbool (op a b) | _ -> error err)
+      CDynamic
+        (fun fr ->
+          match f1 fr with
+          | DBool a when Bool.equal a decisive ->
+              dbool a
+          | DBool _ -> (
+            match f2 fr with DBool _ as b -> b | _ -> error err )
+          | _ ->
+              error err )
 
 let compile_ternop_rr_cp (r1 : compiled_result) (r2 : compiled_result) (r3 : compiled_result) (err : string) :
     compiled_result =
@@ -1088,9 +1096,9 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
         (fun a b -> DInt (a lxor b))
         "Type mismatch in bitwise xor"
   | EOp (OpLand, e1, e2) ->
-      compile_binop_bb_cp (compileExp ctx e1) (compileExp ctx e2) ( && ) "Type mismatch in logical and"
+      compile_logical ~decisive:false (compileExp ctx e1) (compileExp ctx e2) "Type mismatch in logical and"
   | EOp (OpLor, e1, e2) ->
-      compile_binop_bb_cp (compileExp ctx e1) (compileExp ctx e2) ( || ) "Type mismatch in logical or"
+      compile_logical ~decisive:true (compileExp ctx e1) (compileExp ctx e2) "Type mismatch in logical or"
   (* Generic fallback for remaining ops *)
   | EOp (op, e1, e2) -> (
       let r1 = compileExp ctx e1 in
@@ -1153,16 +1161,23 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compile_binop_rr_cp (compileExp ctx a) (compileExp ctx b)
         (fun a b -> DReal (Float.min a b))
         "Type mismatch in min"
+  | ECall {path= "min"; args= [a; b]} when isInt16Type exp.t ->
+      compile_binop_i16_cp (compileExp ctx a) (compileExp ctx b) Int.min "Type mismatch in min"
   | ECall {path= "min"; args= [a; b]} when isIntType exp.t ->
       compile_binop_ii_cp (compileExp ctx a) (compileExp ctx b) (fun a b -> DInt (Int.min a b)) "Type mismatch in min"
   | ECall {path= "max"; args= [a; b]} when isRealType exp.t ->
       compile_binop_rr_cp (compileExp ctx a) (compileExp ctx b)
         (fun a b -> DReal (Float.max a b))
         "Type mismatch in max"
+  | ECall {path= "max"; args= [a; b]} when isInt16Type exp.t ->
+      compile_binop_i16_cp (compileExp ctx a) (compileExp ctx b) Int.max "Type mismatch in max"
   | ECall {path= "max"; args= [a; b]} when isIntType exp.t ->
       compile_binop_ii_cp (compileExp ctx a) (compileExp ctx b) (fun a b -> DInt (Int.max a b)) "Type mismatch in max"
   | ECall {path= "clip"; args= [x; mn; mx]} when isRealType exp.t ->
       compileClipReal ctx x mn mx
+  | ECall {path= "clip"; args= [x; mn; mx]} when isInt16Type exp.t ->
+      let lower = compile_binop_i16_cp (compileExp ctx x) (compileExp ctx mn) Int.max "Type mismatch in clip" in
+      compile_binop_i16_cp lower (compileExp ctx mx) Int.min "Type mismatch in clip"
   | ECall {path= "clip"; args= [x; mn; mx]} when isIntType exp.t ->
       compileClipInt ctx x mn mx
   | ECall {path= "pi"; args= []} ->
@@ -1404,7 +1419,7 @@ and compileGtInt16 (ctx : compile_ctx) (e1 : exp) (e2 : exp) : compiled_result =
           | _ ->
               error "Type mismatch in int16 greater than" )
 
-(* abs() handles both int and real *)
+(* abs() handles int, int16 and real *)
 and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
   let r1 = compileExp ctx a in
   match r1 with
@@ -1412,6 +1427,8 @@ and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
       CConstant (DReal (abs_float f))
   | CConstant (DInt i) ->
       CConstant (DInt (abs i))
+  | CConstant (DInt16 i) ->
+      CConstant (DInt16 (min 32767 (abs i)))
   | CVar idx ->
       CDynamic
         (fun fr ->
@@ -1420,13 +1437,23 @@ and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
               DReal (abs_float f)
           | DInt i ->
               DInt (abs i)
+          | DInt16 i ->
+              DInt16 (min 32767 (abs i))
           | _ ->
               error "Type mismatch in abs" )
   | _ ->
       let f1 = to_closure r1 in
       CDynamic
         (fun fr ->
-          match f1 fr with DReal f -> DReal (abs_float f) | DInt i -> DInt (abs i) | _ -> error "Type mismatch in abs" )
+          match f1 fr with
+          | DReal f ->
+              DReal (abs_float f)
+          | DInt i ->
+              DInt (abs i)
+          | DInt16 i ->
+              DInt16 (min 32767 (abs i))
+          | _ ->
+              error "Type mismatch in abs" )
 
 and compileClipReal (ctx : compile_ctx) (x : exp) (min_v : exp) (max_v : exp) : compiled_result =
   let rx = compileExp ctx x in
@@ -2335,16 +2362,45 @@ let transformProgram (prog : top_stmt list) : iprog =
 
 (* ---- Public Entry Points ---- *)
 
+let constantValue (iprog : iprog) (name : string) : dvalue option =
+  CCOption.map (fun index -> iprog.iconstants.(index)) (Map.find_opt name iprog.constant_names)
+
+(* The functions that return a tuple place the values in their state, in the members made by [Passes.Tuples] *)
+let returnedTuple (iprog : iprog) (name : string) (state : dvalue list) : dvalue option =
+  match (Map.find_opt (name ^ "_type") iprog.struct_types, state) with
+  | Some {members; _}, [DStruct values] ->
+      let names = CCList.map (fun (member, _, _, _) -> member) members in
+      let by_name = CCList.combine names (Array.to_list values) in
+      let rec collect i =
+        match List.assoc_opt (Printf.sprintf "%s_ret_%i" name i) by_name with
+        | Some value ->
+            value :: collect (i + 1)
+        | None ->
+            []
+      in
+      let results = collect 0 in
+      if CCList.is_empty results then None else Some (DArray (Array.of_list results))
+  | _ ->
+      None
+
 (* Calls a function without arguments. When the function has memory, it is called with a new state. *)
 let callEntryPoint (args : Util.Args.args) (iprog : iprog) (name : string) : dvalue =
   let indexOf name = Map.find_opt name iprog.ifunction_names in
   let call = callCompiledFunctionByIdx iprog args.fs in
   let state = match indexOf (name ^ "_type_alloc") with Some alloc -> [call alloc []] | None -> [] in
-  match indexOf name with Some index -> call index state | None -> error "Could not execute the expression"
+  match indexOf name with
+  | Some index -> (
+    match call index state with
+    | DVoid ->
+        CCOption.get_or ~default:DVoid (returnedTuple iprog name state)
+    | value ->
+        value )
+  | None ->
+      error "Could not execute the expression"
 
 (* Evaluate a single Vult expression string in the context of an existing program. *)
 let evaluateMainExpression args env iprog exp : dvalue =
-  let e = Pparser.Parse.parseString (Some "Main_.vult") (Pla.print {%pla|fun _main_() return <#exp#s>;|}) in
+  let e = Pparser.Parse.parseCode ~name:"Main_.vult" (Pla.print {%pla|fun _main_() return <#exp#s>;|}) in
   let env, main = Typechecking.typecheck_single args env e in
   let _, main = Toprog.convert args env main in
   let main = Passes.run args main in
@@ -2421,7 +2477,7 @@ let renderAudioExpression (args : Util.Args.args) (env : Env.in_top) (iprog : ip
   (* Generate wrapper function *)
   let wrapper_code = generateRenderWrapper params in
   (* Parse and compile wrapper function *)
-  let e = Pparser.Parse.parseString (Some "Render_.vult") wrapper_code in
+  let e = Pparser.Parse.parseCode ~name:"Render_.vult" wrapper_code in
   let env, main = Typechecking.typecheck_single args env e in
   let _, main = Toprog.convert args env main in
   let main = Passes.run args main in

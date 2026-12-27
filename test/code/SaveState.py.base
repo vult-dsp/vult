@@ -17,13 +17,13 @@ class SaveState_point:
 
 class SaveState_main_type:
     __slots__ = ['c1', 'inst_19fb0', 'inst_21bb0', 'p1', 'p2', 'point_array', 'str', 'x']
-    def __init__(self, c1=SaveState_counter_type(), inst_19fb0=SaveState_counter_type(), inst_21bb0=SaveState_nosave_type(), p1=SaveState_point(), p2=SaveState_point(), point_array=[0.0] * 3, str="", x=0.0):
-        self.c1 = c1
-        self.inst_19fb0 = inst_19fb0
-        self.inst_21bb0 = inst_21bb0
-        self.p1 = p1
-        self.p2 = p2
-        self.point_array = point_array
+    def __init__(self, c1=None, inst_19fb0=None, inst_21bb0=None, p1=None, p2=None, point_array=None, str="", x=0.0):
+        self.c1 = SaveState_counter_type() if c1 is None else c1
+        self.inst_19fb0 = SaveState_counter_type() if inst_19fb0 is None else inst_19fb0
+        self.inst_21bb0 = SaveState_nosave_type() if inst_21bb0 is None else inst_21bb0
+        self.p1 = SaveState_point() if p1 is None else p1
+        self.p2 = SaveState_point() if p2 is None else p2
+        self.point_array = [SaveState_point() for _ in range(3)] if point_array is None else point_array
         self.str = str
         self.x = x
 
@@ -57,7 +57,7 @@ def SaveState_main_type_alloc():
    _ctx.p1 = SaveState_point_alloc()
    _ctx.p2 = SaveState_point_alloc()
    i_0 = 0
-   temp_1 = None
+   temp_1 = [None] * 3
    while (i_0 < 3):
       temp_1[i_0] = SaveState_point_alloc()
       i_0 = (1 + i_0)

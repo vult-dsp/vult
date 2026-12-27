@@ -34,21 +34,26 @@ let runtime (stmts : prog) =
   let uses_math =
     uses "float_to_int" || uses "intMod" || Util.Maps.Set.exists (fun name -> CCString.prefix ~pre:"math." name) calls
   in
+  let uses_function name = match name with "clip" -> Usage.existsExp Common.isClipCall stmts | _ -> uses name in
   let uses_random = uses "random.random" || uses "irandom" in
   let import_math = if uses_math then {%pla|import math<#>|} else Pla.unit in
   let import_random = if uses_random then {%pla|import random<#>|} else Pla.unit in
   let fragments =
     [ ("irandom", {%pla|<#>def irandom():
-    return int(random.random() * 4294967296)<#>|})
+    return int(random.random() * 2147483648)<#>|})
+    ; ("int16", {%pla|<#>def int16(x):
+    return max(-32768, min(32767, int(x)))<#>|})
     ; ("int_to_float", {%pla|<#>def int_to_float(i):
     return float(i)<#>|})
     ; ("float_to_int", {%pla|<#>def float_to_int(i):
     return int(math.floor(i))<#>|})
+    ; ("clip", {%pla|<#>def clip(x, low, high):
+    return low if x < low else (high if x > high else x)<#>|})
     ; ("intMod", {%pla|<#>def intMod(a, b):
     return int(math.fmod(a, b))<#>|})
     ; ("initializeArray", {%pla|<#>def initializeArray(v, size):
     return [v for _ in range(size)]<#>|}) ]
-    |> CCList.filter_map (fun (name, code) -> if uses name then Some code else None)
+    |> CCList.filter_map (fun (name, code) -> if uses_function name then Some code else None)
   in
   let functions =
     if CCList.is_empty fragments then Pla.unit else Pla.join ({%pla|<#># Runtime functions<#>|} :: fragments)
@@ -103,6 +108,8 @@ let rec print_exp (e : exp) =
     match e.t.t with
     | TStruct {path; _} ->
         {%pla|<#path#s>()|}
+    | TList _ ->
+        Pla.string "[]"
     | _ ->
         Pla.string "None" )
   | EUnit ->
@@ -177,7 +184,7 @@ let rec print_exp (e : exp) =
   | ECall {path= "not_"; args= [x]} ->
       let x = print_exp x in
       {%pla|(0 if (<#x#>) != 0 else 1)|}
-  | ECall {path= "clip"; args= [x; low; high]} ->
+  | ECall {path= "clip"; args= [x; low; high]} when not (Common.isClipCall e) ->
       let x = print_exp x in
       let low = print_exp low in
       let high = print_exp high in
@@ -235,6 +242,14 @@ let rec print_exp (e : exp) =
       let a = print_exp a in
       let b = print_exp b in
       {%pla|math.pow(<#a#>, <#b#>)|}
+  | ECall {path= "size" | "length"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|len(<#x#>)|}
+  (* Each element needs its own array *)
+  | ECall {path= "initializeArray"; args= [({e= ECall {path= "initializeArray"; _}; _} as v); size]} ->
+      let v = print_exp v in
+      let size = print_exp size in
+      {%pla|[<#v#> for _ in range(<#size#>)]|}
   | ECall {path; args} ->
       let args = Pla.map_sep Pla.commaspace print_exp args in
       {%pla|<#path#s>(<#args#>)|}
@@ -309,6 +324,10 @@ let rec print_stmt (s : stmt) =
   | StmtDecl (({t= {t= TStruct {path; _}; _}; _} as lhs), None) ->
       let lhs = print_dexp lhs in
       {%pla|<#lhs#> = <#path#s>()|}
+  (* the elements are assigned later *)
+  | StmtDecl (({t= {t= TArray (size, _); _}; _} as lhs), None) ->
+      let lhs = print_dexp lhs in
+      {%pla|<#lhs#> = [None] * <#size#i>|}
   (* declaration without value - initialize to None *)
   | StmtDecl (lhs, None) ->
       let lhs = print_dexp lhs in
@@ -347,6 +366,8 @@ let rec print_stmt (s : stmt) =
       let cond = print_exp cond in
       let stmt = print_stmt stmt in
       {%pla|while <#cond#>:<#stmt#+>|}
+  | StmtBlock [] ->
+      Pla.string "pass"
   (* block of statements *)
   | StmtBlock stmts ->
       let stmt = Pla.map_sep_all Pla.newline print_stmt stmts in
@@ -380,6 +401,37 @@ let print_body (body : stmt) =
       let stmt = print_stmt body in
       {%pla|<#stmt#+>|}
 
+let rec default_value (t : type_) : string =
+  match t.t with
+  | TInt | TInt16 ->
+      "0"
+  | TReal | TFix16 ->
+      "0.0"
+  | TBool ->
+      "False"
+  | TString ->
+      "\"\""
+  | TStruct {path; _} ->
+      path ^ "()"
+  | TArray (size, elem_t) when isShared elem_t ->
+      Printf.sprintf "[%s for _ in range(%d)]" (default_value elem_t) size
+  | TArray (size, elem_t) ->
+      Printf.sprintf "[%s] * %d" (default_value elem_t) size
+  | TTuple elems ->
+      "[" ^ String.concat ", " (CCList.map default_value elems) ^ "]"
+  | TList _ ->
+      "[]"
+  | TVoid _ | TEmptyType ->
+      "None"
+
+(* Python evaluates the default value of an argument once, so every instance would share these *)
+and isShared (t : type_) : bool =
+  match t.t with
+  | TStruct _ | TArray _ | TTuple _ | TList _ ->
+      true
+  | TInt | TInt16 | TReal | TFix16 | TBool | TString | TVoid _ | TEmptyType ->
+      false
+
 let print_top_stmt (args : Util.Args.args) (t : top_stmt) =
   match t.top with
   | TopFunction (def, body) ->
@@ -393,40 +445,23 @@ let print_top_stmt (args : Util.Args.args) (t : top_stmt) =
       let member_names =
         CCList.map (fun (name, _, _, _) -> {%pla|'<#name#s>'|}) members |> Pla.join_sep Pla.commaspace
       in
-      let getDefaultValue (t : type_) =
-        match t.t with
-        | TInt ->
-            "0"
-        | TInt16 ->
-            "0"
-        | TReal ->
-            "0.0"
-        | TFix16 ->
-            "0.0"
-        | TBool ->
-            "False"
-        | TString ->
-            "\"\""
-        | TStruct {path; _} ->
-            path ^ "()"
-        | TArray (size, _) ->
-            Printf.sprintf "[0.0] * %d" size
-        | TList _ ->
-            "[]"
-        | _ ->
-            "None"
-      in
       (* Generate __init__ with keyword arguments for record literals *)
       let init_params =
         CCList.map
           (fun (name, t, _, _) ->
-            let default = getDefaultValue t in
+            let default = if isShared t then "None" else default_value t in
             {%pla|<#name#s>=<#default#s>|} )
           members
         |> Pla.join_sep Pla.commaspace
       in
       let init_assignments =
-        CCList.map (fun (name, _, _, _) -> {%pla|        self.<#name#s> = <#name#s>|}) members
+        CCList.map
+          (fun (name, t, _, _) ->
+            if isShared t then
+              let default = default_value t in
+              {%pla|        self.<#name#s> = <#default#s> if <#name#s> is None else <#name#s>|}
+            else {%pla|        self.<#name#s> = <#name#s>|} )
+          members
         |> Pla.join_sep Pla.newline
       in
       {%pla|class <#path#s>:

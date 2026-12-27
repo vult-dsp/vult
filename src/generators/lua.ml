@@ -96,29 +96,26 @@ let local_math_name path =
   in
   if CCList.exists (String.equal name) math_local_functions then Some name else None
 
-let rec is_repeatable_exp (e : exp) =
-  match e.e with
-  | EUnit | EBool _ | EInt _ | EReal _ | EString _ | EId _ | EFixed _ ->
-      true
-  | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
-      is_repeatable_exp e
-  | EOp (_, lhs, rhs) | EIndex {e= lhs; index= rhs} ->
-      is_repeatable_exp lhs && is_repeatable_exp rhs
-  | EEmptyValue | EArray _ | ECall _ | EIf _ | ETuple _ | ERecord _ ->
-      false
-
 let bit_ops_runtime =
   {%pla|
 -- Bit operations, using the LuaJIT bit library when available
-local lshift, rshift
+local lshift, rshift, band, bor, bxor
 if isLuaJIT then
     local bit = require("bit")
     lshift = bit.lshift
     rshift = bit.arshift
+    band = bit.band
+    bor = bit.bor
+    bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
     function lshift(a, b) return a * (2 ^ b) end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
+    -- These operators are a syntax error before Lua 5.3
+    local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
+    band = operator("&")
+    bor = operator("|")
+    bxor = operator("~")
 end
 <#>|}
 
@@ -128,7 +125,7 @@ let core_runtime_functions =
   ; ( "ifExpression"
     , {%pla|function ifExpression(cond,then_,else_) if cond then return then_() else return else_() end end<#>|} )
   ; ("random", {%pla|function random()           return math.random() end<#>|})
-  ; ("irandom", {%pla|function irandom()          return math.floor(math.random() * 4294967296) end<#>|})
+  ; ("irandom", {%pla|function irandom()          return math.floor(math.random() * 2147483648) end<#>|})
   ; ( "int16"
     , {%pla|function int16(x)           local int_part,_ = math.modf(x) return math.max(-32768, math.min(32767, int_part)) end<#>|}
     )
@@ -142,6 +139,8 @@ let core_runtime_functions =
   ; ( "clipValue"
     , {%pla|local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end<#>|}
     )
+  ; ( "initializeArrayWith"
+    , {%pla|function initializeArrayWith(f, n) local a = {} for i = 1, n do a[i] = f() end return a end<#>|} )
   ; ("list_clear", {%pla|function list_clear(t)      for k in pairs(t) do t[k] = nil end end<#>|}) ]
 
 let runtime (args : Util.Args.args) (stmts : prog) =
@@ -149,7 +148,9 @@ let runtime (args : Util.Args.args) (stmts : prog) =
   let uses name = Util.Maps.Set.mem name calls in
   let uses_shifts =
     uses "lshift" || uses "rshift"
-    || Usage.existsExp (fun e -> match e.e with EOp ((OpLsh | OpRsh), _, _) -> true | _ -> false) stmts
+    || Usage.existsExp
+         (fun e -> match e.e with EOp ((OpLsh | OpRsh | OpBand | OpBor | OpBxor), _, _) -> true | _ -> false)
+         stmts
   in
   let uses_if_value =
     Usage.existsExp
@@ -168,11 +169,13 @@ let runtime (args : Util.Args.args) (stmts : prog) =
     | "ifExpression" ->
         uses_if_closure
     | "clipValue" ->
+        Usage.existsExp Common.isClipCall stmts
+    | "initializeArrayWith" ->
         Usage.existsExp
           (fun e ->
             match e.e with
-            | ECall {path= "clip"; args= [x; low; high]} ->
-                not (is_repeatable_exp x && is_repeatable_exp low && is_repeatable_exp high)
+            | ECall {path= "initializeArray"; args= {e= ECall {path= "initializeArray"; _}; _} :: _} ->
+                true
             | _ ->
                 false )
           stmts
@@ -254,7 +257,7 @@ let operator (op : operator) =
   | OpGe ->
       Pla.string ">="
 
-let uoperator (op : uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot -> Pla.string "not"
+let uoperator (op : uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot -> Pla.string "not "
 
 let rec print_exp e =
   match e.e with
@@ -357,6 +360,20 @@ let rec print_exp e =
         (* Inline int conversion using math.modf (truncates towards zero) *)
         let x = print_exp x in
         {%pla|(modf(<#x#>))|}
+    | None, "pow", [x; y] ->
+        let x = print_exp x in
+        let y = print_exp y in
+        {%pla|((<#x#>) ^ (<#y#>))|}
+    | None, "length", [x] ->
+        let x = print_exp x in
+        {%pla|#(<#x#>)|}
+    (* Each element needs its own array *)
+    | None, "initializeArray", [({e= ECall {path= "initializeArray"; _}; _} as v); size] ->
+        let v = print_exp v in
+        let size = print_exp size in
+        {%pla|initializeArrayWith(function() return <#v#> end, <#size#>)|}
+    | None, "bool", [({t= {t= TBool; _}; _} as x)] ->
+        print_exp x
     | None, "bool", [x] ->
         (* Inline bool conversion *)
         let x = print_exp x in
@@ -365,7 +382,7 @@ let rec print_exp e =
         (* Inline logical not *)
         let x = print_exp x in
         {%pla|(not (<#x#>))|}
-    | None, "clip", [x; low; high] when is_repeatable_exp x && is_repeatable_exp low && is_repeatable_exp high ->
+    | None, "clip", [x; low; high] when not (Common.isClipCall e) ->
         (* Inline clip as: (x > high) and high or ((x < low) and low or x) *)
         let x = print_exp x in
         let low = print_exp low in
@@ -392,6 +409,12 @@ let rec print_exp e =
           {%pla|lshift(<#se1#>, <#se2#>)|}
       | OpRsh, _ ->
           {%pla|rshift(<#se1#>, <#se2#>)|}
+      | OpBand, _ ->
+          {%pla|band(<#se1#>, <#se2#>)|}
+      | OpBor, _ ->
+          {%pla|bor(<#se1#>, <#se2#>)|}
+      | OpBxor, _ ->
+          {%pla|bxor(<#se1#>, <#se2#>)|}
       (* In Lua '+' is arithmetic; strings are joined with '..' *)
       | OpAdd, TString ->
           {%pla|(<#se1#> .. <#se2#>)|}
@@ -459,6 +482,9 @@ let rec print_stmt (s : stmt) =
   | StmtDecl (({t= {t= TStruct {path; _}; _}; _} as lhs), None) ->
       let lhs = print_dexp lhs in
       {%pla|local <#lhs#> = <#path#s>_alloc();|}
+  | StmtDecl (({t= {t= TArray _ | TTuple _ | TList _; _}; _} as lhs), None) ->
+      let lhs = print_dexp lhs in
+      {%pla|local <#lhs#> = {}|}
   | StmtDecl (lhs, None) ->
       let lhs = print_dexp lhs in
       {%pla|local <#lhs#>|}

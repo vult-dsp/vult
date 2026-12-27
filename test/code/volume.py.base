@@ -6,8 +6,8 @@ class Volume_smooth_type:
 
 class Volume_process_type:
     __slots__ = ['inst_1d7d3', 'volume']
-    def __init__(self, inst_1d7d3=Volume_smooth_type(), volume=0.0):
-        self.inst_1d7d3 = inst_1d7d3
+    def __init__(self, inst_1d7d3=None, volume=0.0):
+        self.inst_1d7d3 = Volume_smooth_type() if inst_1d7d3 is None else inst_1d7d3
         self.volume = volume
 
 def Volume_smooth_type_alloc():

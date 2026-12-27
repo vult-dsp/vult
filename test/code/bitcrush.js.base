@@ -1,6 +1,7 @@
 
 // Runtime functions
 this.float_to_int = function(i)  { return Math.floor(i); };
+this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };
 var Bitcrush_factor_c = {};
 this.Bitcrush_factor_raw_c0 = function (index) {
    return Bitcrush_factor_c[(index * (3|0))];
@@ -16,7 +17,7 @@ this.Bitcrush_factor_raw_c2 = function (index) {
 
 this.Bitcrush_factor = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (1.0) ? (1.0) : (cv))) * 128.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((127|0)) ? ((127|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (127|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Bitcrush_factor_c[index] + (u * (Bitcrush_factor_c[(index + (1|0))] + (Bitcrush_factor_c[(index + (2|0))] * u))));

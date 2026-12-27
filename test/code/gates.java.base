@@ -25,6 +25,12 @@ static boolean[] initializeArray(boolean v, int size) {
     return a;
 }
 
+static short[] initializeArray(short v, int size) {
+    short[] a = new short[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
 public static class Gates_gates_noteOn_type {
    public float Gates_gates_state_ret_0;
    public float Gates_gates_state_ret_1;

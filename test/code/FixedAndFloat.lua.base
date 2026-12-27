@@ -2,7 +2,6 @@
 
 -- Math functions
 local floor = math.floor
-local modf = math.modf
 
 -- Core runtime functions
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
@@ -13,18 +12,23 @@ end
 
 FixedAndFloat_take_fix_return_fixed_c = {};
 function FixedAndFloat_take_fix_return_fixed_raw_c0(index)
-   return FixedAndFloat_take_fix_return_fixed_c[((index * 2)) + 1]
+   return FixedAndFloat_take_fix_return_fixed_c[((index * 3)) + 1]
 end
 
 function FixedAndFloat_take_fix_return_fixed_raw_c1(index)
-   return FixedAndFloat_take_fix_return_fixed_c[(((index * 2) + 1)) + 1]
+   return FixedAndFloat_take_fix_return_fixed_c[(((index * 3) + 1)) + 1]
+end
+
+function FixedAndFloat_take_fix_return_fixed_raw_c2(index)
+   return FixedAndFloat_take_fix_return_fixed_c[(((index * 3) + 2)) + 1]
 end
 
 function FixedAndFloat_take_fix_return_fixed(x)
-   local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 33.0)
-   local index = ((modf(value)) * 2)
-   local decimal = (value - floor(value))
-   return (FixedAndFloat_take_fix_return_fixed_c[(index) + 1] + (FixedAndFloat_take_fix_return_fixed_c[((index + 1)) + 1] * decimal))
+   local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 32.0)
+   local cell = clipValue(floor(value), 0, 31)
+   local u = (value - (cell))
+   local index = (cell * 3)
+   return (FixedAndFloat_take_fix_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_fixed_c[((index + 1)) + 1] + (FixedAndFloat_take_fix_return_fixed_c[((index + 2)) + 1] * u))))
 end
 
 FixedAndFloat_take_fix_return_real_c = {};
@@ -42,10 +46,10 @@ end
 
 function FixedAndFloat_take_fix_return_real(x)
    local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 32.0)
-   local cell = clipValue(fix_to_int(value), 0, 31)
+   local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
    local index = (cell * 3)
-   return (FixedAndFloat_take_fix_return_real_c[(index) + 1] + (fix_to_float(u) * (FixedAndFloat_take_fix_return_real_c[((index + 1)) + 1] + (FixedAndFloat_take_fix_return_real_c[((index + 2)) + 1] * fix_to_float(u)))))
+   return (FixedAndFloat_take_fix_return_real_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_real_c[((index + 1)) + 1] + (FixedAndFloat_take_fix_return_real_c[((index + 2)) + 1] * u))))
 end
 
 FixedAndFloat_take_real_return_fixed_c = {};
@@ -66,6 +70,6 @@ function FixedAndFloat_take_real_return_fixed(x)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
    local index = (cell * 3)
-   return (FixedAndFloat_take_real_return_fixed_c[(index) + 1] + (float_to_fix(u) * (FixedAndFloat_take_real_return_fixed_c[((index + 1)) + 1] + (FixedAndFloat_take_real_return_fixed_c[((index + 2)) + 1] * float_to_fix(u)))))
+   return (FixedAndFloat_take_real_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_real_return_fixed_c[((index + 1)) + 1] + (FixedAndFloat_take_real_return_fixed_c[((index + 2)) + 1] * u))))
 end
 

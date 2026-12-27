@@ -20,9 +20,9 @@ class Record_literals_point3:
 
 class Record_literals_pair:
     __slots__ = ['first', 'second']
-    def __init__(self, first=Record_literals_point(), second=Record_literals_point()):
-        self.first = first
-        self.second = second
+    def __init__(self, first=None, second=None):
+        self.first = Record_literals_point() if first is None else first
+        self.second = Record_literals_point() if second is None else second
 
 def Record_literals_point_alloc():
    _ctx = Record_literals_point()

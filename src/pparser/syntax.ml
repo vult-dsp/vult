@@ -154,7 +154,7 @@ let print_path (p : path) =
 module Print = struct
   let stags tags = match tags with [] -> Pla.unit | _ -> Pla.append Pla.space (Ptags.print_tags tags)
 
-  let path (p : path) = match p with {id; n= None; _} -> Pla.string id | {id; n= Some m; _} -> {%pla|<#id#s>.<#m#s>|}
+  let path = print_path
 
   let rec type_ (t : type_) = type_d t.t
 

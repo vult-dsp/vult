@@ -1,6 +1,7 @@
 
 // Runtime functions
 this.float_to_int = function(i)  { return Math.floor(i); };
+this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };
 var Waves_sineTable1_chan_0 = {};
 this.Waves_sineTable1_samples = function () {
    return (256|0);
@@ -32,7 +33,7 @@ this.Waves_sineTable2_raw_c2 = function (index) {
 
 this.Waves_sineTable2 = function (position) {
    var value = (((position) < (0.0) ? (0.0) : ((position) > (1.0) ? (1.0) : (position))) * 255.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((254|0)) ? ((254|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (254|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Waves_sineTable2_c[index] + (u * (Waves_sineTable2_c[(index + (1|0))] + (Waves_sineTable2_c[(index + (2|0))] * u))));

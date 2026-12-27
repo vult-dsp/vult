@@ -1,0 +1,9 @@
+
+
+Constant_interpreter_one = {};
+Constant_interpreter_num = {};
+Constant_interpreter_foo_table = {};
+function Constant_interpreter_foo(x)
+   return Constant_interpreter_foo_table[((((x) > (2) and (2) or ((x) < (0) and (0) or (x))) + 0)) + 1]
+end
+

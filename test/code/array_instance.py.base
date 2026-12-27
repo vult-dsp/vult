@@ -6,8 +6,8 @@ class Array_instance_counter_type:
 
 class Array_instance_foo_type:
     __slots__ = ['x']
-    def __init__(self, x=[0.0] * 2):
-        self.x = x
+    def __init__(self, x=None):
+        self.x = [Array_instance_counter_type() for _ in range(2)] if x is None else x
 
 def Array_instance_counter_type_alloc():
    _ctx = Array_instance_counter_type()
@@ -17,7 +17,7 @@ def Array_instance_counter_type_alloc():
 
 def Array_instance_foo_type_alloc():
    i_0 = 0
-   temp_1 = None
+   temp_1 = [None] * 2
    _ctx = Array_instance_foo_type()
    while (i_0 < 2):
       temp_1[i_0] = Array_instance_counter_type_alloc()

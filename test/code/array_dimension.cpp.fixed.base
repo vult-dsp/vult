@@ -32,3 +32,11 @@ fix16_t Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(const std:
    return acc;
 }
 
+void Array_dimension_main() {
+   std::array<fix16_t, 2> x = { 0x10000 /* 1.000000 */, 0x20000 /* 2.000000 */ };
+   std::array<fix16_t, 3> y = { 0x10000 /* 1.000000 */, 0x20000 /* 2.000000 */, 0x30000 /* 3.000000 */ };
+   Array_dimension_total_array_of_real_size_2(x);
+   Array_dimension_total_array_of_real_size_3(y);
+   Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y);
+}
+

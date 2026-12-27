@@ -6,8 +6,8 @@ def initializeArray(v, size):
 
 class Array_no_const_main_type:
     __slots__ = ['x']
-    def __init__(self, x=[0.0] * 3):
-        self.x = x
+    def __init__(self, x=None):
+        self.x = [0.0] * 3 if x is None else x
 
 def Array_no_const_main_type_alloc():
    i_0 = 0

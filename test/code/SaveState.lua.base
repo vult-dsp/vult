@@ -31,7 +31,7 @@ function SaveState_main_type_alloc()
    _ctx.p1 = SaveState_point_alloc()
    _ctx.p2 = SaveState_point_alloc()
    local i_0 = 0
-   local temp_1
+   local temp_1 = {}
    while (i_0 < 3) do
       do
          temp_1[i_0 + 1] = SaveState_point_alloc()

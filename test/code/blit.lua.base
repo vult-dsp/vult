@@ -8,15 +8,23 @@ local floor = math.floor
 local modf = math.modf
 
 -- Bit operations, using the LuaJIT bit library when available
-local lshift, rshift
+local lshift, rshift, band, bor, bxor
 if isLuaJIT then
     local bit = require("bit")
     lshift = bit.lshift
     rshift = bit.arshift
+    band = bit.band
+    bor = bit.bor
+    bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
     function lshift(a, b) return a * (2 ^ b) end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
+    -- These operators are a syntax error before Lua 5.3
+    local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
+    band = operator("&")
+    bor = operator("|")
+    bxor = operator("~")
 end
 
 

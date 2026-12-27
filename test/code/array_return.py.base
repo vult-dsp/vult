@@ -16,15 +16,15 @@ class Array_return_foo4_type:
 
 class Array_return_foo5_type:
     __slots__ = ['Array_return_foo5_ret_0', 'Array_return_foo5_ret_1']
-    def __init__(self, Array_return_foo5_ret_0=0, Array_return_foo5_ret_1=[0.0] * 3):
+    def __init__(self, Array_return_foo5_ret_0=0, Array_return_foo5_ret_1=None):
         self.Array_return_foo5_ret_0 = Array_return_foo5_ret_0
-        self.Array_return_foo5_ret_1 = Array_return_foo5_ret_1
+        self.Array_return_foo5_ret_1 = [0] * 3 if Array_return_foo5_ret_1 is None else Array_return_foo5_ret_1
 
 class Array_return_foo6_type:
     __slots__ = ['Array_return_foo6_ret_0', 'Array_return_foo6_ret_1']
-    def __init__(self, Array_return_foo6_ret_0=0, Array_return_foo6_ret_1=[0.0] * 3):
+    def __init__(self, Array_return_foo6_ret_0=0, Array_return_foo6_ret_1=None):
         self.Array_return_foo6_ret_0 = Array_return_foo6_ret_0
-        self.Array_return_foo6_ret_1 = Array_return_foo6_ret_1
+        self.Array_return_foo6_ret_1 = [0] * 3 if Array_return_foo6_ret_1 is None else Array_return_foo6_ret_1
 
 class Array_return_s1:
     __slots__ = ['x', 'y']
@@ -34,9 +34,9 @@ class Array_return_s1:
 
 class Array_return_foo7_type:
     __slots__ = ['Array_return_foo7_ret_0', 'Array_return_foo7_ret_1']
-    def __init__(self, Array_return_foo7_ret_0=0, Array_return_foo7_ret_1=Array_return_s1()):
+    def __init__(self, Array_return_foo7_ret_0=0, Array_return_foo7_ret_1=None):
         self.Array_return_foo7_ret_0 = Array_return_foo7_ret_0
-        self.Array_return_foo7_ret_1 = Array_return_foo7_ret_1
+        self.Array_return_foo7_ret_1 = Array_return_s1() if Array_return_foo7_ret_1 is None else Array_return_foo7_ret_1
 
 def Array_return_foo3_type_alloc():
    _ctx = Array_return_foo3_type()
@@ -130,7 +130,7 @@ def Array_return_foo6(_ctx):
 def Array_return_foo7(_ctx):
    d = initializeArray(0, 4)
    _ctx.Array_return_foo7_ret_0 = d[0]
-   s = None
+   s = [None] * 4
    _ctx.Array_return_foo7_ret_1 = s[0]
    return None
 

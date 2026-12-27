@@ -6,19 +6,19 @@ class Companion_return_infer_accum_int_type:
 
 class Companion_return_infer_wrapper_stateful_type:
     __slots__ = ['inst_1c525']
-    def __init__(self, inst_1c525=Companion_return_infer_accum_int_type()):
-        self.inst_1c525 = inst_1c525
+    def __init__(self, inst_1c525=None):
+        self.inst_1c525 = Companion_return_infer_accum_int_type() if inst_1c525 is None else inst_1c525
 
 class Companion_return_infer_wrapper_instance_type:
     __slots__ = ['i1']
-    def __init__(self, i1=Companion_return_infer_accum_int_type()):
-        self.i1 = i1
+    def __init__(self, i1=None):
+        self.i1 = Companion_return_infer_accum_int_type() if i1 is None else i1
 
 class Companion_return_infer_main_type:
     __slots__ = ['inst_19106', 'inst_2af06']
-    def __init__(self, inst_19106=Companion_return_infer_wrapper_stateful_type(), inst_2af06=Companion_return_infer_wrapper_instance_type()):
-        self.inst_19106 = inst_19106
-        self.inst_2af06 = inst_2af06
+    def __init__(self, inst_19106=None, inst_2af06=None):
+        self.inst_19106 = Companion_return_infer_wrapper_stateful_type() if inst_19106 is None else inst_19106
+        self.inst_2af06 = Companion_return_infer_wrapper_instance_type() if inst_2af06 is None else inst_2af06
 
 def Companion_return_infer_accum_int_type_alloc():
    _ctx = Companion_return_infer_accum_int_type()

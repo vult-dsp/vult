@@ -1020,9 +1020,9 @@ module Simplify = struct
       | _ ->
           None )
     | e, {e= EBool true; loc; _} | {e= EBool true; loc; _}, e -> (
-      match op with OpLand -> Some e | OpLor -> Some (C.ebool ~loc true) | _ -> None )
+      match op with OpLand -> Some e | OpLor when not (Canonize.hasEffects e) -> Some (C.ebool ~loc true) | _ -> None )
     | e, {e= EBool false; loc; _} | {e= EBool false; loc; _}, e -> (
-      match op with OpLand -> Some (C.ebool ~loc false) | OpLor -> Some e | _ -> None )
+      match op with OpLand when not (Canonize.hasEffects e) -> Some (C.ebool ~loc false) | OpLor -> Some e | _ -> None )
     (* arithmetic *)
     | {e= EReal n1; _}, {e= EReal n2; _} -> (
       match op with
@@ -1110,7 +1110,7 @@ module Simplify = struct
       | _ ->
           None )
     | ({e= EReal 0.0 | EFixed 0.0 | EInt 0; _} as zero), e | e, ({e= EReal 0.0 | EFixed 0.0 | EInt 0; _} as zero) -> (
-      match op with OpAdd -> Some e | OpMul -> Some zero | _ -> None )
+      match op with OpAdd -> Some e | OpMul when not (Canonize.hasEffects e) -> Some zero | _ -> None )
     | _ ->
         None
 
@@ -1165,12 +1165,44 @@ module Simplify = struct
     | _, None ->
         false
 
+  let isDiscardableCall (e : exp) = match e.e with ECall {path; _} -> Builtin.is_discardable_name path | _ -> true
+
+  (* The calls that remain when the value of an expression is not used *)
+  let rec discard (e : exp) : stmt list =
+    let loc = e.loc in
+    let block e = C.sblock ~loc (discard e) in
+    if not (Canonize.hasEffects e) then []
+    else
+      match e.e with
+      | ECall _ when not (isDiscardableCall e) ->
+          [C.sbind_wild ~loc e]
+      | ECall {args= elems; _} | EArray elems | ETuple elems ->
+          CCList.flat_map discard elems
+      | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
+          discard e
+      | EOp (OpLand, e1, e2) when Canonize.hasEffects e2 ->
+          [C.sif ~loc e1 (block e2) None]
+      | EOp (OpLor, e1, e2) when Canonize.hasEffects e2 ->
+          [C.sif ~loc (negate_condition e1) (block e2) None]
+      | EOp (_, e1, e2) | EIndex {e= e1; index= e2} ->
+          discard e1 @ discard e2
+      | EIf {cond; then_; else_} when Canonize.hasEffects then_ || Canonize.hasEffects else_ ->
+          [C.sif ~loc cond (block then_) (Some (block else_))]
+      | EIf {cond; _} ->
+          discard cond
+      | ERecord {elems; _} ->
+          CCList.flat_map (fun (_, e) -> discard e) elems
+      | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
+          []
+
   let stmt =
     Mapper.makeExpander
     @@ fun _env state (s : stmt) ->
     match s with
     | {s= StmtBind (lhs, rhs); _} when redundant_bind lhs rhs ->
         (state, [])
+    | {s= StmtBind ({l= LWild; _}, rhs); _} when isDiscardableCall rhs ->
+        (reapply state, discard rhs)
     (* removes else {} *)
     | {s= StmtIf (cond, then_, Some {s= StmtBlock []; _}); _} ->
         (state, [{s with s= StmtIf (cond, then_, None)}])
@@ -1180,8 +1212,8 @@ module Simplify = struct
         let cond = negate_condition cond in
         (reapply state, [{s with s= StmtIf (cond, else_, None)}])
     (* removes if (cond) {} *)
-    | {s= StmtIf (_, {s= StmtBlock []; _}, None); _} ->
-        (state, [])
+    | {s= StmtIf (cond, {s= StmtBlock []; _}, None); _} ->
+        (reapply state, discard cond)
     | _ ->
         (state, [s])
 
@@ -1408,13 +1440,28 @@ module StrengthReduction = struct
      removing or repeating a function call would change how many times its side effects run. *)
   let isSimpleValue = IfExpressions.isSimpleValue
 
+  (* Whether the rules would remove an operand that calls a function with effects *)
+  let dropsEffects (e : exp) =
+    let isZero (e : exp) = match e.e with EInt 0 | EReal 0.0 | EFixed 0.0 -> true | _ -> false in
+    match e.e with
+    | EOp ((OpMul | OpBand), dropped, zero) when isZero zero ->
+        Canonize.hasEffects dropped
+    | EOp ((OpMul | OpBand | OpDiv), zero, dropped) when isZero zero ->
+        Canonize.hasEffects dropped
+    | EOp (OpMod, dropped, {e= EInt 1; _})
+    | EOp (OpLand, dropped, {e= EBool false; _})
+    | EOp (OpLor, dropped, {e= EBool true; _}) ->
+        Canonize.hasEffects dropped
+    | _ ->
+        false
+
   (* Main strength reduction for expressions *)
   let exp =
     Mapper.make
     @@ fun _env state e ->
     match e with
-    (* ========== INTEGER ARITHMETIC OPTIMIZATIONS ========== *)
-
+    | e when dropsEffects e ->
+        (state, e) (* ========== INTEGER ARITHMETIC OPTIMIZATIONS ========== *)
     (* x * 0 -> 0, x * 1 -> x (extend existing patterns) *)
     | {e= EOp (OpMul, _, {e= EInt 0; _}); _} | {e= EOp (OpMul, {e= EInt 0; _}, _); _} ->
         (reapply state, {e with e= EInt 0})

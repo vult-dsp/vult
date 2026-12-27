@@ -1,0 +1,68 @@
+
+class List_test_testListSize_type:
+    __slots__ = ['items']
+    def __init__(self, items=None):
+        self.items = [] if items is None else items
+
+class List_test_testListAppend_type:
+    __slots__ = ['items']
+    def __init__(self, items=None):
+        self.items = [] if items is None else items
+
+class List_test_testListAccess_type:
+    __slots__ = ['items']
+    def __init__(self, items=None):
+        self.items = [] if items is None else items
+
+class List_test_testListClear_type:
+    __slots__ = ['items']
+    def __init__(self, items=None):
+        self.items = [] if items is None else items
+
+def List_test_testListSize_type_alloc():
+   _ctx = List_test_testListSize_type()
+   _ctx.items = []
+   return _ctx
+
+
+def List_test_testListAppend_type_alloc():
+   _ctx = List_test_testListAppend_type()
+   _ctx.items = []
+   return _ctx
+
+
+def List_test_testListAccess_type_alloc():
+   _ctx = List_test_testListAccess_type()
+   _ctx.items = []
+   return _ctx
+
+
+def List_test_testListClear_type_alloc():
+   _ctx = List_test_testListClear_type()
+   _ctx.items = []
+   return _ctx
+
+
+def List_test_testListSize(_ctx):
+   return len(_ctx.items)
+
+def List_test_testListAppend(_ctx):
+   _ = _ctx.items.append(10)
+   _ = _ctx.items.append(20)
+   _ = _ctx.items.append(30)
+   return len(_ctx.items)
+
+
+def List_test_testListAccess(_ctx):
+   _ = _ctx.items.append(100)
+   _ = _ctx.items.append(200)
+   return _ctx.items[1]
+
+
+def List_test_testListClear(_ctx):
+   _ = _ctx.items.append(1)
+   _ = _ctx.items.append(2)
+   _ = _ctx.items.clear()
+   return len(_ctx.items)
+
+

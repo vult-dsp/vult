@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def clip(x, low, high):
+    return low if x < low else (high if x > high else x)
+
 class Util_edge_type:
     __slots__ = ['pre']
     def __init__(self, pre=False):
@@ -33,9 +36,9 @@ class Util_average2_type:
 
 class Adsr_do_type:
     __slots__ = ['inst_104a0', 'inst_295a0', 'out', 'rate', 'scale', 'state', 'target']
-    def __init__(self, inst_104a0=Util_edge_type(), inst_295a0=Util_smooth_type(), out=0.0, rate=0.0, scale=0.0, state=0, target=0.0):
-        self.inst_104a0 = inst_104a0
-        self.inst_295a0 = inst_295a0
+    def __init__(self, inst_104a0=None, inst_295a0=None, out=0.0, rate=0.0, scale=0.0, state=0, target=0.0):
+        self.inst_104a0 = Util_edge_type() if inst_104a0 is None else inst_104a0
+        self.inst_295a0 = Util_smooth_type() if inst_295a0 is None else inst_295a0
         self.out = out
         self.rate = rate
         self.scale = scale
@@ -44,8 +47,8 @@ class Adsr_do_type:
 
 class Adsr_process_type:
     __slots__ = ['inst_1a025', 'knob1', 'knob2', 'knob3', 'knob4']
-    def __init__(self, inst_1a025=Adsr_do_type(), knob1=0.0, knob2=0.0, knob3=0.0, knob4=0.0):
-        self.inst_1a025 = inst_1a025
+    def __init__(self, inst_1a025=None, knob1=0.0, knob2=0.0, knob3=0.0, knob4=0.0):
+        self.inst_1a025 = Adsr_do_type() if inst_1a025 is None else inst_1a025
         self.knob1 = knob1
         self.knob2 = knob2
         self.knob3 = knob3
@@ -170,7 +173,7 @@ def Util_pitchToRate_1024_raw_c2(index):
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
@@ -188,7 +191,7 @@ def Util_pitchToRate_raw_c2(index):
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
@@ -209,7 +212,7 @@ def Util_cvToRate_1024_raw_c2(index):
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
@@ -227,7 +230,7 @@ def Util_cvToRate_raw_c2(index):
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
@@ -248,7 +251,7 @@ def Util_cvToperiod_raw_c2(index):
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
@@ -266,7 +269,7 @@ def Util_cvTokHz_raw_c2(index):
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))

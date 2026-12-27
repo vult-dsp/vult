@@ -11,11 +11,7 @@ float Array_dimension_total_array_of_real_size_3(const std::array<float, 3>& dat
 
 float Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(const std::array<float, 2>& data1, const std::array<float, 3>& data2);
 
-static_inline void Array_dimension_main() {
-   std::array<float, 2> x = { 1.0f, 2.0f };
-   std::array<float, 3> y = { 1.0f, 2.0f, 3.0f };
-   Array_dimension_sum_array_of_real_size_2_array_of_real_size_3(x, y);
-}
+void Array_dimension_main();
 
 
 #endif // ARRAY_DIMENSION_H

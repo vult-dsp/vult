@@ -61,8 +61,8 @@ let rec getInitRHS (t : type_) =
       Some (C.estring "")
   | TBool ->
       Some (C.ebool false)
-  | TArray (size, t) -> (
-    match getInitRHS t with Some elem -> Some (C.ecall "initializeArray" [elem; C.eint size] t) | None -> None )
+  | TArray (size, elem_t) ->
+      CCOption.map (fun elem -> C.ecall "initializeArray" [elem; C.eint size] t) (getInitRHS elem_t)
   | _ ->
       None
 
@@ -79,6 +79,24 @@ let generateInitializations env vars =
 let getNecessaryDeclarations (env : env) (e : exp) =
   let vars = Core.Analysis.GetVariables.in_exp e in
   generateInitializations env (Set.to_list vars)
+
+(* The declarations of the variables used by the indexes of an assignment *)
+let rec getIndexDeclarations (env : env) (l : lexp) =
+  match l.l with
+  | LWild | LId _ ->
+      (env, [])
+  | LMember (l, _) ->
+      getIndexDeclarations env l
+  | LIndex {e; index} ->
+      let env, base_stmts = getIndexDeclarations env e in
+      let env, index_stmts = getNecessaryDeclarations env index in
+      (env, base_stmts @ index_stmts)
+  | LTuple elems ->
+      CCList.fold_left
+        (fun (env, stmts) l ->
+          let env, new_stmts = getIndexDeclarations env l in
+          (env, stmts @ new_stmts) )
+        (env, []) elems
 
 let getPendingDeclarations (env : env) =
   let stmts = Map.fold (fun n (size, t) acc -> C.sdecl_init ~size n (getInitRHS t) t :: acc) env.decl [] in
@@ -102,19 +120,37 @@ module ApplyReplacements = struct
     let args_t = CCList.map (fun (e : exp) -> e.t) args in
     match Replacements.fun_to_fun code name args_t ret with Some path -> path | None -> Replacements.keyword code name
 
+  let operation code op (e1 : exp) (e2 : exp) (t : type_) : exp_d =
+    match Replacements.op_to_fun code op e1.t e2.t t with
+    | Some path ->
+        ECall {path; args= [e1; e2]}
+    | None ->
+        EOp (op, e1, e2)
+
+  (* The operations on int16 saturate, so they are computed as int and the result is converted *)
+  let saturate code (e : exp) : exp = {e with e= ECall {path= Replacements.int_to_int16 code; args= [e]}; t= C.int16_t}
+
+  let widen code (e : exp) : exp =
+    match Replacements.int16_to_int code with Some path -> C.ecall path [e] C.int_t | None -> e
+
   let exp =
     Mapper.make
     @@ fun (env : context) state (e : exp) ->
     match e with
     | {e= EId name; _} ->
-        let name = Replacements.keyword env.args.code name in
+        let name = Replacements.variable env.args.code name in
         (state, {e with e= EId name})
-    | {e= EOp (op, e1, e2); _} -> (
-      match Replacements.op_to_fun env.args.code op e1.t e2.t e.t with
-      | Some path ->
-          (state, {e with e= ECall {path; args= [e1; e2]}})
-      | None ->
-          (state, e) )
+    | {e= EOp (((OpAdd | OpSub | OpMul | OpDiv | OpMod | OpLsh) as op), e1, e2); t= {t= TInt16; _}; _} ->
+        let code = env.args.code in
+        let result = {e with e= operation code op (widen code e1) (widen code e2) C.int_t; t= C.int_t} in
+        (state, saturate code result)
+    | { e= EUnOp (UOpNeg, ({e= ECall _ | EId _ | EMember _ | ETMember _ | EIndex _ | EOp _ | EUnOp _ | EIf _; _} as e1))
+      ; t= {t= TInt16; _}
+      ; _ } ->
+        let code = env.args.code in
+        (state, saturate code {e with e= EUnOp (UOpNeg, widen code e1); t= C.int_t})
+    | {e= EOp (op, e1, e2); _} ->
+        (state, {e with e= operation env.args.code op e1 e2 e.t})
     | {e= ECall {path; args}; t= ret; _} ->
         let path = getReplacement env.args.code path args ret in
         let path = getExtCall env path in
@@ -127,7 +163,7 @@ module ApplyReplacements = struct
     @@ fun (env : context) state (e : lexp) ->
     match e with
     | {l= LId name; _} ->
-        let name = Replacements.keyword env.args.code name in
+        let name = Replacements.variable env.args.code name in
         (state, {e with l= LId name})
     | _ ->
         (state, e)
@@ -137,24 +173,49 @@ module ApplyReplacements = struct
     @@ fun (env : context) state (e : dexp) ->
     match e with
     | {d= DId (name, dim); _} ->
-        let name = Replacements.keyword env.args.code name in
+        let name = Replacements.variable env.args.code name in
         (state, {e with d= DId (name, dim)})
 
   let param =
     Mapper.make
     @@ fun (env : context) state (p : param) ->
-    let name = Replacements.keyword env.args.code p.name in
+    let name = Replacements.variable env.args.code p.name in
     (state, {p with name})
 
   let mapper = {Mapper.identity with exp; lexp; dexp; param}
 end
 
-let makeBlock stmts = match stmts with [] -> C.sblock [] | [h] -> h | _ -> C.sblock stmts
+(* Whether the statements after this one can be executed *)
+let rec completes (s : stmt) : bool =
+  match s.s with
+  | StmtReturn _ | StmtWhile ({e= EBool true; _}, _) ->
+      false
+  | StmtBlock stmts ->
+      CCList.for_all completes stmts
+  | StmtIf (_, then_, Some else_) ->
+      completes then_ || completes else_
+  | StmtSwitch (_, cases, Some default) ->
+      completes default || CCList.exists (fun (_, body) -> completes body) cases
+  | StmtDecl _ | StmtBind _ | StmtIf (_, _, None) | StmtWhile _ | StmtSwitch (_, _, None) ->
+      true
+
+(* Java, Lua and Zig reject the statements that are never executed *)
+let rec removeUnreachable (stmts : stmt list) : stmt list =
+  match stmts with
+  | [] ->
+      []
+  | {s= StmtBlock inner; _} :: rest ->
+      removeUnreachable (inner @ rest)
+  | s :: rest ->
+      if completes s then s :: removeUnreachable rest else [s]
+
+let makeBlock stmts = match removeUnreachable stmts with [h] -> h | stmts -> C.sblock stmts
 
 let rec stmt (context : context) (env : env) (s : stmt) : 'a * stmt list =
   match s with
-  | {s= StmtDecl ({d= DId _; _}, Some _); _} ->
-      (env, [s])
+  | {s= StmtDecl ({d= DId _; _}, Some init); _} ->
+      let env, stmts = getNecessaryDeclarations env init in
+      (env, stmts @ [s])
   | {s= StmtDecl ({d= DId (n, dim); t; _}, None); _} ->
       let decl = Map.add n (dim, t) env.decl in
       ({env with decl}, [])
@@ -164,7 +225,9 @@ let rec stmt (context : context) (env : env) (s : stmt) : 'a * stmt list =
   | {s= StmtBind ({l= LWild; _}, _); _} ->
       (env, [])
   | {s= StmtBind (lhs, rhs); _} -> (
-      let env, stmts = getNecessaryDeclarations env rhs in
+      let env, rhs_stmts = getNecessaryDeclarations env rhs in
+      let env, index_stmts = getIndexDeclarations env lhs in
+      let stmts = rhs_stmts @ index_stmts in
       match getLDecl env lhs with
       | env, Nothing ->
           (env, stmts @ [C.sbind lhs rhs])

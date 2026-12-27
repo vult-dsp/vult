@@ -35,7 +35,8 @@ module Set = Util.Maps.Set
 type state =
   { args: Util.Args.args
   ; ref_params: Set.t (* parameters of the current function passed by pointer *)
-  ; mutated: Set.t (* names reassigned in the current function (need [var]) *)
+  ; mutated: Set.t (* names changed in the current function or by the functions it calls (need [var]) *)
+  ; changed_args: bool list Util.Maps.Map.t (* arguments that each function changes *)
   ; void_funcs: Set.t (* names of functions returning void; their calls need no [_ =] discard *) }
 
 (* The small runtime prelude. The names defined here must match the ones produced by
@@ -194,6 +195,18 @@ inline fn float_to_int16(a: f32) i16 {
 inline fn bool_to_int16(a: bool) i16 {
     return if (a) 1 else 0;
 }
+inline fn int16_abs(a: i16) i16 {
+    return if (a == -32768) 32767 else if (a < 0) -a else a;
+}
+inline fn int16_min(a: i16, b: i16) i16 {
+    return @min(a, b);
+}
+inline fn int16_max(a: i16, b: i16) i16 {
+    return @max(a, b);
+}
+inline fn int16_clip(v: i16, lo: i16, hi: i16) i16 {
+    return if (v < lo) lo else if (v > hi) hi else v;
+}
 
 // Linux uses raw syscalls so it needs no libc; other systems (e.g. macOS) always link libc.
 const sys = if (@import("builtin").os.tag == .linux) std.os.linux else std.c;
@@ -238,9 +251,8 @@ let rec print_type (state : state) (t : type_) =
   | TTuple l ->
       let l = Pla.map_sep Pla.commaspace (print_type state) l in
       {%pla|struct { <#l#> }|}
-  | TList t ->
-      let t = print_type state t in
-      {%pla|[]<#t#>|}
+  | TList _ ->
+      Util.Error.raiseError "Lists are not supported when generating Zig code" t.loc
 
 let operator (op : operator) =
   match op with
@@ -283,6 +295,42 @@ let operator (op : operator) =
 
 let uoperator (op : uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot -> Pla.string "!"
 
+let string_operation (op : operator) (e1 : Pla.t) (e2 : Pla.t) loc =
+  match op with
+  | OpEq ->
+      {%pla|std.mem.eql(u8, <#e1#>, <#e2#>)|}
+  | OpNe ->
+      {%pla|(!std.mem.eql(u8, <#e1#>, <#e2#>))|}
+  | OpAdd
+  | OpSub
+  | OpMul
+  | OpDiv
+  | OpMod
+  | OpLand
+  | OpLor
+  | OpBor
+  | OpBand
+  | OpBxor
+  | OpLsh
+  | OpRsh
+  | OpLt
+  | OpLe
+  | OpGt
+  | OpGe ->
+      Util.Error.raiseError "This operation on strings is not supported when generating Zig code" loc
+
+(* Zig computes the operations between literals with a type that has no size *)
+let rec isLiteral (e : exp) =
+  match e.e with
+  | EInt _ ->
+      true
+  | EUnOp (_, e) ->
+      isLiteral e
+  | EOp (_, e1, e2) ->
+      isLiteral e1 && isLiteral e2
+  | _ ->
+      false
+
 let rec print_exp (state : state) (e : exp) =
   match e.e with
   | EEmptyValue ->
@@ -302,9 +350,9 @@ let rec print_exp (state : state) (e : exp) =
   | EString s ->
       Pla.string_quoted s
   | EId id ->
-      Pla.string id
+      if Set.mem id state.ref_params then {%pla|<#id#s>.*|} else Pla.string id
   | EIndex {e; index} ->
-      let e = print_exp state e in
+      let e = print_base state e in
       let index = print_exp state index in
       {%pla|<#e#>[@intCast(<#index#>)]|}
   | EArray l ->
@@ -313,34 +361,66 @@ let rec print_exp (state : state) (e : exp) =
   | ECall {path= "not"; args= [e1]} ->
       let e1 = print_exp state e1 in
       {%pla|!(<#e1#>)|}
+  | ECall {path= "string"; _} ->
+      Util.Error.raiseError "The conversion to string is not supported when generating Zig code" e.loc
+  | ECall {path= "bool"; args= [({t= {t= TBool; _}; _} as e1)]} ->
+      print_exp state e1
   | ECall {path= "size" | "length"; args= [e1]} ->
-      let e1 = print_exp state e1 in
+      let e1 = print_base state e1 in
       {%pla|@as(i32, @intCast(<#e1#>.len))|}
   | ECall {path; args} ->
       let args = Pla.map_sep Pla.commaspace (print_arg_exp state) args in
       {%pla|<#path#s>(<#args#>)|}
+  | EUnOp (UOpNeg, ({t= {t= TInt; _}; _} as e)) ->
+      let e = print_exp state e in
+      {%pla|(-%<#e#>)|}
   | EUnOp (op, e) ->
       let e = print_exp state e in
       let op = uoperator op in
       {%pla|(<#op#><#e#>)|}
+  | EOp (op, ({t= {t= TString; _}; _} as e1), e2) ->
+      string_operation op (print_exp state e1) (print_exp state e2) e.loc
+  (* The number of bits has a smaller type *)
+  | EOp
+      ( ((OpLsh | OpRsh) as op)
+      , e1
+      , ({e= EId _ | EMember _ | ETMember _ | EIndex _ | ECall _ | EOp _ | EUnOp _ | EIf _; _} as e2) ) ->
+      let is_literal = isLiteral e1 in
+      let e1 = print_exp state e1 in
+      let e1 = if is_literal then {%pla|@as(i32, <#e1#>)|} else e1 in
+      let e2 = print_exp state e2 in
+      let op = operator op in
+      {%pla|(<#e1#> <#op#> @intCast(<#e2#>))|}
+  (* The other languages do not stop the program when an integer overflows *)
+  | EOp (((OpAdd | OpSub | OpMul) as op), ({t= {t= TInt; _}; _} as e1), e2) ->
+      let e1 = print_exp state e1 in
+      let e2 = print_exp state e2 in
+      let op = operator op in
+      {%pla|(<#e1#> <#op#>% <#e2#>)|}
   | EOp (op, e1, e2) ->
       let se1 = print_exp state e1 in
       let se2 = print_exp state e2 in
       let op = operator op in
       {%pla|(<#se1#> <#op#> <#se2#>)|}
-  | EIf {cond; then_; else_} ->
+  | EIf {cond; then_; else_} -> (
       let cond = print_exp state cond in
       let then_ = print_exp state then_ in
       let else_ = print_exp state else_ in
-      {%pla|(if (<#cond#>) <#then_#> else <#else_#>)|}
+      (* The type of two literals is not known at run time *)
+      match e.t.t with
+      | TInt | TInt16 | TReal ->
+          let t = print_type state e.t in
+          {%pla|@as(<#t#>, if (<#cond#>) <#then_#> else <#else_#>)|}
+      | _ ->
+          {%pla|(if (<#cond#>) <#then_#> else <#else_#>)|} )
   | ETuple l ->
       let l = Pla.map_sep Pla.commaspace (print_exp state) l in
       {%pla|.{ <#l#> }|}
   | EMember (e, m) ->
-      let e = print_exp state e in
+      let e = print_base state e in
       {%pla|<#e#>.<#m#s>|}
   | ETMember (e, i) ->
-      let e = print_exp state e in
+      let e = print_base state e in
       {%pla|<#e#>[<#i#i>]|}
   | ERecord {elems; _} ->
       let printElem (n, v) =
@@ -357,12 +437,15 @@ and print_arg_exp (state : state) (a : exp) =
   | TStruct _ | TArray _ -> (
     match a.e with
     | EId n when Set.mem n state.ref_params ->
-        print_exp state a
+        Pla.string n
     | _ ->
         let inner = print_exp state a in
         {%pla|&<#inner#>|} )
   | _ ->
       print_exp state a
+
+(* The members and the elements are accessed through the pointers *)
+and print_base (state : state) (e : exp) = match e.e with EId id -> Pla.string id | _ -> print_exp state e
 
 let rec print_lexp (state : state) (e : lexp) =
   match e.l with
@@ -501,6 +584,46 @@ let rec collect_used acc (s : stmt) =
       let acc = CCList.fold_left (fun a (ce, b) -> collect_used (exp_ids a ce) b) acc cases in
       match default with Some d -> collect_used acc d | None -> acc )
 
+let rec exp_root (e : exp) : string option =
+  match e.e with EId n -> Some n | EMember (e, _) | ETMember (e, _) | EIndex {e; _} -> exp_root e | _ -> None
+
+(* Names that are changed by a function: the ones that are assigned, and the ones passed to a
+   function that changes that argument *)
+let changed_names ?(names = Set.empty) (changed_args : bool list Util.Maps.Map.t) (body : stmt) : Set.t =
+  let on_exp env state (e : exp) =
+    ignore env ;
+    match e.e with
+    | ECall {path; args} -> (
+      match Util.Maps.Map.find_opt path changed_args with
+      | Some changed when CCList.compare_lengths changed args = 0 ->
+          let isPointer (arg : exp) = match arg.t.t with TStruct _ | TArray _ -> true | _ -> false in
+          let add acc is_changed arg =
+            match exp_root arg with Some n when is_changed && isPointer arg -> Set.add n acc | _ -> acc
+          in
+          let names = CCList.fold_left2 add (Core.Mapper.getData state) changed args in
+          (Core.Mapper.setData state names, e)
+      | _ ->
+          (state, e) )
+    | _ ->
+        (state, e)
+  in
+  let mapper = {Core.Mapper.identity with exp= Core.Mapper.make on_exp} in
+  let state = Core.Mapper.defaultState (collect_mutated names body) in
+  let state, _ = Core.Mapper.stmt mapper () state body in
+  Core.Mapper.getData state
+
+(* Sets every element of an array. The elements that are arrays are filled in place. *)
+let rec print_fill (state : state) (array : string) (def : exp) =
+  match def.e with
+  | ECall {path= "initializeArray"; args= [def; _]} ->
+      let inner = print_fill state "row" def in
+      {%pla|for (<#array#s>) |*row| {<#inner#+><#>}|}
+  | _ ->
+      let def = print_exp state def in
+      {%pla|for (<#array#s>) |*elem| {<#>    elem.* = <#def#>;<#>}|}
+
+let declaration_keyword (state : state) (name : string) : string = if Set.mem name state.mutated then "var" else "const"
+
 let rec print_stmt (state : state) (s : stmt) =
   match s.s with
   (* Declares and initializes a context structure in place *)
@@ -510,14 +633,14 @@ let rec print_stmt (state : state) (s : stmt) =
   (* Fills a fixed-size array with a default value *)
   | StmtDecl (({d= DId (n, _); t; _} as _lhs), Some {e= ECall {path= "initializeArray"; args= [def; _]}; _}) ->
       let ty = print_type state t in
-      let def = print_exp state def in
-      {%pla|var <#n#s>: <#ty#> = undefined;<#>for (&<#n#s>) |elem| {<#>    elem.* = <#def#>;<#>}|}
-  (* Declaration without initializer: assigned later, so it must be a [var] *)
+      let fill = print_fill state ("&" ^ n) def in
+      {%pla|var <#n#s>: <#ty#> = undefined;<#><#fill#>|}
   | StmtDecl (({d= DId (n, _); t; _} as _lhs), None) ->
+      let kw = declaration_keyword state n in
       let ty = print_type state t in
-      {%pla|var <#n#s>: <#ty#> = undefined;|}
+      {%pla|<#kw#s> <#n#s>: <#ty#> = undefined;|}
   | StmtDecl (({d= DId (n, _); t; _} as _lhs), Some rhs) ->
-      let kw = if Set.mem n state.mutated then "var" else "const" in
+      let kw = declaration_keyword state n in
       let ty = print_type state t in
       let rhs = print_exp state rhs in
       {%pla|<#kw#s> <#n#s>: <#ty#> = <#rhs#>;|}
@@ -529,6 +652,9 @@ let rec print_stmt (state : state) (s : stmt) =
   | StmtBind ({l= LWild; _}, rhs) -> (
       let r = print_exp state rhs in
       match rhs.t.t with TVoid _ -> {%pla|<#r#>;|} | _ -> {%pla|_ = <#r#>;|} )
+  | StmtBind ({l= LId id; _}, rhs) when Set.mem id state.ref_params ->
+      let rhs = print_exp state rhs in
+      {%pla|<#id#s>.* = <#rhs#>;|}
   | StmtBind (lhs, rhs) ->
       let lhs = print_lexp state lhs in
       let rhs = print_exp state rhs in
@@ -554,7 +680,7 @@ let rec print_stmt (state : state) (s : stmt) =
       let body = print_block state body in
       {%pla|while (<#cond#>) <#body#>|}
   | StmtBlock stmts ->
-      let stmts = Pla.map_sep_all Pla.newline (print_stmt state) stmts in
+      let stmts = print_stmts state stmts in
       {%pla|{<#stmts#+>}|}
   | StmtSwitch (e1, cases, default) ->
       let rec build cases =
@@ -570,22 +696,58 @@ let rec print_stmt (state : state) (s : stmt) =
       in
       build cases
 
+(* Zig rejects the variables that are not used and the 'var' that are not changed. The statements are
+   visited from the last one, to know what happens to a variable after its declaration. *)
+and print_stmts (state : state) (stmts : stmt list) : Pla.t =
+  let print (s : stmt) (used, changed, printed) =
+    let state = {state with mutated= changed} in
+    let text = print_stmt state s in
+    let discarded =
+      match s.s with
+      | StmtDecl ({t= {t= TStruct _; _}; _}, None) | StmtDecl (_, Some {e= ECall {path= "initializeArray"; _}; _}) ->
+          None
+      | StmtDecl ({d= DId (n, _); _}, _) when not (Set.mem n used) ->
+          Some n
+      | _ ->
+          None
+    in
+    let printed = match discarded with Some n -> text :: {%pla|_ = <#n#s>;|} :: printed | None -> text :: printed in
+    (collect_used used s, changed_names ~names:changed state.changed_args s, printed)
+  in
+  let _, _, printed = CCList.fold_right print stmts (Set.empty, Set.empty, []) in
+  Pla.map_sep_all Pla.newline (fun text -> text) printed
+
 and print_block (state : state) (body : stmt) =
-  match body.s with
-  | StmtBlock stmts ->
-      let stmts = Pla.map_sep_all Pla.newline (print_stmt state) stmts in
-      {%pla|{<#stmts#+>}|}
-  | _ ->
-      let stmt = print_stmt state body in
-      {%pla|{<#stmt#+><#>}|}
+  let stmts = match body.s with StmtBlock stmts -> stmts | _ -> [body] in
+  let stmts = print_stmts state stmts in
+  {%pla|{<#stmts#+>}|}
+
+(* The arguments changed by every function. A function can call others that are found to change their
+   arguments later, so it is repeated until nothing changes. *)
+let rec changedArguments (known : bool list Util.Maps.Map.t) (stmts : top_stmt list) : bool list Util.Maps.Map.t =
+  let updated =
+    CCList.fold_left
+      (fun acc (t : top_stmt) ->
+        match t.top with
+        | TopFunction (def, body) ->
+            let names = changed_names acc body in
+            Util.Maps.Map.add def.name (CCList.map (fun (p : param) -> Set.mem p.name names) def.args) acc
+        | TopExternal (def, _) ->
+            Util.Maps.Map.add def.name (CCList.map (fun _ -> true) def.args) acc
+        | TopType _ | TopAlias _ | TopConstant _ ->
+            acc )
+      known stmts
+  in
+  if Util.Maps.Map.equal (CCList.equal Bool.equal) known updated then known else changedArguments updated stmts
 
 let print_param_named (state : state) (name : string) (p : param) =
+  let pointer = if Set.mem p.name state.mutated then "*" else "*const " in
   match p.t.t with
   | TStruct {path; _} ->
-      {%pla|<#name#s>: *<#path#s>|}
+      {%pla|<#name#s>: <#pointer#s><#path#s>|}
   | TArray (dim, elem) ->
       let elem = print_type state elem in
-      {%pla|<#name#s>: *[<#dim#i>]<#elem#>|}
+      {%pla|<#name#s>: <#pointer#s>[<#dim#i>]<#elem#>|}
   | _ ->
       let t = print_type state p.t in
       {%pla|<#name#s>: <#t#>|}
@@ -599,7 +761,7 @@ let print_top_stmt (state : state) (t : top_stmt) =
           (fun acc (p : param) -> match p.t.t with TStruct _ | TArray _ -> Set.add p.name acc | _ -> acc)
           Set.empty def.args
       in
-      let state = {state with ref_params; mutated= collect_mutated Set.empty body} in
+      let state = {state with ref_params; mutated= changed_names state.changed_args body} in
       let direct = collect_direct_assigned Set.empty body in
       let used = collect_used Set.empty body in
       let name = def.name in
@@ -633,8 +795,11 @@ let print_top_stmt (state : state) (t : top_stmt) =
           def.args
       in
       let prelude = Pla.map_sep_all Pla.newline (fun d -> d) prelude in
-      let stmts = Pla.map_sep_all Pla.newline (print_stmt state) body_stmts in
-      {%pla|fn <#name#s>(<#args#>) <#ret#> {<#prelude#+><#stmts#+>}<#><#>|}
+      (* Zig does not know that a match covers every value *)
+      let needs_end = match (snd def.t).t with TVoid _ -> false | _ -> Tocode.completes body in
+      let end_ = if needs_end then {%pla|   unreachable;<#>|} else Pla.unit in
+      let stmts = print_stmts state body_stmts in
+      {%pla|fn <#name#s>(<#args#>) <#ret#> {<#prelude#+><#stmts#+><#end_#>}<#><#>|}
   | TopType {path; members} ->
       let printMember (n, (t : type_), _, _) =
         let ty = print_type state t in
@@ -682,7 +847,13 @@ let voidFunctions (stmts : top_stmt list) =
     Set.empty stmts
 
 let generate (args : Util.Args.args) (stmts : top_stmt list) =
-  let state = {args; ref_params= Set.empty; mutated= Set.empty; void_funcs= voidFunctions stmts} in
+  let state =
+    { args
+    ; ref_params= Set.empty
+    ; mutated= Set.empty
+    ; changed_args= changedArguments Util.Maps.Map.empty stmts
+    ; void_funcs= voidFunctions stmts }
+  in
   let file = Common.setExt ".zig" args.output in
   let code = Pla.map_join (print_top_stmt state) stmts in
   let pre, post = getTemplateCode args in

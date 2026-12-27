@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def clip(x, low, high):
+    return low if x < low else (high if x > high else x)
+
 class Util_edge_type:
     __slots__ = ['pre']
     def __init__(self, pre=False):
@@ -33,11 +36,11 @@ class Util_average2_type:
 
 class Tricore_process_type:
     __slots__ = ['direction', 'inst_1b03c', 'inst_2043c', 'inst_3043c', 'phase', 'rate', 'reset_phase', 'reset_state']
-    def __init__(self, direction=False, inst_1b03c=Util_change_type(), inst_2043c=Util_edge_type(), inst_3043c=Util_edge_type(), phase=0.0, rate=0.0, reset_phase=0.0, reset_state=False):
+    def __init__(self, direction=False, inst_1b03c=None, inst_2043c=None, inst_3043c=None, phase=0.0, rate=0.0, reset_phase=0.0, reset_state=False):
         self.direction = direction
-        self.inst_1b03c = inst_1b03c
-        self.inst_2043c = inst_2043c
-        self.inst_3043c = inst_3043c
+        self.inst_1b03c = Util_change_type() if inst_1b03c is None else inst_1b03c
+        self.inst_2043c = Util_edge_type() if inst_2043c is None else inst_2043c
+        self.inst_3043c = Util_edge_type() if inst_3043c is None else inst_3043c
         self.phase = phase
         self.rate = rate
         self.reset_phase = reset_phase
@@ -89,7 +92,7 @@ def Util_pitchToRate_1024_raw_c2(index):
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
@@ -107,7 +110,7 @@ def Util_cvToRate_1024_raw_c2(index):
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
@@ -196,7 +199,7 @@ def Util_pitchToRate_raw_c2(index):
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
@@ -214,7 +217,7 @@ def Util_cvToRate_raw_c2(index):
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
@@ -235,7 +238,7 @@ def Util_cvToperiod_raw_c2(index):
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
@@ -253,7 +256,7 @@ def Util_cvTokHz_raw_c2(index):
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))

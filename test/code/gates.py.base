@@ -6,7 +6,7 @@ def initializeArray(v, size):
 
 class Gates_gates_noteOn_type:
     __slots__ = ['Gates_gates_state_ret_0', 'Gates_gates_state_ret_1', 'Gates_gates_state_ret_2', 'Gates_gates_state_ret_3', 'Gates_gates_state_ret_4', 'Gates_gates_state_ret_5', 'Gates_gates_state_ret_6', 'Gates_gates_state_ret_7', 'vel']
-    def __init__(self, Gates_gates_state_ret_0=0.0, Gates_gates_state_ret_1=0.0, Gates_gates_state_ret_2=0.0, Gates_gates_state_ret_3=0.0, Gates_gates_state_ret_4=0.0, Gates_gates_state_ret_5=0.0, Gates_gates_state_ret_6=0.0, Gates_gates_state_ret_7=0.0, vel=[0.0] * 8):
+    def __init__(self, Gates_gates_state_ret_0=0.0, Gates_gates_state_ret_1=0.0, Gates_gates_state_ret_2=0.0, Gates_gates_state_ret_3=0.0, Gates_gates_state_ret_4=0.0, Gates_gates_state_ret_5=0.0, Gates_gates_state_ret_6=0.0, Gates_gates_state_ret_7=0.0, vel=None):
         self.Gates_gates_state_ret_0 = Gates_gates_state_ret_0
         self.Gates_gates_state_ret_1 = Gates_gates_state_ret_1
         self.Gates_gates_state_ret_2 = Gates_gates_state_ret_2
@@ -15,11 +15,11 @@ class Gates_gates_noteOn_type:
         self.Gates_gates_state_ret_5 = Gates_gates_state_ret_5
         self.Gates_gates_state_ret_6 = Gates_gates_state_ret_6
         self.Gates_gates_state_ret_7 = Gates_gates_state_ret_7
-        self.vel = vel
+        self.vel = [0] * 8 if vel is None else vel
 
 class Gates_process_type:
     __slots__ = ['Gates_process_ret_0', 'Gates_process_ret_1', 'Gates_process_ret_2', 'Gates_process_ret_3', 'Gates_process_ret_4', 'Gates_process_ret_5', 'Gates_process_ret_6', 'Gates_process_ret_7', 'channel_in', 'gates']
-    def __init__(self, Gates_process_ret_0=0.0, Gates_process_ret_1=0.0, Gates_process_ret_2=0.0, Gates_process_ret_3=0.0, Gates_process_ret_4=0.0, Gates_process_ret_5=0.0, Gates_process_ret_6=0.0, Gates_process_ret_7=0.0, channel_in=0, gates=Gates_gates_noteOn_type()):
+    def __init__(self, Gates_process_ret_0=0.0, Gates_process_ret_1=0.0, Gates_process_ret_2=0.0, Gates_process_ret_3=0.0, Gates_process_ret_4=0.0, Gates_process_ret_5=0.0, Gates_process_ret_6=0.0, Gates_process_ret_7=0.0, channel_in=0, gates=None):
         self.Gates_process_ret_0 = Gates_process_ret_0
         self.Gates_process_ret_1 = Gates_process_ret_1
         self.Gates_process_ret_2 = Gates_process_ret_2
@@ -29,7 +29,7 @@ class Gates_process_type:
         self.Gates_process_ret_6 = Gates_process_ret_6
         self.Gates_process_ret_7 = Gates_process_ret_7
         self.channel_in = channel_in
-        self.gates = gates
+        self.gates = Gates_gates_noteOn_type() if gates is None else gates
 
 def Gates_gates_noteOn_type_alloc():
    _ctx = Gates_gates_noteOn_type()

@@ -1,6 +1,7 @@
 
 // Runtime functions
 this.float_to_int = function(i)  { return Math.floor(i); };
+this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };
 var Tables_sineTable1_c = {};
 this.Tables_sineTable1_raw_c0 = function (index) {
    return Tables_sineTable1_c[(index * (3|0))];
@@ -16,7 +17,7 @@ this.Tables_sineTable1_raw_c2 = function (index) {
 
 this.Tables_sineTable1 = function (x) {
    var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 32.0);
-   var cell = ((this.float_to_int(value)) < ((0|0)) ? ((0|0)) : ((this.float_to_int(value)) > ((31|0)) ? ((31|0)) : (this.float_to_int(value))));
+   var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
    var index = (cell * (3|0));
    return (Tables_sineTable1_c[index] + (u * (Tables_sineTable1_c[(index + (1|0))] + (Tables_sineTable1_c[(index + (2|0))] * u))));
@@ -32,7 +33,7 @@ this.Tables_sineTable2_raw_c1 = function (index) {
 };
 
 this.Tables_sineTable2 = function (x) {
-   var cell = ((this.float_to_int((x * 32.0))) < ((0|0)) ? ((0|0)) : ((this.float_to_int((x * 32.0))) > ((31|0)) ? ((31|0)) : (this.float_to_int((x * 32.0)))));
+   var cell = this.clip(this.float_to_int((x * 32.0)), (0|0), (31|0));
    var index = (cell * (2|0));
    return (Tables_sineTable2_c[index] + ((x - 0.5) * Tables_sineTable2_c[(index + (1|0))]));
 };
@@ -47,24 +48,23 @@ this.Tables_sineTable3_raw_c1 = function (index) {
 };
 
 this.Tables_sineTable3 = function (x) {
-   var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 33.0);
-   var index = (((value)|0) * (2|0));
-   var decimal = (value - Math.floor(value));
-   return (Tables_sineTable3_c[index] + (Tables_sineTable3_c[(index + (1|0))] * decimal));
+   var cell = this.clip(this.float_to_int((x * 32.0)), (0|0), (31|0));
+   var index = (cell * (2|0));
+   return (Tables_sineTable3_c[index] + ((x - 0.5) * Tables_sineTable3_c[(index + (1|0))]));
 };
 
 var Tables_power2_table = {};
 this.Tables_power2 = function (x) {
-   return Tables_power2_table[(this.int_clip(x, (-4|0), (4|0)) + (4|0))];
+   return Tables_power2_table[(((x) < ((-4|0)) ? ((-4|0)) : ((x) > ((4|0)) ? ((4|0)) : (x))) + (4|0))];
 };
 
 var Tables_square_table = {};
 this.Tables_square = function (x) {
-   return Tables_square_table[(this.int_clip(x, (-4|0), (4|0)) + (4|0))];
+   return Tables_square_table[(((x) < ((-4|0)) ? ((-4|0)) : ((x) > ((4|0)) ? ((4|0)) : (x))) + (4|0))];
 };
 
 var Tables_square16_table = {};
 this.Tables_square16 = function (x) {
-   return Tables_square16_table[(this.int_clip(x, (-4|0), (4|0)) + (4|0))];
+   return Tables_square16_table[(this.clip(((x)|0), (-4|0), (4|0)) + (4|0))];
 };
 

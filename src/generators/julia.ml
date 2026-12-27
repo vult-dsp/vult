@@ -83,8 +83,8 @@ let uoperator (op : uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot
 
 let rec print_exp e =
   match e.e with
-  | EEmptyValue ->
-      Pla.string "nothing"
+  | EEmptyValue -> (
+    match e.t.t with TList _ -> Pla.string "Any[]" | _ -> Pla.string "nothing" )
   | EUnit ->
       Pla.string ""
   | EBool v ->
@@ -427,6 +427,8 @@ let print_top_stmt (args : Util.Args.args) t =
                   "nothing"
             in
             "fill(" ^ elem_default ^ ", " ^ string_of_int size ^ ")"
+        | TList _ ->
+            "Any[]"
         | _ ->
             "nothing"
       in

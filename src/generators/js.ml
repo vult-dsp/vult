@@ -29,15 +29,20 @@ open Core.Prog
    printer and need no runtime support. *)
 let runtime (stmts : prog) =
   let calls = Usage.calledFunctions stmts in
+  let uses name =
+    match name with "clip" -> Usage.existsExp Common.isClipCall stmts | _ -> Util.Maps.Set.mem name calls
+  in
   let fragments =
     [ ("random", {%pla|this.random = function()         { return Math.random(); };<#>|})
-    ; ("irandom", {%pla|this.irandom = function()        { return Math.floor(Math.random() * 4294967296); };<#>|})
+    ; ("irandom", {%pla|this.irandom = function()        { return Math.floor(Math.random() * 2147483648); };<#>|})
+    ; ("int16", {%pla|this.int16 = function(x)         { return Math.max(-32768, Math.min(32767, x|0)); };<#>|})
     ; ("int_to_float", {%pla|this.int_to_float = function(i)  { return i; };<#>|})
     ; ("float_to_int", {%pla|this.float_to_int = function(i)  { return Math.floor(i); };<#>|})
+    ; ("clip", {%pla|this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };<#>|})
     ; ( "initializeArray"
       , {%pla|this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };<#>|}
       ) ]
-    |> CCList.filter_map (fun (name, code) -> if Util.Maps.Set.mem name calls then Some code else None)
+    |> CCList.filter_map (fun (name, code) -> if uses name then Some code else None)
   in
   if CCList.is_empty fragments then Pla.unit else Pla.join ({%pla|<#>// Runtime functions<#>|} :: fragments)
 
@@ -95,8 +100,8 @@ let uoperator (op : uoperator) = match op with UOpNeg -> Pla.string "-" | UOpNot
 
 let rec print_exp e =
   match e.e with
-  | EEmptyValue ->
-      Pla.string "{}"
+  | EEmptyValue -> (
+    match e.t.t with TList _ -> Pla.string "[]" | _ -> Pla.string "{}" )
   | EUnit ->
       Pla.string ""
   | EBool v ->
@@ -170,7 +175,7 @@ let rec print_exp e =
   | ECall {path= "not_"; args= [x]} ->
       let x = print_exp x in
       {%pla|((<#x#>) == 0 ? 1 : 0)|}
-  | ECall {path= "clip"; args= [x; low; high]} ->
+  | ECall {path= "clip"; args= [x; low; high]} when not (Common.isClipCall e) ->
       let x = print_exp x in
       let low = print_exp low in
       let high = print_exp high in
@@ -228,6 +233,32 @@ let rec print_exp e =
       let a = print_exp a in
       let b = print_exp b in
       {%pla|Math.pow(<#a#>, <#b#>)|}
+  | ECall {path= "sinh"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|Math.sinh(<#x#>)|}
+  | ECall {path= "cosh"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|Math.cosh(<#x#>)|}
+  | ECall {path= "log"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|Math.log(<#x#>)|}
+  | ECall {path= "log10"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|Math.log10(<#x#>)|}
+  | ECall {path= "bool"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|((<#x#>) != 0)|}
+  | ECall {path= "string"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|String(<#x#>)|}
+  | ECall {path= "size" | "length"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|<#x#>.length|}
+  (* Each element needs its own array *)
+  | ECall {path= "initializeArray"; args= [({e= ECall {path= "initializeArray"; _}; _} as v); size]} ->
+      let v = print_exp v in
+      let size = print_exp size in
+      {%pla|Array.from({length: <#size#>}, () => <#v#>)|}
   | ECall {path; args} ->
       let args = Pla.map_sep Pla.commaspace print_exp args in
       {%pla|this.<#path#s>(<#args#>)|}
@@ -300,7 +331,10 @@ let rec print_stmt (s : stmt) =
   (* needs allocation *)
   | StmtDecl (({t= {t= TStruct {path; _}; _}; _} as lhs), None) ->
       let lhs = print_dexp lhs in
-      {%pla|var <#lhs#> = <#path#s>_alloc();|}
+      {%pla|var <#lhs#> = this.<#path#s>_alloc();|}
+  | StmtDecl (({t= {t= TArray _ | TTuple _ | TList _; _}; _} as lhs), None) ->
+      let lhs = print_dexp lhs in
+      {%pla|var <#lhs#> = [];|}
   | StmtDecl (lhs, None) ->
       let lhs = print_dexp lhs in
       {%pla|var <#lhs#>;|}

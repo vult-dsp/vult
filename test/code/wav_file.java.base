@@ -25,6 +25,12 @@ static boolean[] makeArray(int size, boolean init) {
     return a;
 }
 
+static short[] makeArray(int size, short init) {
+    short a[] = new short[size];
+    Arrays.fill(a, init);
+    return a;
+}
+
 public static class Wav_file_index_type {
    public int i;
 

@@ -4,10 +4,6 @@ fun If_to_stmt_foo(const e : int) : void {
    (cond1 : bool) = ((e : int) > 0);
    val cond2 : bool;
    (cond2 : bool) = ((e : int) < 0);
-   if ((cond1 : bool)) {
-   }
-   if ((cond1 : bool)) {
-   }
    {
    }
    {

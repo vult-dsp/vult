@@ -5,6 +5,9 @@ import math
 def float_to_int(i):
     return int(math.floor(i))
 
+def clip(x, low, high):
+    return low if x < low else (high if x > high else x)
+
 class Util_edge_type:
     __slots__ = ['pre']
     def __init__(self, pre=False):
@@ -33,11 +36,11 @@ class Util_average2_type:
 
 class Tricore_process_type:
     __slots__ = ['direction', 'inst_1b03c', 'inst_2043c', 'inst_3043c', 'phase', 'rate', 'reset_phase', 'reset_state']
-    def __init__(self, direction=False, inst_1b03c=Util_change_type(), inst_2043c=Util_edge_type(), inst_3043c=Util_edge_type(), phase=0.0, rate=0.0, reset_phase=0.0, reset_state=False):
+    def __init__(self, direction=False, inst_1b03c=None, inst_2043c=None, inst_3043c=None, phase=0.0, rate=0.0, reset_phase=0.0, reset_state=False):
         self.direction = direction
-        self.inst_1b03c = inst_1b03c
-        self.inst_2043c = inst_2043c
-        self.inst_3043c = inst_3043c
+        self.inst_1b03c = Util_change_type() if inst_1b03c is None else inst_1b03c
+        self.inst_2043c = Util_edge_type() if inst_2043c is None else inst_2043c
+        self.inst_3043c = Util_edge_type() if inst_3043c is None else inst_3043c
         self.phase = phase
         self.rate = rate
         self.reset_phase = reset_phase
@@ -45,10 +48,10 @@ class Tricore_process_type:
 
 class Svf_process_type:
     __slots__ = ['g', 'inst_1b0a2', 'inst_2b0a2', 'inv_den', 'r', 'z1', 'z2']
-    def __init__(self, g=0.0, inst_1b0a2=Util_change_type(), inst_2b0a2=Util_change_type(), inv_den=0.0, r=0.0, z1=0.0, z2=0.0):
+    def __init__(self, g=0.0, inst_1b0a2=None, inst_2b0a2=None, inv_den=0.0, r=0.0, z1=0.0, z2=0.0):
         self.g = g
-        self.inst_1b0a2 = inst_1b0a2
-        self.inst_2b0a2 = inst_2b0a2
+        self.inst_1b0a2 = Util_change_type() if inst_1b0a2 is None else inst_1b0a2
+        self.inst_2b0a2 = Util_change_type() if inst_2b0a2 is None else inst_2b0a2
         self.inv_den = inv_den
         self.r = r
         self.z1 = z1
@@ -63,36 +66,36 @@ class Lfo_soft_type:
 
 class Lfo_process_type:
     __slots__ = ['inst_1b0d6', 'inst_204d6', 'inst_337d6', 'phase', 'rate']
-    def __init__(self, inst_1b0d6=Util_change_type(), inst_204d6=Util_edge_type(), inst_337d6=Lfo_soft_type(), phase=0.0, rate=0.0):
-        self.inst_1b0d6 = inst_1b0d6
-        self.inst_204d6 = inst_204d6
-        self.inst_337d6 = inst_337d6
+    def __init__(self, inst_1b0d6=None, inst_204d6=None, inst_337d6=None, phase=0.0, rate=0.0):
+        self.inst_1b0d6 = Util_change_type() if inst_1b0d6 is None else inst_1b0d6
+        self.inst_204d6 = Util_edge_type() if inst_204d6 is None else inst_204d6
+        self.inst_337d6 = Lfo_soft_type() if inst_337d6 is None else inst_337d6
         self.phase = phase
         self.rate = rate
 
 class Phase_process_type:
     __slots__ = ['inst_1b08a', 'inst_2048a', 'phase', 'rate']
-    def __init__(self, inst_1b08a=Util_change_type(), inst_2048a=Util_edge_type(), phase=0.0, rate=0.0):
-        self.inst_1b08a = inst_1b08a
-        self.inst_2048a = inst_2048a
+    def __init__(self, inst_1b08a=None, inst_2048a=None, phase=0.0, rate=0.0):
+        self.inst_1b08a = Util_change_type() if inst_1b08a is None else inst_1b08a
+        self.inst_2048a = Util_edge_type() if inst_2048a is None else inst_2048a
         self.phase = phase
         self.rate = rate
 
 class Blit_pulse_train_type:
     __slots__ = ['inst_1b05e', 'm', 'scale']
-    def __init__(self, inst_1b05e=Util_change_type(), m=0, scale=0.0):
-        self.inst_1b05e = inst_1b05e
+    def __init__(self, inst_1b05e=None, m=0, scale=0.0):
+        self.inst_1b05e = Util_change_type() if inst_1b05e is None else inst_1b05e
         self.m = m
         self.scale = scale
 
 class Blit_osc_blit_type:
     __slots__ = ['inst_1b026', 'inst_28a26', 'inst_35e26', 'inst_45e26', 'inst_56426', 'output', 'rate', 'state_pulse', 'state_saw']
-    def __init__(self, inst_1b026=Util_change_type(), inst_28a26=Phase_process_type(), inst_35e26=Blit_pulse_train_type(), inst_45e26=Blit_pulse_train_type(), inst_56426=Util_dcblock_type(), output=0.0, rate=0.0, state_pulse=0.0, state_saw=0.0):
-        self.inst_1b026 = inst_1b026
-        self.inst_28a26 = inst_28a26
-        self.inst_35e26 = inst_35e26
-        self.inst_45e26 = inst_45e26
-        self.inst_56426 = inst_56426
+    def __init__(self, inst_1b026=None, inst_28a26=None, inst_35e26=None, inst_45e26=None, inst_56426=None, output=0.0, rate=0.0, state_pulse=0.0, state_saw=0.0):
+        self.inst_1b026 = Util_change_type() if inst_1b026 is None else inst_1b026
+        self.inst_28a26 = Phase_process_type() if inst_28a26 is None else inst_28a26
+        self.inst_35e26 = Blit_pulse_train_type() if inst_35e26 is None else inst_35e26
+        self.inst_45e26 = Blit_pulse_train_type() if inst_45e26 is None else inst_45e26
+        self.inst_56426 = Util_dcblock_type() if inst_56426 is None else inst_56426
         self.output = output
         self.rate = rate
         self.state_pulse = state_pulse
@@ -100,14 +103,14 @@ class Blit_osc_blit_type:
 
 class Blit_process_type:
     __slots__ = ['inst_1268b']
-    def __init__(self, inst_1268b=Blit_osc_blit_type()):
-        self.inst_1268b = inst_1268b
+    def __init__(self, inst_1268b=None):
+        self.inst_1268b = Blit_osc_blit_type() if inst_1268b is None else inst_1268b
 
 class Adsr_do_type:
     __slots__ = ['inst_104a0', 'inst_295a0', 'out', 'rate', 'scale', 'state', 'target']
-    def __init__(self, inst_104a0=Util_edge_type(), inst_295a0=Util_smooth_type(), out=0.0, rate=0.0, scale=0.0, state=0, target=0.0):
-        self.inst_104a0 = inst_104a0
-        self.inst_295a0 = inst_295a0
+    def __init__(self, inst_104a0=None, inst_295a0=None, out=0.0, rate=0.0, scale=0.0, state=0, target=0.0):
+        self.inst_104a0 = Util_edge_type() if inst_104a0 is None else inst_104a0
+        self.inst_295a0 = Util_smooth_type() if inst_295a0 is None else inst_295a0
         self.out = out
         self.rate = rate
         self.scale = scale
@@ -116,8 +119,8 @@ class Adsr_do_type:
 
 class Adsr_process_type:
     __slots__ = ['inst_1a025', 'knob1', 'knob2', 'knob3', 'knob4']
-    def __init__(self, inst_1a025=Adsr_do_type(), knob1=0.0, knob2=0.0, knob3=0.0, knob4=0.0):
-        self.inst_1a025 = inst_1a025
+    def __init__(self, inst_1a025=None, knob1=0.0, knob2=0.0, knob3=0.0, knob4=0.0):
+        self.inst_1a025 = Adsr_do_type() if inst_1a025 is None else inst_1a025
         self.knob1 = knob1
         self.knob2 = knob2
         self.knob3 = knob3
@@ -125,19 +128,19 @@ class Adsr_process_type:
 
 class Voice_4_process_type:
     __slots__ = ['attack', 'decay', 'flt_cut', 'flt_res', 'flt_shape', 'inst_1d695', 'inst_28b95', 'inst_38b95', 'inst_48b95', 'inst_53c95', 'inst_6a295', 'inst_7a095', 'level1', 'level2', 'level3', 'level4', 'lfo_cv', 'lfo_flt', 'lfo_pw', 'lfo_rate', 'lfo_reset', 'lfo_shape', 'pw1', 'pw2', 'pw3', 'pw4', 'release', 'sustain']
-    def __init__(self, attack=0.0, decay=0.0, flt_cut=0.0, flt_res=0.0, flt_shape=0, inst_1d695=Lfo_process_type(), inst_28b95=Blit_process_type(), inst_38b95=Blit_process_type(), inst_48b95=Blit_process_type(), inst_53c95=Tricore_process_type(), inst_6a295=Svf_process_type(), inst_7a095=Adsr_do_type(), level1=0.0, level2=0.0, level3=0.0, level4=0.0, lfo_cv=0.0, lfo_flt=0.0, lfo_pw=0.0, lfo_rate=0.0, lfo_reset=0.0, lfo_shape=0.0, pw1=0.0, pw2=0.0, pw3=0.0, pw4=0.0, release=0.0, sustain=0.0):
+    def __init__(self, attack=0.0, decay=0.0, flt_cut=0.0, flt_res=0.0, flt_shape=0, inst_1d695=None, inst_28b95=None, inst_38b95=None, inst_48b95=None, inst_53c95=None, inst_6a295=None, inst_7a095=None, level1=0.0, level2=0.0, level3=0.0, level4=0.0, lfo_cv=0.0, lfo_flt=0.0, lfo_pw=0.0, lfo_rate=0.0, lfo_reset=0.0, lfo_shape=0.0, pw1=0.0, pw2=0.0, pw3=0.0, pw4=0.0, release=0.0, sustain=0.0):
         self.attack = attack
         self.decay = decay
         self.flt_cut = flt_cut
         self.flt_res = flt_res
         self.flt_shape = flt_shape
-        self.inst_1d695 = inst_1d695
-        self.inst_28b95 = inst_28b95
-        self.inst_38b95 = inst_38b95
-        self.inst_48b95 = inst_48b95
-        self.inst_53c95 = inst_53c95
-        self.inst_6a295 = inst_6a295
-        self.inst_7a095 = inst_7a095
+        self.inst_1d695 = Lfo_process_type() if inst_1d695 is None else inst_1d695
+        self.inst_28b95 = Blit_process_type() if inst_28b95 is None else inst_28b95
+        self.inst_38b95 = Blit_process_type() if inst_38b95 is None else inst_38b95
+        self.inst_48b95 = Blit_process_type() if inst_48b95 is None else inst_48b95
+        self.inst_53c95 = Tricore_process_type() if inst_53c95 is None else inst_53c95
+        self.inst_6a295 = Svf_process_type() if inst_6a295 is None else inst_6a295
+        self.inst_7a095 = Adsr_do_type() if inst_7a095 is None else inst_7a095
         self.level1 = level1
         self.level2 = level2
         self.level3 = level3
@@ -201,7 +204,7 @@ def Util_pitchToRate_1024_raw_c2(index):
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
@@ -219,7 +222,7 @@ def Util_cvToRate_1024_raw_c2(index):
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
@@ -266,7 +269,7 @@ def Svf_calc_g_raw_c2(index):
 
 def Svf_calc_g(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Svf_calc_g_c[index] + (u * (Svf_calc_g_c[(index + 1)] + (Svf_calc_g_c[(index + 2)] * u))))
@@ -370,7 +373,7 @@ def Util_cvToperiod_raw_c2(index):
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
@@ -406,7 +409,7 @@ def Util_pitchToRate_raw_c2(index):
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
@@ -424,7 +427,7 @@ def Util_cvToRate_raw_c2(index):
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
@@ -605,7 +608,7 @@ def Util_cvTokHz_raw_c2(index):
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((31) if (float_to_int(value)) > (31) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
    index = (cell * 3)
    return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))
@@ -675,7 +678,7 @@ def Saturate_soft_tanh_table_raw_c2(index):
 
 def Saturate_soft_tanh_table(x):
    value = ((((-24.0) if (x) < (-24.0) else ((24.0) if (x) > (24.0) else (x))) + 24.0) * 5.020833)
-   cell = ((0) if (float_to_int(value)) < (0) else ((240) if (float_to_int(value)) > (240) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 240)
    u = (value - float(cell))
    index = (cell * 3)
    return (Saturate_soft_tanh_table_c[index] + (u * (Saturate_soft_tanh_table_c[(index + 1)] + (Saturate_soft_tanh_table_c[(index + 2)] * u))))
@@ -744,7 +747,7 @@ def Saturate_tanh_table_raw_c2(index):
 
 def Saturate_tanh_table(x):
    value = ((((-24.0) if (x) < (-24.0) else ((24.0) if (x) > (24.0) else (x))) + 24.0) * 5.020833)
-   cell = ((0) if (float_to_int(value)) < (0) else ((240) if (float_to_int(value)) > (240) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 240)
    u = (value - float(cell))
    index = (cell * 3)
    return (Saturate_tanh_table_c[index] + (u * (Saturate_tanh_table_c[(index + 1)] + (Saturate_tanh_table_c[(index + 2)] * u))))
@@ -821,7 +824,7 @@ def Tables_nsine_raw_c2(index):
 
 def Tables_nsine(x):
    value = (((0.0) if (x) < (0.0) else ((1.0) if (x) > (1.0) else (x))) * 128.0)
-   cell = ((0) if (float_to_int(value)) < (0) else ((127) if (float_to_int(value)) > (127) else (float_to_int(value))))
+   cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
    index = (cell * 3)
    return (Tables_nsine_c[index] + (u * (Tables_nsine_c[(index + 1)] + (Tables_nsine_c[(index + 2)] * u))))

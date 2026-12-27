@@ -296,7 +296,7 @@ function Tricore_process(_ctx, cv, reset, disable)
             end
          else
             do
-               if (not(_ctx.reset_phase > 10.0)) then
+               if (not (_ctx.reset_phase > 10.0)) then
                   _ctx.reset_phase = 0.0
                end
                _ctx.reset_state = false

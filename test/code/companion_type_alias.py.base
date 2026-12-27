@@ -6,10 +6,10 @@ class Companion_type_alias_foo_type:
 
 class Companion_type_alias_main_type:
     __slots__ = ['inst_1cad1', 'inst_2cad1', 's']
-    def __init__(self, inst_1cad1=Companion_type_alias_foo_type(), inst_2cad1=Companion_type_alias_foo_type(), s=Companion_type_alias_foo_type()):
-        self.inst_1cad1 = inst_1cad1
-        self.inst_2cad1 = inst_2cad1
-        self.s = s
+    def __init__(self, inst_1cad1=None, inst_2cad1=None, s=None):
+        self.inst_1cad1 = Companion_type_alias_foo_type() if inst_1cad1 is None else inst_1cad1
+        self.inst_2cad1 = Companion_type_alias_foo_type() if inst_2cad1 is None else inst_2cad1
+        self.s = Companion_type_alias_foo_type() if s is None else s
 
 def Companion_type_alias_foo_type_alloc():
    _ctx = Companion_type_alias_foo_type()

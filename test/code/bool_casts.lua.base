@@ -19,6 +19,6 @@ function Bool_casts_toReal(b)
 end
 
 function Bool_casts_toFix(b)
-   return fix16(b)
+   return ((b) and 1 or 0)
 end
 

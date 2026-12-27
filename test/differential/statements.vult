@@ -1,0 +1,107 @@
+// Statements and expressions that need a special form in some of the languages.
+type point { val x : int; val y : real; }
+
+fun count(a : int) : int {
+   mem n;
+   n = n + a;
+   return n;
+}
+
+fun bits(a : int, b : int) : int {
+   return ((a & b) * 3 + (a | b)) - (a ^ b);
+}
+
+fun bool_to_int(a : int, b : int) : int {
+   return int(a > b && false) % 7 + int(a < b || true) + int(a > b);
+}
+
+// The argument of clip is evaluated once
+fun clip_once(a : int, b : int) : int {
+   val c = clip(count(1), 0, 10);
+   return c * 100 + count(0) + clip(a, -5, 5) + b;
+}
+
+// The rows are different arrays
+fun nested(a : int, b : int) : int {
+   mem m : array(array(int, 2), 3);
+   m[0][0] = a;
+   m[1][0] = b;
+   return m[0][0] * 100 + m[1][0] * 10 + m[2][0];
+}
+
+fun empty_blocks(a : int, b : int) : int {
+   val i = 0;
+   while (i < 3) {
+      match (i) {
+         0 -> { }
+         1 -> { val unused = [a, b]; }
+         _ -> { val k = a + b; if (k > 0) { a = a + k; } else { } }
+      }
+      i = i + 1;
+   }
+   return a;
+}
+
+fun switch_locals(a : int, b : int) : int {
+   val r = 0;
+   match (b % 4) {
+      0 -> { val x = a * 2; r = x + x * b; }
+      1 -> { val x = a + 1; r = x * x; }
+      2 -> { val x = [a, b, a]; r = x[1] + x[2]; }
+      _ -> { val p = point { x = a, y = 1.5 }; r = p.x; }
+   }
+   return r;
+}
+
+fun small_builtins(a : int, b : int) : int {
+   val x = int16(a % 100);
+   val y = int16(b);
+   return int(abs(x)) + int(min(x, y)) * 3 + int(max(x, y)) * 5 + int(clip(x, int16(-3), int16(4))) * 7;
+}
+
+fun literals(a : int, b : int) : int {
+   val x = if a > b then 0.5 else 3.5;
+   return int(x * 2.0) + (1 << (b & 3));
+}
+
+fun negated(a : int, b : int) : int {
+   mem flag : bool;
+   if (not(flag)) { flag = true; return a; }
+   return b;
+}
+
+// The second operand is evaluated only when it is needed
+fun short_circuit(a : int, b : int) : int {
+   val values = [3, 0, 5];
+   mem n;
+   if (a >= 0 && a < 3 && values[a] > 0) { n = n + 10; }
+   if (a > b && count(1) > 0) { n = n + 1; }
+   if (a > b || count(1) > 0) { n = n + 2; }
+   val both = a < b && count(5) > 0;
+   return n * 100 + count(0) + int(both);
+}
+
+// Variables without value used before their first assignment
+type buffer { val v : array(int, 3); }
+
+fun default_values(a : int, b : int) : int {
+   val first : buffer;
+   val x = abs(first.v[1]) % 3;
+   val second : buffer;
+   val target : array(int, 3);
+   target[second.v[2]] = a;
+   return target[abs(first.v[1]) % 3] * 10 + x + ((-4 >> 2) << (b & 3));
+}
+
+fun squares(x : int) : int @[table(min = -2, max = 5)] {
+   return x * x + x;
+}
+
+fun squares16(x : int16) : int16 @[table(min = -2, max = 5)] {
+   return x * x + int16(1);
+}
+
+// Only the inputs in the range of the tables give the same value as the original functions
+fun int_table(a : int, b : int) : int {
+   return squares(clip(a, -2, 5)) * 100 + int(squares16(int16(clip(b, -2, 5))));
+}
