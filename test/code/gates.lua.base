@@ -29,6 +29,9 @@ else
 end
 
 
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+
 function Gates_gates_noteOn_type_alloc()
    local _ctx = {};
    _ctx.Gates_gates_state_ret_0 = 0.0
@@ -97,7 +100,7 @@ end
 function Gates_gates_noteOn(_ctx, note, velocity)
    if ((note >= 36) and (note <= 43)) then
       do
-         local n = (-36 + note)
+         local n = int_wrap((-36 + note))
          _ctx.vel[n + 1] = velocity
       end
    end
@@ -106,7 +109,7 @@ end
 function Gates_gates_noteOff(_ctx, note)
    if ((note >= 36) and (note <= 43)) then
       do
-         local n = (-36 + note)
+         local n = int_wrap((-36 + note))
          _ctx.vel[n + 1] = 0
       end
    end

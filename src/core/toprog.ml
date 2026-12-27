@@ -213,7 +213,7 @@ let rec exp (env : env) (state : state) (e : Typed.exp) : state * Prog.exp =
   | EBool v ->
       (state, {e= EBool v; t; loc})
   | EInt n ->
-      (state, {e= EInt n; t; loc})
+      (state, {e= EInt (int32 n); t; loc})
   | EEnum {name; values} -> (
       (* The type of the value is the enumeration it belongs to *)
       let index =

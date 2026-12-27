@@ -1,18 +1,24 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function Multi_iter_test()
    local acc = 0
    local x__1 = 0
    while (x__1 < 2) do
       do
-         acc = (acc + x__1)
+         acc = int_wrap((acc + x__1))
          x__1 = (1 + x__1)
       end
    end
    local x__2 = 0
    while (x__2 < 2) do
       do
-         acc = (acc + x__2)
+         acc = int_wrap((acc + x__2))
          x__2 = (1 + x__2)
       end
    end

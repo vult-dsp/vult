@@ -26,20 +26,20 @@ def Waves_sineTable2_samples():
    return 256
 
 def Waves_sineTable2_raw_c0(index):
-   return Waves_sineTable2_c[(index * 3)]
+   return Waves_sineTable2_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Waves_sineTable2_raw_c1(index):
-   return Waves_sineTable2_c[((index * 3) + 1)]
+   return Waves_sineTable2_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Waves_sineTable2_raw_c2(index):
-   return Waves_sineTable2_c[((index * 3) + 2)]
+   return Waves_sineTable2_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Waves_sineTable2(position):
    value = (((0.0) if (position) < (0.0) else ((1.0) if (position) > (1.0) else (position))) * 255.0)
    cell = clip(float_to_int(value), 0, 254)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Waves_sineTable2_c[index] + (u * (Waves_sineTable2_c[(index + 1)] + (Waves_sineTable2_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Waves_sineTable2_c[index] + (u * (Waves_sineTable2_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Waves_sineTable2_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 def Waves_test1():

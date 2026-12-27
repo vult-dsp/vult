@@ -45,7 +45,7 @@ this.Record_inference_half = function (c) {
 };
 
 this.Record_inference_advance = function (c) {
-   c.count = (c.count + c.step);
+   c.count = ((c.count + c.step)|0);
    return c.count;
 };
 
@@ -61,6 +61,6 @@ this.Record_inference_main = function () {
    var d = { count: (1|0), step: (4|0) };
    var total = (this.Record_inference_length3(a) + (this.Record_inference_sum2(b) + (this.Record_inference_half(c) + this.Record_inference_first(b))));
    var advanced = this.Record_inference_advance(d);
-   return (advanced + ((100|0) * ((total)|0)));
+   return ((advanced + ((100|0) * ((total)|0)))|0);
 };
 

@@ -128,6 +128,9 @@ and top_stmt = {top: top_stmt_d; loc: Loc.t}
 
 type prog = top_stmt list
 
+(* The integers have 32 bits and wrap around, as in the generated code *)
+let[@inline] int32 (n : int) : int = Int32.to_int (Int32.of_int n)
+
 let default_info = {original_name= None; is_root= false}
 
 module Print = struct

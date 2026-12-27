@@ -39,23 +39,23 @@ this.Util_cvToPitch = function (cv) {
 
 var Svf_calc_g_c = {};
 this.Svf_calc_g_raw_c0 = function (index) {
-   return Svf_calc_g_c[(index * (3|0))];
+   return Svf_calc_g_c[((index * (3|0))|0)];
 };
 
 this.Svf_calc_g_raw_c1 = function (index) {
-   return Svf_calc_g_c[((index * (3|0)) + (1|0))];
+   return Svf_calc_g_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Svf_calc_g_raw_c2 = function (index) {
-   return Svf_calc_g_c[((index * (3|0)) + (2|0))];
+   return Svf_calc_g_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Svf_calc_g = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (0.9) ? (0.9) : (cv))) * 142.222222);
    var cell = this.clip(this.float_to_int(value), (0|0), (127|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Svf_calc_g_c[index] + (u * (Svf_calc_g_c[(index + (1|0))] + (Svf_calc_g_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Svf_calc_g_c[index] + (u * (Svf_calc_g_c[((index + (1|0))|0)] + (Svf_calc_g_c[((index + (2|0))|0)] * u))));
 };
 
 this.Svf_default = function (_ctx) {
@@ -141,86 +141,86 @@ this.Util_cubic_clipper = function (x) {
 
 var Util_pitchToRate_1024_c = {};
 this.Util_pitchToRate_1024_raw_c0 = function (index) {
-   return Util_pitchToRate_1024_c[(index * (3|0))];
+   return Util_pitchToRate_1024_c[((index * (3|0))|0)];
 };
 
 this.Util_pitchToRate_1024_raw_c1 = function (index) {
-   return Util_pitchToRate_1024_c[((index * (3|0)) + (1|0))];
+   return Util_pitchToRate_1024_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_pitchToRate_1024_raw_c2 = function (index) {
-   return Util_pitchToRate_1024_c[((index * (3|0)) + (2|0))];
+   return Util_pitchToRate_1024_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_pitchToRate_1024 = function (pitch) {
    var value = (((pitch) < (0.0) ? (0.0) : ((pitch) > (127.0) ? (127.0) : (pitch))) * 0.251968);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + (1|0))] + (Util_pitchToRate_1024_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[((index + (1|0))|0)] + (Util_pitchToRate_1024_c[((index + (2|0))|0)] * u))));
 };
 
 var Util_pitchToRate_c = {};
 this.Util_pitchToRate_raw_c0 = function (index) {
-   return Util_pitchToRate_c[(index * (3|0))];
+   return Util_pitchToRate_c[((index * (3|0))|0)];
 };
 
 this.Util_pitchToRate_raw_c1 = function (index) {
-   return Util_pitchToRate_c[((index * (3|0)) + (1|0))];
+   return Util_pitchToRate_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_pitchToRate_raw_c2 = function (index) {
-   return Util_pitchToRate_c[((index * (3|0)) + (2|0))];
+   return Util_pitchToRate_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_pitchToRate = function (pitch) {
    var value = (((pitch) < (0.0) ? (0.0) : ((pitch) > (127.0) ? (127.0) : (pitch))) * 0.251968);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + (1|0))] + (Util_pitchToRate_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[((index + (1|0))|0)] + (Util_pitchToRate_c[((index + (2|0))|0)] * u))));
 };
 
 var Util_cvToRate_1024_c = {};
 this.Util_cvToRate_1024_raw_c0 = function (index) {
-   return Util_cvToRate_1024_c[(index * (3|0))];
+   return Util_cvToRate_1024_c[((index * (3|0))|0)];
 };
 
 this.Util_cvToRate_1024_raw_c1 = function (index) {
-   return Util_cvToRate_1024_c[((index * (3|0)) + (1|0))];
+   return Util_cvToRate_1024_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_cvToRate_1024_raw_c2 = function (index) {
-   return Util_cvToRate_1024_c[((index * (3|0)) + (2|0))];
+   return Util_cvToRate_1024_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_cvToRate_1024 = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (0.9) ? (0.9) : (cv))) * 35.555555);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + (1|0))] + (Util_cvToRate_1024_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[((index + (1|0))|0)] + (Util_cvToRate_1024_c[((index + (2|0))|0)] * u))));
 };
 
 var Util_cvToRate_c = {};
 this.Util_cvToRate_raw_c0 = function (index) {
-   return Util_cvToRate_c[(index * (3|0))];
+   return Util_cvToRate_c[((index * (3|0))|0)];
 };
 
 this.Util_cvToRate_raw_c1 = function (index) {
-   return Util_cvToRate_c[((index * (3|0)) + (1|0))];
+   return Util_cvToRate_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_cvToRate_raw_c2 = function (index) {
-   return Util_cvToRate_c[((index * (3|0)) + (2|0))];
+   return Util_cvToRate_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_cvToRate = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (0.9) ? (0.9) : (cv))) * 142.222222);
    var cell = this.clip(this.float_to_int(value), (0|0), (127|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + (1|0))] + (Util_cvToRate_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[((index + (1|0))|0)] + (Util_cvToRate_c[((index + (2|0))|0)] * u))));
 };
 
 this.Util_pitchToCv = function (pitch) {
@@ -229,65 +229,65 @@ this.Util_pitchToCv = function (pitch) {
 
 var Util_cvToperiod_c = {};
 this.Util_cvToperiod_raw_c0 = function (index) {
-   return Util_cvToperiod_c[(index * (3|0))];
+   return Util_cvToperiod_c[((index * (3|0))|0)];
 };
 
 this.Util_cvToperiod_raw_c1 = function (index) {
-   return Util_cvToperiod_c[((index * (3|0)) + (1|0))];
+   return Util_cvToperiod_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_cvToperiod_raw_c2 = function (index) {
-   return Util_cvToperiod_c[((index * (3|0)) + (2|0))];
+   return Util_cvToperiod_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_cvToperiod = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (1.0) ? (1.0) : (cv))) * 32.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + (1|0))] + (Util_cvToperiod_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[((index + (1|0))|0)] + (Util_cvToperiod_c[((index + (2|0))|0)] * u))));
 };
 
 var Util_cvTokHz_c = {};
 this.Util_cvTokHz_raw_c0 = function (index) {
-   return Util_cvTokHz_c[(index * (3|0))];
+   return Util_cvTokHz_c[((index * (3|0))|0)];
 };
 
 this.Util_cvTokHz_raw_c1 = function (index) {
-   return Util_cvTokHz_c[((index * (3|0)) + (1|0))];
+   return Util_cvTokHz_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Util_cvTokHz_raw_c2 = function (index) {
-   return Util_cvTokHz_c[((index * (3|0)) + (2|0))];
+   return Util_cvTokHz_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Util_cvTokHz = function (cv) {
    var value = (((cv) < (0.0) ? (0.0) : ((cv) > (1.0) ? (1.0) : (cv))) * 32.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + (1|0))] + (Util_cvTokHz_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[((index + (1|0))|0)] + (Util_cvTokHz_c[((index + (2|0))|0)] * u))));
 };
 
 var Saturate_soft_tanh_table_c = {};
 this.Saturate_soft_tanh_table_raw_c0 = function (index) {
-   return Saturate_soft_tanh_table_c[(index * (3|0))];
+   return Saturate_soft_tanh_table_c[((index * (3|0))|0)];
 };
 
 this.Saturate_soft_tanh_table_raw_c1 = function (index) {
-   return Saturate_soft_tanh_table_c[((index * (3|0)) + (1|0))];
+   return Saturate_soft_tanh_table_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Saturate_soft_tanh_table_raw_c2 = function (index) {
-   return Saturate_soft_tanh_table_c[((index * (3|0)) + (2|0))];
+   return Saturate_soft_tanh_table_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Saturate_soft_tanh_table = function (x) {
    var value = ((((x) < (-24.0) ? (-24.0) : ((x) > (24.0) ? (24.0) : (x))) + 24.0) * 5.020833);
    var cell = this.clip(this.float_to_int(value), (0|0), (240|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Saturate_soft_tanh_table_c[index] + (u * (Saturate_soft_tanh_table_c[(index + (1|0))] + (Saturate_soft_tanh_table_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Saturate_soft_tanh_table_c[index] + (u * (Saturate_soft_tanh_table_c[((index + (1|0))|0)] + (Saturate_soft_tanh_table_c[((index + (2|0))|0)] * u))));
 };
 
 this.Saturate_soft_process = function (x) {

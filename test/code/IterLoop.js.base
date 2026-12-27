@@ -3,7 +3,7 @@ this.IterLoop_test = function () {
    var i__1 = (0|0);
    while ((i__1 < (2|0))) {
       {
-         total = (i__1 + total);
+         total = ((i__1 + total)|0);
          i__1 = ((1|0) + i__1);
       }
    }

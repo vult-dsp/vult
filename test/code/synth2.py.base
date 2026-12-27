@@ -268,7 +268,7 @@ def Synth2_edge(_ctx, x):
 
 def Synth2_each(_ctx, n):
    ret = (_ctx.count == 0)
-   _ctx.count = intMod((1 + _ctx.count), n)
+   _ctx.count = intMod((((1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648), n)
    return ret
 
 
@@ -393,7 +393,7 @@ def Synth2_mono_noteOn(_ctx, n):
       _ctx.notes[_ctx.count] = n
       _ctx.pre = n
       if (_ctx.count < 4):
-         _ctx.count = (1 + _ctx.count)
+         _ctx.count = (((1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648)
 
    return _ctx.pre
 
@@ -409,17 +409,17 @@ def Synth2_mono_noteOff(_ctx, n):
          pos = i
          found = True
 
-      i = (1 + i)
+      i = (((1 + i) + 2147483648 & 4294967295) - 2147483648)
 
    if found:
-      k = (1 + pos)
+      k = (((1 + pos) + 2147483648 & 4294967295) - 2147483648)
       while (k < 4):
-         _ctx.notes[(-1 + k)] = _ctx.notes[k]
+         _ctx.notes[(((-1 + k) + 2147483648 & 4294967295) - 2147483648)] = _ctx.notes[k]
          k = (1 + k)
 
       if (found and (_ctx.count > 0)):
-         _ctx.count = (-1 + _ctx.count)
-         _ctx.pre = _ctx.notes[(-1 + _ctx.count)]
+         _ctx.count = (((-1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648)
+         _ctx.pre = _ctx.notes[(((-1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648)]
 
 
    return _ctx.pre

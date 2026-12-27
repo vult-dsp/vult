@@ -39,6 +39,9 @@ let runtime (stmts : prog) =
     ; ("int_to_float", {%pla|this.int_to_float = function(i)  { return i; };<#>|})
     ; ("float_to_int", {%pla|this.float_to_int = function(i)  { return Math.floor(i); };<#>|})
     ; ("clip", {%pla|this.clip = function(x, low, high) { return x < low ? low : (x > high ? high : x); };<#>|})
+    ; ( "copy"
+      , {%pla|this.copy = function(x)          { if (Array.isArray(x)) return x.map(this.copy, this); if (typeof x !== "object") return x; var r = {}; for (var k in x) r[k] = this.copy(x[k]); return r; };<#>|}
+      )
     ; ( "initializeArray"
       , {%pla|this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };<#>|}
       ) ]
@@ -172,6 +175,13 @@ let rec print_exp e =
       (* Bitwise OR with 0 truncates to 32-bit integer *)
       let x = print_exp x in
       {%pla|((<#x#>)|0)|}
+  | ECall {path= "int_wrap"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|(<#x#>|0)|}
+  | ECall {path= "int_mul"; args= [a; b]} ->
+      let a = print_exp a in
+      let b = print_exp b in
+      {%pla|Math.imul(<#a#>, <#b#>)|}
   | ECall {path= "not_"; args= [x]} ->
       let x = print_exp x in
       {%pla|((<#x#>) == 0 ? 1 : 0)|}

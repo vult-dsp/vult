@@ -25,7 +25,7 @@ this.Pd_ctrl_scale = function (_ctx, x, k, offset) {
 };
 
 this.Pd_ctrl_tagger = function (_ctx, value, prefix) {
-   _ctx.count = ((1|0) + _ctx.count);
+   _ctx.count = (((1|0) + _ctx.count)|0);
    var out = "";
    if ((value > 0.5)) {
       out = prefix;

@@ -109,7 +109,7 @@ if isLuaJIT then
     bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
-    function lshift(a, b) return a * (2 ^ b) end
+    function lshift(a, b) return (a * (2 ^ b) + 2147483648) % 4294967296 - 2147483648 end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
     -- These operators are a syntax error before Lua 5.3
     local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
@@ -120,7 +120,27 @@ end
 <#>|}
 
 let core_runtime_functions =
-  [ ( "ifExpressionValue"
+  [ ( "int_wrap"
+    , {%pla|local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end<#>|}
+    )
+    (* The product of two 32-bit integers is not exact in a double *)
+  ; ( "int_mul"
+    , {%pla|local function int_mul(a, b) local low = a % 65536 return int_wrap(((a - low) / 65536 * b) % 65536 * 65536 + low * b) end<#>|}
+    )
+  ; ( "copy"
+    , {%pla|local function copy(x)
+    if type(x) == "cdata" then
+        local ffi = require("ffi")
+        local r = ffi.new("double[?]", ffi.sizeof(x) / 8)
+        ffi.copy(r, x, ffi.sizeof(x))
+        return r
+    elseif type(x) ~= "table" then return x end
+    local r = {}
+    for k, v in pairs(x) do r[k] = copy(v) end
+    return r
+end<#>|}
+    )
+  ; ( "ifExpressionValue"
     , {%pla|function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end<#>|} )
   ; ( "ifExpression"
     , {%pla|function ifExpression(cond,then_,else_) if cond then return then_() else return else_() end end<#>|} )
@@ -162,12 +182,15 @@ let runtime (args : Util.Args.args) (stmts : prog) =
       (fun e -> match e.e with EIf {then_; else_; _} -> not (isValueOrIf then_ && isValueOrIf else_) | _ -> false)
       stmts
   in
+  let uses_int_wrap = uses "int_wrap" || uses "int_mul" in
   let uses_core name =
     match name with
     | "ifExpressionValue" ->
         uses_if_value
     | "ifExpression" ->
         uses_if_closure
+    | "int_wrap" ->
+        uses_int_wrap
     | "clipValue" ->
         Usage.existsExp Common.isClipCall stmts
     | "initializeArrayWith" ->
@@ -214,7 +237,7 @@ let runtime (args : Util.Args.args) (stmts : prog) =
     if CCList.is_empty fragments then Pla.unit else Pla.join ({%pla|<#>-- Core runtime functions<#>|} :: fragments)
   in
   let performance_template = match args.template with Some "performance" -> true | _ -> false in
-  let needs_luajit_detection = uses "initializeArray" || uses_shifts || performance_template in
+  let needs_luajit_detection = uses "initializeArray" || uses_int_wrap || uses_shifts || performance_template in
   let detection = if needs_luajit_detection then luajit_detection else Pla.unit in
   {%pla|<#><#detection#><#initialize_array#><#math_locals#><#bit_ops#><#core#><#>|}
 

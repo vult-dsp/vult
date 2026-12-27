@@ -1,4 +1,10 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function SaveState_counter_type_alloc()
    local _ctx = {};
@@ -48,7 +54,7 @@ function SaveState_counter_type_serialize_data(buffer, index, _ctx)
    local start = index
    index = push_block_header(buffer, index)
    index = push_int(buffer, index, _ctx.count)
-   update_size(buffer, start, (index + (-start)))
+   update_size(buffer, start, int_wrap((index + (-start))))
    return index
 end
 
@@ -61,7 +67,7 @@ function SaveState_point_serialize_data(buffer, index, _ctx)
    index = push_block_header(buffer, index)
    index = push_float(buffer, index, _ctx.x)
    index = push_float(buffer, index, _ctx.y)
-   update_size(buffer, start, (index + (-start)))
+   update_size(buffer, start, int_wrap((index + (-start))))
    return index
 end
 
@@ -81,10 +87,10 @@ function SaveState_main_type_serialize_data(buffer, index, _ctx)
          i_0 = (1 + i_0)
       end
    end
-   update_size(buffer, start_0, (index + (-start_0)))
+   update_size(buffer, start_0, int_wrap((index + (-start_0))))
    index = push_string(buffer, index, _ctx.str)
    index = push_float(buffer, index, _ctx.x)
-   update_size(buffer, start, (index + (-start)))
+   update_size(buffer, start, int_wrap((index + (-start))))
    return index
 end
 
@@ -190,7 +196,7 @@ function SaveState_main_type_deserialize_data(buffer, type_descr, index, _ctx)
 end
 
 function SaveState_counter(_ctx)
-   _ctx.count = (1 + _ctx.count)
+   _ctx.count = int_wrap((1 + _ctx.count))
    return _ctx.count
 end
 

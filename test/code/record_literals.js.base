@@ -1,3 +1,6 @@
+
+// Runtime functions
+this.copy = function(x)          { if (Array.isArray(x)) return x.map(this.copy, this); if (typeof x !== "object") return x; var r = {}; for (var k in x) r[k] = this.copy(x[k]); return r; };
 this.Record_literals_point_alloc = function () {
    var _ctx = {};
    _ctx.x = 0.0;
@@ -40,9 +43,9 @@ this.Record_literals_main = function () {
    var a = { x: 1.0, y: 2.0 };
    var b = { x: (3|0), y: (4|0) };
    var c = { x: 1.0, y: 2.0, z: 3.0 };
-   var d = { first: { x: 5.0, y: 0.0 }, second: a };
+   var d = { first: { x: 5.0, y: 0.0 }, second: this.copy(a) };
    var e = this.Record_literals_make((10|0), (20|0));
    var total = (this.Record_literals_norm(a) + (c.z + (d.first.x + d.second.y)));
-   return (((1000|0) * ((total)|0)) + (b.x + (b.y + (e.x + e.y))));
+   return ((((1000|0) * ((total)|0)) + (b.x + (b.y + (e.x + e.y))))|0);
 };
 

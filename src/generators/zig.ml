@@ -56,7 +56,7 @@ inline fn fmodf(a: f32, b: f32) f32 {
     return @rem(a, b);
 }
 inline fn int_abs(a: i32) i32 {
-    return @intCast(@abs(a));
+    return if (a < 0) -%a else a;
 }
 
 inline fn sinf(a: f32) f32 {
@@ -358,6 +358,9 @@ let rec print_exp (state : state) (e : exp) =
   | EArray l ->
       let l = Pla.map_sep Pla.commaspace (print_exp state) l in
       {%pla|.{ <#l#> }|}
+  (* The assignments already copy *)
+  | ECall {path= "copy"; args= [e1]} ->
+      print_exp state e1
   | ECall {path= "not"; args= [e1]} ->
       let e1 = print_exp state e1 in
       {%pla|!(<#e1#>)|}
@@ -584,6 +587,8 @@ let rec collect_used acc (s : stmt) =
       let acc = CCList.fold_left (fun a (ce, b) -> collect_used (exp_ids a ce) b) acc cases in
       match default with Some d -> collect_used acc d | None -> acc )
 
+let is_aggregate (t : type_) : bool = Core.Copies.isAggregate t
+
 let rec exp_root (e : exp) : string option =
   match e.e with EId n -> Some n | EMember (e, _) | ETMember (e, _) | EIndex {e; _} -> exp_root e | _ -> None
 
@@ -652,6 +657,15 @@ let rec print_stmt (state : state) (s : stmt) =
   | StmtBind ({l= LWild; _}, rhs) -> (
       let r = print_exp state rhs in
       match rhs.t.t with TVoid _ -> {%pla|<#r#>;|} | _ -> {%pla|_ = <#r#>;|} )
+  (* The literals are built in the destination, so they cannot read it *)
+  | StmtBind (lhs, ({e= EArray _ | ERecord _ | EIf _; _} as rhs))
+    when is_aggregate rhs.t && not (Set.is_empty (Set.inter (lexp_ids Set.empty lhs) (exp_ids Set.empty rhs))) ->
+      let ty = print_type state rhs.t in
+      let target =
+        match lhs.l with LId id when Set.mem id state.ref_params -> {%pla|<#id#s>.*|} | _ -> print_lexp state lhs
+      in
+      let rhs = print_exp state rhs in
+      {%pla|{<#>   const new_value: <#ty#> = <#rhs#>;<#>   <#target#> = new_value;<#>}|}
   | StmtBind ({l= LId id; _}, rhs) when Set.mem id state.ref_params ->
       let rhs = print_exp state rhs in
       {%pla|<#id#s>.* = <#rhs#>;|}

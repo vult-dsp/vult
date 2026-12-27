@@ -9,6 +9,6 @@ int32_t Record_literals_main() {
    const Record_literals_pair d = { { 0x50000 /* 5.000000 */, 0x0 /* 0.000000 */ }, a };
    const Record_literals_ipoint e = Record_literals_make(10, 20);
    fix16_t total = Record_literals_norm(a) + c.z + d.first.x + d.second.y;
-   return 1000 * fix_to_int(total) + b.x + b.y + e.x + e.y;
+   return 1000 * fix_truncate(total) + b.x + b.y + e.x + e.y;
 }
 

@@ -51,23 +51,23 @@ this.Short_delay_default_type_alloc = function () {
 
 var Saturate_tanh_table_c = {};
 this.Saturate_tanh_table_raw_c0 = function (index) {
-   return Saturate_tanh_table_c[(index * (3|0))];
+   return Saturate_tanh_table_c[((index * (3|0))|0)];
 };
 
 this.Saturate_tanh_table_raw_c1 = function (index) {
-   return Saturate_tanh_table_c[((index * (3|0)) + (1|0))];
+   return Saturate_tanh_table_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Saturate_tanh_table_raw_c2 = function (index) {
-   return Saturate_tanh_table_c[((index * (3|0)) + (2|0))];
+   return Saturate_tanh_table_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Saturate_tanh_table = function (x) {
    var value = ((((x) < (-24.0) ? (-24.0) : ((x) > (24.0) ? (24.0) : (x))) + 24.0) * 5.020833);
    var cell = this.clip(this.float_to_int(value), (0|0), (240|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Saturate_tanh_table_c[index] + (u * (Saturate_tanh_table_c[(index + (1|0))] + (Saturate_tanh_table_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Saturate_tanh_table_c[index] + (u * (Saturate_tanh_table_c[((index + (1|0))|0)] + (Saturate_tanh_table_c[((index + (2|0))|0)] * u))));
 };
 
 this.Saturate_process = function (x) {
@@ -99,16 +99,16 @@ this.Short_delay_do = function (_ctx, x, time_in, feedback_in) {
    var feedback = ((feedback_in) < (0.0) ? (0.0) : ((feedback_in) > (1.0) ? (1.0) : (feedback_in)));
    var index_r = (22050.0 * time);
    var index_i = ((index_r)|0);
-   var delta = ((-index_i) + _ctx.write_pos);
+   var delta = (((-index_i) + _ctx.write_pos)|0);
    var read_pos = (0|0);
    if ((delta < (0|0))) {
-      read_pos = ((22050|0) + delta);
+      read_pos = (((22050|0) + delta)|0);
    } else {
       read_pos = delta;
    }
    var decimal = (index_r + (-(index_i)));
    var x1 = _ctx.buffer[read_pos];
-   var _wrap_temp_0 = ((1|0) + read_pos);
+   var _wrap_temp_0 = (((1|0) + read_pos)|0);
    var x2 = 0.0;
    if ((_wrap_temp_0 >= (22050|0))) {
       if ((_wrap_temp_0 == (22050|0))) {
@@ -123,7 +123,7 @@ this.Short_delay_do = function (_ctx, x, time_in, feedback_in) {
    }
    x2 = _ctx.buffer[_wrap_temp_0];
    var ret = (x1 + (decimal * (x2 + (-x1))));
-   _ctx.write_pos = ((1|0) + _ctx.write_pos);
+   _ctx.write_pos = (((1|0) + _ctx.write_pos)|0);
    if ((_ctx.write_pos >= (22050|0))) {
       if ((_ctx.write_pos == (22050|0))) {
          _ctx.write_pos = (0|0);

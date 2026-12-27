@@ -49,6 +49,17 @@ let runtime (stmts : prog) =
     return int(math.floor(i))<#>|})
     ; ("clip", {%pla|<#>def clip(x, low, high):
     return low if x < low else (high if x > high else x)<#>|})
+    ; ( "copy"
+      , {%pla|<#>def copy(x):
+    if isinstance(x, list):
+        return [copy(v) for v in x]
+    if not hasattr(x, '__slots__'):
+        return x
+    r = x.__class__.__new__(x.__class__)
+    for k in x.__slots__:
+        setattr(r, k, copy(getattr(x, k)))
+    return r<#>|}
+      )
     ; ("intMod", {%pla|<#>def intMod(a, b):
     return int(math.fmod(a, b))<#>|})
     ; ("initializeArray", {%pla|<#>def initializeArray(v, size):
@@ -181,6 +192,10 @@ let rec print_exp (e : exp) =
   | ECall {path= "int_"; args= [x]} ->
       let x = print_exp x in
       {%pla|int(<#x#>)|}
+  (* Written in place since a call is much slower *)
+  | ECall {path= "int_wrap"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|((<#x#> + 2147483648 & 4294967295) - 2147483648)|}
   | ECall {path= "not_"; args= [x]} ->
       let x = print_exp x in
       {%pla|(0 if (<#x#>) != 0 else 1)|}

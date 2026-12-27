@@ -36,6 +36,7 @@ local exp = math.exp
 local floor = math.floor
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
@@ -214,7 +215,7 @@ end
 
 function Synth2_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = truncMod((1 + _ctx.count), n)
+   _ctx.count = truncMod(int_wrap((1 + _ctx.count)), n)
    return ret
 end
 
@@ -358,7 +359,7 @@ function Synth2_mono_noteOn(_ctx, n)
          _ctx.notes[_ctx.count + 1] = n
          _ctx.pre = n
          if (_ctx.count < 4) then
-            _ctx.count = (1 + _ctx.count)
+            _ctx.count = int_wrap((1 + _ctx.count))
          end
       end
    end
@@ -380,22 +381,22 @@ function Synth2_mono_noteOff(_ctx, n)
                found = true
             end
          end
-         i = (1 + i)
+         i = int_wrap((1 + i))
       end
    end
    if found then
       do
-         local k = (1 + pos)
+         local k = int_wrap((1 + pos))
          while (k < 4) do
             do
-               _ctx.notes[(-1 + k) + 1] = _ctx.notes[(k) + 1]
+               _ctx.notes[int_wrap((-1 + k)) + 1] = _ctx.notes[(k) + 1]
                k = (1 + k)
             end
          end
          if (found and (_ctx.count > 0)) then
             do
-               _ctx.count = (-1 + _ctx.count)
-               _ctx.pre = _ctx.notes[((-1 + _ctx.count)) + 1]
+               _ctx.count = int_wrap((-1 + _ctx.count))
+               _ctx.pre = _ctx.notes[(int_wrap((-1 + _ctx.count))) + 1]
             end
          end
       end

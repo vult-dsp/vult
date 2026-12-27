@@ -1,10 +1,14 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
 
 -- Math functions
 local sin = math.sin
 local exp = math.exp
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
 function Synth1_smooth_type_alloc()
@@ -104,7 +108,7 @@ end
 
 function Synth1_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = truncMod((1 + _ctx.count), n)
+   _ctx.count = truncMod(int_wrap((1 + _ctx.count)), n)
    return ret
 end
 
@@ -182,7 +186,7 @@ function Synth1_noteOn(_ctx, note, _velocity, _channel)
       end
    end
    if (_ctx.count <= 4) then
-      _ctx.count = (1 + _ctx.count)
+      _ctx.count = int_wrap((1 + _ctx.count))
    end
    if (_ctx.count > 0) then
       _ctx.gate = 1
@@ -221,7 +225,7 @@ function Synth1_noteOff(_ctx, note, _channel)
       end
    end
    if (found and (_ctx.count > 0)) then
-      _ctx.count = (-1 + _ctx.count)
+      _ctx.count = int_wrap((-1 + _ctx.count))
    end
    if (_ctx.count > 0) then
       _ctx.gate = 1

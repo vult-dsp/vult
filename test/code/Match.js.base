@@ -12,7 +12,7 @@ this.Match_foo1 = function (x) {
 
 this.Match_foo2 = function (x, y) {
    if (((x == (1|0)) && (y == "e"))) {
-      return ((1|0) + x);
+      return (((1|0) + x)|0);
    } else {
       if ((x == (3|0))) {
          return (1|0);

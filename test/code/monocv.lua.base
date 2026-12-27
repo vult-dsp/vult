@@ -33,6 +33,7 @@ end
 local floor = math.floor
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function Util_edge_type_alloc()
@@ -169,44 +170,44 @@ end
 
 Util_pitchToRate_1024_c = {};
 function Util_pitchToRate_1024_raw_c0(index)
-   return Util_pitchToRate_1024_c[((index * 3)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_pitchToRate_1024_raw_c1(index)
-   return Util_pitchToRate_1024_c[(((index * 3) + 1)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_pitchToRate_1024_raw_c2(index)
-   return Util_pitchToRate_1024_c[(((index * 3) + 2)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_pitchToRate_1024(pitch)
    local value = (((pitch) > (127.0) and (127.0) or ((pitch) < (0.0) and (0.0) or (pitch))) * 0.251968)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_pitchToRate_1024_c[(index) + 1] + (u * (Util_pitchToRate_1024_c[((index + 1)) + 1] + (Util_pitchToRate_1024_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_pitchToRate_1024_c[(index) + 1] + (u * (Util_pitchToRate_1024_c[(int_wrap((index + 1))) + 1] + (Util_pitchToRate_1024_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_pitchToRate_c = {};
 function Util_pitchToRate_raw_c0(index)
-   return Util_pitchToRate_c[((index * 3)) + 1]
+   return Util_pitchToRate_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_pitchToRate_raw_c1(index)
-   return Util_pitchToRate_c[(((index * 3) + 1)) + 1]
+   return Util_pitchToRate_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_pitchToRate_raw_c2(index)
-   return Util_pitchToRate_c[(((index * 3) + 2)) + 1]
+   return Util_pitchToRate_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_pitchToRate(pitch)
    local value = (((pitch) > (127.0) and (127.0) or ((pitch) < (0.0) and (0.0) or (pitch))) * 0.251968)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_pitchToRate_c[(index) + 1] + (u * (Util_pitchToRate_c[((index + 1)) + 1] + (Util_pitchToRate_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_pitchToRate_c[(index) + 1] + (u * (Util_pitchToRate_c[(int_wrap((index + 1))) + 1] + (Util_pitchToRate_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Util_cvToPitch(cv)
@@ -215,44 +216,44 @@ end
 
 Util_cvToRate_1024_c = {};
 function Util_cvToRate_1024_raw_c0(index)
-   return Util_cvToRate_1024_c[((index * 3)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToRate_1024_raw_c1(index)
-   return Util_cvToRate_1024_c[(((index * 3) + 1)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToRate_1024_raw_c2(index)
-   return Util_cvToRate_1024_c[(((index * 3) + 2)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToRate_1024(cv)
    local value = (((cv) > (0.9) and (0.9) or ((cv) < (0.0) and (0.0) or (cv))) * 35.555555)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToRate_1024_c[(index) + 1] + (u * (Util_cvToRate_1024_c[((index + 1)) + 1] + (Util_cvToRate_1024_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToRate_1024_c[(index) + 1] + (u * (Util_cvToRate_1024_c[(int_wrap((index + 1))) + 1] + (Util_cvToRate_1024_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_cvToRate_c = {};
 function Util_cvToRate_raw_c0(index)
-   return Util_cvToRate_c[((index * 3)) + 1]
+   return Util_cvToRate_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToRate_raw_c1(index)
-   return Util_cvToRate_c[(((index * 3) + 1)) + 1]
+   return Util_cvToRate_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToRate_raw_c2(index)
-   return Util_cvToRate_c[(((index * 3) + 2)) + 1]
+   return Util_cvToRate_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToRate(cv)
    local value = (((cv) > (0.9) and (0.9) or ((cv) < (0.0) and (0.0) or (cv))) * 142.222222)
    local cell = clipValue(floor(value), 0, 127)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToRate_c[(index) + 1] + (u * (Util_cvToRate_c[((index + 1)) + 1] + (Util_cvToRate_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToRate_c[(index) + 1] + (u * (Util_cvToRate_c[(int_wrap((index + 1))) + 1] + (Util_cvToRate_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Util_pitchToCv(pitch)
@@ -261,44 +262,44 @@ end
 
 Util_cvToperiod_c = {};
 function Util_cvToperiod_raw_c0(index)
-   return Util_cvToperiod_c[((index * 3)) + 1]
+   return Util_cvToperiod_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToperiod_raw_c1(index)
-   return Util_cvToperiod_c[(((index * 3) + 1)) + 1]
+   return Util_cvToperiod_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToperiod_raw_c2(index)
-   return Util_cvToperiod_c[(((index * 3) + 2)) + 1]
+   return Util_cvToperiod_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToperiod(cv)
    local value = (((cv) > (1.0) and (1.0) or ((cv) < (0.0) and (0.0) or (cv))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToperiod_c[(index) + 1] + (u * (Util_cvToperiod_c[((index + 1)) + 1] + (Util_cvToperiod_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToperiod_c[(index) + 1] + (u * (Util_cvToperiod_c[(int_wrap((index + 1))) + 1] + (Util_cvToperiod_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_cvTokHz_c = {};
 function Util_cvTokHz_raw_c0(index)
-   return Util_cvTokHz_c[((index * 3)) + 1]
+   return Util_cvTokHz_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvTokHz_raw_c1(index)
-   return Util_cvTokHz_c[(((index * 3) + 1)) + 1]
+   return Util_cvTokHz_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvTokHz_raw_c2(index)
-   return Util_cvTokHz_c[(((index * 3) + 2)) + 1]
+   return Util_cvTokHz_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvTokHz(cv)
    local value = (((cv) > (1.0) and (1.0) or ((cv) < (0.0) and (0.0) or (cv))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvTokHz_c[(index) + 1] + (u * (Util_cvTokHz_c[((index + 1)) + 1] + (Util_cvTokHz_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvTokHz_c[(index) + 1] + (u * (Util_cvTokHz_c[(int_wrap((index + 1))) + 1] + (Util_cvTokHz_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Monocv_mono_noteOn(_ctx, n)
@@ -307,7 +308,7 @@ function Monocv_mono_noteOn(_ctx, n)
          _ctx.notes[_ctx.count + 1] = n
          _ctx.pre = n
          if (_ctx.count < 4) then
-            _ctx.count = (1 + _ctx.count)
+            _ctx.count = int_wrap((1 + _ctx.count))
          end
       end
    end
@@ -329,22 +330,22 @@ function Monocv_mono_noteOff(_ctx, n)
                found = true
             end
          end
-         i = (1 + i)
+         i = int_wrap((1 + i))
       end
    end
    if found then
       do
-         local k = (1 + pos)
+         local k = int_wrap((1 + pos))
          while (k < 4) do
             do
-               _ctx.notes[(-1 + k) + 1] = _ctx.notes[(k) + 1]
+               _ctx.notes[int_wrap((-1 + k)) + 1] = _ctx.notes[(k) + 1]
                k = (1 + k)
             end
          end
          if (found and (_ctx.count > 0)) then
             do
-               _ctx.count = (-1 + _ctx.count)
-               _ctx.pre = _ctx.notes[((-1 + _ctx.count)) + 1]
+               _ctx.count = int_wrap((-1 + _ctx.count))
+               _ctx.pre = _ctx.notes[(int_wrap((-1 + _ctx.count))) + 1]
             end
          end
       end

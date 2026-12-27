@@ -1,0 +1,91 @@
+// Records and arrays are values: changing a copy does not change the original.
+type pair { val a:int; val b:int; }
+type nest { val p:pair; val n:int; }
+
+fun record_copy(a:int, b:int) : int {
+   val p : pair = { a = a, b = b };
+   val q = p;
+   q.a = q.a + 1;
+   return p.a * 100 + q.a;
+}
+
+fun array_copy(a:int, b:int) : int {
+   val x = [a, b];
+   val y = x;
+   y[0] = y[0] + 1;
+   return x[0] * 100 + y[0];
+}
+
+fun record_assign(a:int, b:int) : int {
+   mem s : pair;
+   val p : pair = { a = a, b = b };
+   s = p;
+   p.a = p.a + 1;
+   return s.a * 100 + p.a;
+}
+
+fun array_assign(a:int, b:int) : int {
+   mem s : array(int, 2);
+   val x = [a, b];
+   s = x;
+   x[1] = x[1] + 1;
+   return s[1] * 100 + x[1];
+}
+
+fun member_record(a:int, b:int) : int {
+   val p : pair = { a = a, b = b };
+   val n : nest = { p = p, n = 1 };
+   p.a = p.a + 1;
+   n.p.b = n.p.b + 1;
+   return n.p.a * 100 + p.b;
+}
+
+fun returns_state(a:int) : pair {
+   mem s : pair;
+   s.a = s.a + a;
+   return s;
+}
+
+fun returned(a:int, b:int) : int {
+   val x = s:returns_state(a);
+   val y = s:returns_state(b);
+   return x.a * 100 + y.a;
+}
+
+fun array_of_records(a:int, b:int) : int {
+   mem s : array(pair, 2);
+   val p : pair = { a = a, b = b };
+   s[0] = p;
+   s[1] = s[0];
+   s[1].a = s[1].a + 1;
+   return s[0].a * 100 + s[1].a;
+}
+
+// The function gets a new value from the literal every time.
+fun literal(a:int, b:int) : int {
+   val x = [1, 2];
+   val p : pair = { a = 1, b = 2 };
+   x[0] = x[0] + a;
+   p.b = p.b + b;
+   return x[0] * 100 + p.b;
+}
+
+// The literal reads the variable that it replaces.
+fun exchange(a:int, b:int) : int {
+   val x = [a, b];
+   val p : pair = { a = a, b = b };
+   x = [x[1], x[0]];
+   p = { a = p.b, b = p.a };
+   return x[0] * 100 + x[1] * 10 + p.a - p.b;
+}
+
+fun make(a:int, b:int) : array(int, 2) {
+   return [a, b];
+}
+
+fun returned_array(a:int, b:int) : int {
+   val x = make(a, b);
+   val y = x;
+   y[1] = y[1] + 1;
+   return x[1] * 100 + y[1];
+}

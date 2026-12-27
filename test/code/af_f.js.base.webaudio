@@ -24,7 +24,7 @@ this.Af_f_default_type_alloc = function () {
 };
 
 this.Af_f_process = function (_ctx, input) {
-   _ctx.x = ((1|0) + _ctx.x);
+   _ctx.x = (((1|0) + _ctx.x)|0);
    return (input * input);
 };
 

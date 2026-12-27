@@ -20,7 +20,7 @@ this.Tuple_variables_main_type_alloc = function () {
 
 this.Tuple_variables_pair = function (_ctx, x) {
    _ctx.Tuple_variables_pair_ret_0 = x;
-   _ctx.Tuple_variables_pair_ret_1 = ((10|0) * x);
+   _ctx.Tuple_variables_pair_ret_1 = (((10|0) * x)|0);
    return ;
 };
 
@@ -45,10 +45,10 @@ this.Tuple_variables_split = function (_ctx, c) {
          q = (7|0);
       }
    }
-   return (a + (b + (p + (q + (x + y)))));
+   return ((a + (b + (p + (q + (x + y)))))|0);
 };
 
 this.Tuple_variables_main = function (_ctx) {
-   return (((100|0) * this.Tuple_variables_split(_ctx.inst_1238e, true)) + this.Tuple_variables_split(_ctx.inst_2238e, false));
+   return ((((100|0) * this.Tuple_variables_split(_ctx.inst_1238e, true)) + this.Tuple_variables_split(_ctx.inst_2238e, false))|0);
 };
 

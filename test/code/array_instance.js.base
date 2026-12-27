@@ -19,12 +19,12 @@ this.Array_instance_foo_type_alloc = function () {
 };
 
 this.Array_instance_counter = function (_ctx) {
-   _ctx.x = ((1|0) + _ctx.x);
+   _ctx.x = (((1|0) + _ctx.x)|0);
    return _ctx.x;
 };
 
 this.Array_instance_incr = function (ctx) {
-   ctx.x = ((1|0) + ctx.x);
+   ctx.x = (((1|0) + ctx.x)|0);
    return ctx.x;
 };
 

@@ -3,7 +3,7 @@ def IterLoop_test():
    total = 0
    i__1 = 0
    while (i__1 < 2):
-      total = (i__1 + total)
+      total = (((i__1 + total) + 2147483648 & 4294967295) - 2147483648)
       i__1 = (1 + i__1)
 
 

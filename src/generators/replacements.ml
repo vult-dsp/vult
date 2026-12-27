@@ -201,8 +201,9 @@ module Cpp = struct
     (* cast *)
     | "int", [TReal], _ ->
         Some "float_to_int"
+    (* "fix_to_int" rounds down, the tables use it because it is faster *)
     | "int", [TFix16], _ ->
-        Some "fix_to_int"
+        Some "fix_truncate"
     | "int", [TInt16], _ ->
         Some "int16_to_int"
     | "int", [TBool], _ ->
@@ -214,7 +215,7 @@ module Cpp = struct
     | "int16", [TBool], _ ->
         Some "bool_to_int16"
     | "int16", [TFix16], _ ->
-        Some "fix_to_int16"
+        Some "fix_truncate_to_int16"
     | "int16", [TInt16], _ ->
         Some "int16_to_int16"
     | "real", [TInt], TReal ->

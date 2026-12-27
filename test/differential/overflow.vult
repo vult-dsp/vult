@@ -1,0 +1,26 @@
+// The integers have 32 bits and wrap around.
+fun product(a:int, b:int) : int { return a * 1103515245 + b * 12345; }
+fun product_of_big(a:int, b:int) : int { return (a * 1000003) * (b * 1000003); }
+fun masked(a:int, b:int) : int { return (a * 1103515245 + 12345) & 32767; }
+fun shifted(a:int, b:int) : int { return ((a << 28) + b) >> 3; }
+fun shifted_by(a:int, b:int) : int { return (a << (b & 31)) * (b * 65537) % 1000; }
+fun largest(a:int, b:int) : int { return (2147483647 + a) / 7 + b; }
+fun smallest(a:int, b:int) : int { return (-2147483648) * a + b; }
+fun absolute(a:int, b:int) : int { return abs((-2147483648) + a * b * 0); }
+fun folded(a:int, b:int) : int { return 65536 * 65536 + 2147483647 + 2 + a; }
+
+fun random(a:int, b:int) : int {
+   val x = a;
+   val i = 0;
+   while (i < 10) {
+      x = x * 1103515245 + 12345;
+      i = i + 1;
+   }
+   return x ^ b;
+}
+
+fun counter(a:int, b:int) : int {
+   mem s;
+   s = s * 31 + a * 100000007;
+   return s;
+}

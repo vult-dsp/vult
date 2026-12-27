@@ -19,6 +19,7 @@
   Serializer
   Interpreter
   Constants
+  Copies
   Tablecheck
   Suggest
   UnitTest

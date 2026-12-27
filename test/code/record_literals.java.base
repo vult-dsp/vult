@@ -18,7 +18,8 @@ public static class Record_literals_point {
    public Record_literals_point(float x, float y) {
       this.x = x;
       this.y = y;
-   }}public static class Record_literals_ipoint {
+   }
+   public Record_literals_point copy() { return new Record_literals_point(this.x, this.y); }}public static class Record_literals_ipoint {
    public int x;
    public int y;
 
@@ -29,7 +30,8 @@ public static class Record_literals_point {
    public Record_literals_ipoint(int x, int y) {
       this.x = x;
       this.y = y;
-   }}public static class Record_literals_point3 {
+   }
+   public Record_literals_ipoint copy() { return new Record_literals_ipoint(this.x, this.y); }}public static class Record_literals_point3 {
    public float x;
    public float y;
    public float z;
@@ -43,7 +45,8 @@ public static class Record_literals_point {
       this.x = x;
       this.y = y;
       this.z = z;
-   }}public static class Record_literals_pair {
+   }
+   public Record_literals_point3 copy() { return new Record_literals_point3(this.x, this.y, this.z); }}public static class Record_literals_pair {
    public Record_literals_point first;
    public Record_literals_point second;
 
@@ -54,7 +57,8 @@ public static class Record_literals_point {
    public Record_literals_pair(Record_literals_point first, Record_literals_point second) {
       this.first = first;
       this.second = second;
-   }}private Record_literals_point Record_literals_point_alloc() {
+   }
+   public Record_literals_pair copy() { return new Record_literals_pair(this.first.copy(), this.second.copy()); }}private Record_literals_point Record_literals_point_alloc() {
    Record_literals_point _ctx = new Record_literals_point();
    _ctx.x = 0.0f;
    _ctx.y = 0.0f;
@@ -96,7 +100,7 @@ private int Record_literals_main() {
    Record_literals_point a = new Record_literals_point(1.0f, 2.0f);
    Record_literals_ipoint b = new Record_literals_ipoint(3, 4);
    Record_literals_point3 c = new Record_literals_point3(1.0f, 2.0f, 3.0f);
-   Record_literals_pair d = new Record_literals_pair(new Record_literals_point(5.0f, 0.0f), a);
+   Record_literals_pair d = new Record_literals_pair(new Record_literals_point(5.0f, 0.0f), a.copy());
    Record_literals_ipoint e = Record_literals_make(10, 20);
    float total = (Record_literals_norm(a) + (c.z + (d.first.x + d.second.y)));
    return ((1000 * (int)(total)) + (b.x + (b.y + (e.x + e.y))));

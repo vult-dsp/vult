@@ -20,23 +20,23 @@ this.Waves_sineTable2_samples = function () {
 };
 
 this.Waves_sineTable2_raw_c0 = function (index) {
-   return Waves_sineTable2_c[(index * (3|0))];
+   return Waves_sineTable2_c[((index * (3|0))|0)];
 };
 
 this.Waves_sineTable2_raw_c1 = function (index) {
-   return Waves_sineTable2_c[((index * (3|0)) + (1|0))];
+   return Waves_sineTable2_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.Waves_sineTable2_raw_c2 = function (index) {
-   return Waves_sineTable2_c[((index * (3|0)) + (2|0))];
+   return Waves_sineTable2_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.Waves_sineTable2 = function (position) {
    var value = (((position) < (0.0) ? (0.0) : ((position) > (1.0) ? (1.0) : (position))) * 255.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (254|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (Waves_sineTable2_c[index] + (u * (Waves_sineTable2_c[(index + (1|0))] + (Waves_sineTable2_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (Waves_sineTable2_c[index] + (u * (Waves_sineTable2_c[((index + (1|0))|0)] + (Waves_sineTable2_c[((index + (2|0))|0)] * u))));
 };
 
 this.Waves_test1 = function () {

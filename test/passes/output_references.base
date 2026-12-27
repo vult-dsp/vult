@@ -48,7 +48,7 @@ fun Output_references_bar(_ctx : struct Output_references_bar_type) : void {
       (_call_temp_1 : real) = (_ctx : struct Output_references_bar_type).inst_1e3f4.Output_references_foo_ret_1;
       (x : (real, real)) = ((_call_temp_0 : real), (_call_temp_1 : real));
    }
-   (_ctx : struct Output_references_bar_type).Output_references_bar_ret_0 = (x : (real, real)).0;
+   (_ctx : struct Output_references_bar_type).Output_references_bar_ret_0 = (copy((x : (real, real)).0) : (real, real));
    (_ctx : struct Output_references_bar_type).Output_references_bar_ret_1 = (x : (real, real)).1;
    return ();
 }

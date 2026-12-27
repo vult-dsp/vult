@@ -207,6 +207,9 @@ and print_exp state (prec : operator option) (e : exp) =
       Pla.string ""
   | EBool v ->
       Pla.string (if v then "true" else "false")
+  (* The literal 2147483648 has 64 bits *)
+  | EInt n when n = -2147483648 ->
+      Pla.string "(-2147483647 - 1)"
   | EInt n ->
       {%pla|<#n#i>|}
   | EReal n ->
@@ -223,10 +226,12 @@ and print_exp state (prec : operator option) (e : exp) =
       let e = print_exp state prec e in
       let index = print_exp state prec index in
       {%pla|<#e#>[static_cast<uint32_t>(<#index#>)]|}
-  | EArray l ->
-      let rows = Common.splitArray 100 l in
+  | EArray elems ->
+      let rows = Common.splitArray 100 elems in
       let l = Pla.map_sep {%pla|,<#>|} (Pla.map_sep Pla.commaspace (print_exp state prec)) rows in
-      {%pla|{ <#l#> }|}
+      (* The outer braces can be omitted only when the elements do not have braces *)
+      let isLiteral (e : exp) = match e.e with EArray _ | ERecord _ -> true | _ -> false in
+      if CCList.exists isLiteral elems then {%pla|{ { <#l#> } }|} else {%pla|{ <#l#> }|}
   | ECall {path= "fix_mul"; args= [({e= EFixed n1; _} as e1); e2]; _} -> (
     match isPowerOfTwo n1 with
     | None ->
@@ -266,6 +271,9 @@ and print_exp state (prec : operator option) (e : exp) =
       let e1 = print_string state e1 in
       {%pla|static_cast<int32_t>(<#e1#>.size())|}
   (* List operations *)
+  (* The assignments already copy *)
+  | ECall {path= "copy"; args= [e1]} ->
+      print_exp state prec e1
   | ECall {path= "list_size"; args= [e1]} ->
       let e1 = print_exp state prec e1 in
       {%pla|static_cast<int32_t>(<#e1#>.size())|}
@@ -431,6 +439,11 @@ let rec print_stmt state s =
   | StmtDecl ({d= DId (n, _); t; _}, None) ->
       let t = print_decl_alloc state (n, t) in
       {%pla|<#t#>;|}
+  (* A copy cannot be a reference *)
+  | StmtDecl ({d= DId (n, _); t; _}, Some {e= ECall {path= "copy"; args= [rhs]}; _}) ->
+      let t = print_decl_alloc state (n, t) in
+      let rhs = print_exp state None rhs in
+      {%pla|<#t#> = <#rhs#>;|}
   (* Special case when initializing an array. Here we declare the variable and not a reference *)
   | StmtDecl ({d= DId (n, _); t; _}, Some ({e= EArray _; _} as rhs)) ->
       let t = print_decl_alloc state (n, t) in
@@ -441,8 +454,8 @@ let rec print_stmt state s =
       let t = print_decl_alloc state (n, t) in
       let fill = print_fill state (Pla.string n) def in
       {%pla|<#t#>; <#fill#>|}
-  (* Special case for structures. When the structure is the result of a function call we need to declare it *)
-  | StmtDecl ({d= DId (n, _); t= {t= TStruct _; _} as t; _}, Some ({e= ECall _; _} as rhs)) ->
+  (* The result of a function call is a value, a reference cannot be bound to it *)
+  | StmtDecl ({d= DId (n, _); t= {t= TStruct _ | TArray _; _} as t; _}, Some ({e= ECall _; _} as rhs)) ->
       let t = print_decl_alloc state (n, t) in
       let rhs = print_exp state None rhs in
       {%pla|<#t#> = <#rhs#>;|}

@@ -15,7 +15,8 @@ public static class Review_sig_a_b_c {
    }
    public Review_sig_a_b_c(int first) {
       this.first = first;
-   }}public static class Review_sig_a_b_c_318de1b9 {
+   }
+   public Review_sig_a_b_c copy() { return new Review_sig_a_b_c(this.first); }}public static class Review_sig_a_b_c_318de1b9 {
    public int second;
 
    public Review_sig_a_b_c_318de1b9() {
@@ -23,7 +24,8 @@ public static class Review_sig_a_b_c {
    }
    public Review_sig_a_b_c_318de1b9(int second) {
       this.second = second;
-   }}private Review_sig_a_b_c Review_sig_a_b_c_alloc() {
+   }
+   public Review_sig_a_b_c_318de1b9 copy() { return new Review_sig_a_b_c_318de1b9(this.second); }}private Review_sig_a_b_c Review_sig_a_b_c_alloc() {
    Review_sig_a_b_c _ctx = new Review_sig_a_b_c();
    _ctx.first = 0;
    return _ctx;
@@ -36,11 +38,11 @@ private Review_sig_a_b_c_318de1b9 Review_sig_a_b_c_318de1b9_alloc() {
 }
 
 private Review_sig_a_b_c Spec_name_collision_keep_Review_sig_a_b_c(Review_sig_a_b_c v) {
-   return v;
+   return v.copy();
 }
 
 private Review_sig_a_b_c_318de1b9 Spec_name_collision_keep_Review_sig_a_b_c_b37a7a88(Review_sig_a_b_c_318de1b9 v) {
-   return v;
+   return v.copy();
 }
 
 private int Spec_name_collision_test_distinct_specializations() {

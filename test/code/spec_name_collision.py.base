@@ -1,4 +1,16 @@
 
+# Runtime functions
+
+def copy(x):
+    if isinstance(x, list):
+        return [copy(v) for v in x]
+    if not hasattr(x, '__slots__'):
+        return x
+    r = x.__class__.__new__(x.__class__)
+    for k in x.__slots__:
+        setattr(r, k, copy(getattr(x, k)))
+    return r
+
 class Review_sig_a_b_c:
     __slots__ = ['first']
     def __init__(self, first=0):
@@ -22,10 +34,10 @@ def Review_sig_a_b_c_318de1b9_alloc():
 
 
 def Spec_name_collision_keep_Review_sig_a_b_c(v):
-   return v
+   return copy(v)
 
 def Spec_name_collision_keep_Review_sig_a_b_c_b37a7a88(v):
-   return v
+   return copy(v)
 
 def Spec_name_collision_test_distinct_specializations():
    _record_0 = Review_sig_a_b_c(first=11)
@@ -52,6 +64,6 @@ def Spec_name_collision_main():
    t2 = Spec_name_collision_test_reversed_order()
    if ((t1 == 100) and (t2 == 200)):
       return 1100
-   return (t1 + t2)
+   return (((t1 + t2) + 2147483648 & 4294967295) - 2147483648)
 
 

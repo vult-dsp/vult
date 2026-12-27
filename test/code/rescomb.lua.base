@@ -34,6 +34,7 @@ local floor = math.floor
 local modf = math.modf
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
@@ -117,23 +118,23 @@ end
 
 Saturate_soft_tanh_table_c = {};
 function Saturate_soft_tanh_table_raw_c0(index)
-   return Saturate_soft_tanh_table_c[((index * 3)) + 1]
+   return Saturate_soft_tanh_table_c[(int_wrap((index * 3))) + 1]
 end
 
 function Saturate_soft_tanh_table_raw_c1(index)
-   return Saturate_soft_tanh_table_c[(((index * 3) + 1)) + 1]
+   return Saturate_soft_tanh_table_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Saturate_soft_tanh_table_raw_c2(index)
-   return Saturate_soft_tanh_table_c[(((index * 3) + 2)) + 1]
+   return Saturate_soft_tanh_table_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Saturate_soft_tanh_table(x)
    local value = ((((x) > (24.0) and (24.0) or ((x) < (-24.0) and (-24.0) or (x))) + 24.0) * 5.020833)
    local cell = clipValue(floor(value), 0, 240)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Saturate_soft_tanh_table_c[(index) + 1] + (u * (Saturate_soft_tanh_table_c[((index + 1)) + 1] + (Saturate_soft_tanh_table_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Saturate_soft_tanh_table_c[(index) + 1] + (u * (Saturate_soft_tanh_table_c[(int_wrap((index + 1))) + 1] + (Saturate_soft_tanh_table_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Saturate_soft_process(x)
@@ -200,44 +201,44 @@ end
 
 Util_pitchToRate_1024_c = {};
 function Util_pitchToRate_1024_raw_c0(index)
-   return Util_pitchToRate_1024_c[((index * 3)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_pitchToRate_1024_raw_c1(index)
-   return Util_pitchToRate_1024_c[(((index * 3) + 1)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_pitchToRate_1024_raw_c2(index)
-   return Util_pitchToRate_1024_c[(((index * 3) + 2)) + 1]
+   return Util_pitchToRate_1024_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_pitchToRate_1024(pitch)
    local value = (((pitch) > (127.0) and (127.0) or ((pitch) < (0.0) and (0.0) or (pitch))) * 0.251968)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_pitchToRate_1024_c[(index) + 1] + (u * (Util_pitchToRate_1024_c[((index + 1)) + 1] + (Util_pitchToRate_1024_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_pitchToRate_1024_c[(index) + 1] + (u * (Util_pitchToRate_1024_c[(int_wrap((index + 1))) + 1] + (Util_pitchToRate_1024_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_pitchToRate_c = {};
 function Util_pitchToRate_raw_c0(index)
-   return Util_pitchToRate_c[((index * 3)) + 1]
+   return Util_pitchToRate_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_pitchToRate_raw_c1(index)
-   return Util_pitchToRate_c[(((index * 3) + 1)) + 1]
+   return Util_pitchToRate_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_pitchToRate_raw_c2(index)
-   return Util_pitchToRate_c[(((index * 3) + 2)) + 1]
+   return Util_pitchToRate_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_pitchToRate(pitch)
    local value = (((pitch) > (127.0) and (127.0) or ((pitch) < (0.0) and (0.0) or (pitch))) * 0.251968)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_pitchToRate_c[(index) + 1] + (u * (Util_pitchToRate_c[((index + 1)) + 1] + (Util_pitchToRate_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_pitchToRate_c[(index) + 1] + (u * (Util_pitchToRate_c[(int_wrap((index + 1))) + 1] + (Util_pitchToRate_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Util_cvToPitch(cv)
@@ -246,44 +247,44 @@ end
 
 Util_cvToRate_1024_c = {};
 function Util_cvToRate_1024_raw_c0(index)
-   return Util_cvToRate_1024_c[((index * 3)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToRate_1024_raw_c1(index)
-   return Util_cvToRate_1024_c[(((index * 3) + 1)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToRate_1024_raw_c2(index)
-   return Util_cvToRate_1024_c[(((index * 3) + 2)) + 1]
+   return Util_cvToRate_1024_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToRate_1024(cv)
    local value = (((cv) > (0.9) and (0.9) or ((cv) < (0.0) and (0.0) or (cv))) * 35.555555)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToRate_1024_c[(index) + 1] + (u * (Util_cvToRate_1024_c[((index + 1)) + 1] + (Util_cvToRate_1024_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToRate_1024_c[(index) + 1] + (u * (Util_cvToRate_1024_c[(int_wrap((index + 1))) + 1] + (Util_cvToRate_1024_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_cvToRate_c = {};
 function Util_cvToRate_raw_c0(index)
-   return Util_cvToRate_c[((index * 3)) + 1]
+   return Util_cvToRate_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToRate_raw_c1(index)
-   return Util_cvToRate_c[(((index * 3) + 1)) + 1]
+   return Util_cvToRate_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToRate_raw_c2(index)
-   return Util_cvToRate_c[(((index * 3) + 2)) + 1]
+   return Util_cvToRate_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToRate(cv)
    local value = (((cv) > (0.9) and (0.9) or ((cv) < (0.0) and (0.0) or (cv))) * 142.222222)
    local cell = clipValue(floor(value), 0, 127)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToRate_c[(index) + 1] + (u * (Util_cvToRate_c[((index + 1)) + 1] + (Util_cvToRate_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToRate_c[(index) + 1] + (u * (Util_cvToRate_c[(int_wrap((index + 1))) + 1] + (Util_cvToRate_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Util_pitchToCv(pitch)
@@ -292,48 +293,48 @@ end
 
 Util_cvToperiod_c = {};
 function Util_cvToperiod_raw_c0(index)
-   return Util_cvToperiod_c[((index * 3)) + 1]
+   return Util_cvToperiod_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvToperiod_raw_c1(index)
-   return Util_cvToperiod_c[(((index * 3) + 1)) + 1]
+   return Util_cvToperiod_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvToperiod_raw_c2(index)
-   return Util_cvToperiod_c[(((index * 3) + 2)) + 1]
+   return Util_cvToperiod_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvToperiod(cv)
    local value = (((cv) > (1.0) and (1.0) or ((cv) < (0.0) and (0.0) or (cv))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvToperiod_c[(index) + 1] + (u * (Util_cvToperiod_c[((index + 1)) + 1] + (Util_cvToperiod_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvToperiod_c[(index) + 1] + (u * (Util_cvToperiod_c[(int_wrap((index + 1))) + 1] + (Util_cvToperiod_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 Util_cvTokHz_c = {};
 function Util_cvTokHz_raw_c0(index)
-   return Util_cvTokHz_c[((index * 3)) + 1]
+   return Util_cvTokHz_c[(int_wrap((index * 3))) + 1]
 end
 
 function Util_cvTokHz_raw_c1(index)
-   return Util_cvTokHz_c[(((index * 3) + 1)) + 1]
+   return Util_cvTokHz_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Util_cvTokHz_raw_c2(index)
-   return Util_cvTokHz_c[(((index * 3) + 2)) + 1]
+   return Util_cvTokHz_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Util_cvTokHz(cv)
    local value = (((cv) > (1.0) and (1.0) or ((cv) < (0.0) and (0.0) or (cv))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Util_cvTokHz_c[(index) + 1] + (u * (Util_cvTokHz_c[((index + 1)) + 1] + (Util_cvTokHz_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Util_cvTokHz_c[(index) + 1] + (u * (Util_cvTokHz_c[(int_wrap((index + 1))) + 1] + (Util_cvTokHz_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Rescomb_delay(_ctx, x, cv)
-   _ctx.write_pos = (1 + _ctx.write_pos)
+   _ctx.write_pos = int_wrap((1 + _ctx.write_pos))
    if (_ctx.write_pos >= 675) then
       if (_ctx.write_pos == 675) then
          _ctx.write_pos = 0
@@ -352,7 +353,7 @@ function Rescomb_delay(_ctx, x, cv)
       r_index = (r_index + r_size)
    end
    local t1 = truncMod((modf(floor(r_index))), 675)
-   local t2 = truncMod((1 + t1), 675)
+   local t2 = truncMod(int_wrap((1 + t1)), 675)
    local decimal = (r_index + (-(t1)))
    local x1 = _ctx.buffer[(t1) + 1]
    local x2 = _ctx.buffer[(t2) + 1]
@@ -362,23 +363,23 @@ end
 
 Rescomb_toneCurve_c = {};
 function Rescomb_toneCurve_raw_c0(index)
-   return Rescomb_toneCurve_c[((index * 3)) + 1]
+   return Rescomb_toneCurve_c[(int_wrap((index * 3))) + 1]
 end
 
 function Rescomb_toneCurve_raw_c1(index)
-   return Rescomb_toneCurve_c[(((index * 3) + 1)) + 1]
+   return Rescomb_toneCurve_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Rescomb_toneCurve_raw_c2(index)
-   return Rescomb_toneCurve_c[(((index * 3) + 2)) + 1]
+   return Rescomb_toneCurve_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Rescomb_toneCurve(tone)
    local value = ((((tone) > (1.2) and (1.2) or ((tone) < (-1.2) and (-1.2) or (tone))) + 1.2) * 26.666666)
    local cell = clipValue(floor(value), 0, 63)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Rescomb_toneCurve_c[(index) + 1] + (u * (Rescomb_toneCurve_c[((index + 1)) + 1] + (Rescomb_toneCurve_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Rescomb_toneCurve_c[(index) + 1] + (u * (Rescomb_toneCurve_c[(int_wrap((index + 1))) + 1] + (Rescomb_toneCurve_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Rescomb_do(_ctx, in_, cv, tone, res)

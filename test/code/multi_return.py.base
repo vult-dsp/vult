@@ -1,4 +1,16 @@
 
+# Runtime functions
+
+def copy(x):
+    if isinstance(x, list):
+        return [copy(v) for v in x]
+    if not hasattr(x, '__slots__'):
+        return x
+    r = x.__class__.__new__(x.__class__)
+    for k in x.__slots__:
+        setattr(r, k, copy(getattr(x, k)))
+    return r
+
 class Multi_return_foo_type:
     __slots__ = ['Multi_return_foo_ret_0', 'Multi_return_foo_ret_1']
     def __init__(self, Multi_return_foo_ret_0=0.0, Multi_return_foo_ret_1=0.0):
@@ -42,7 +54,7 @@ def Multi_return_foo(_ctx, x):
 def Multi_return_bar(_ctx):
    _ = Multi_return_foo(_ctx.inst_16585, 1)
    x = [_ctx.inst_16585.Multi_return_foo_ret_0, _ctx.inst_16585.Multi_return_foo_ret_1]
-   _ctx.Multi_return_bar_ret_0 = x[0]
+   _ctx.Multi_return_bar_ret_0 = copy(x[0])
    _ctx.Multi_return_bar_ret_1 = x[1]
    return None
 

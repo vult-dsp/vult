@@ -34,6 +34,7 @@ local floor = math.floor
 local modf = math.modf
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
@@ -85,23 +86,23 @@ end
 
 Saturate_tanh_table_c = {};
 function Saturate_tanh_table_raw_c0(index)
-   return Saturate_tanh_table_c[((index * 3)) + 1]
+   return Saturate_tanh_table_c[(int_wrap((index * 3))) + 1]
 end
 
 function Saturate_tanh_table_raw_c1(index)
-   return Saturate_tanh_table_c[(((index * 3) + 1)) + 1]
+   return Saturate_tanh_table_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Saturate_tanh_table_raw_c2(index)
-   return Saturate_tanh_table_c[(((index * 3) + 2)) + 1]
+   return Saturate_tanh_table_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Saturate_tanh_table(x)
    local value = ((((x) > (24.0) and (24.0) or ((x) < (-24.0) and (-24.0) or (x))) + 24.0) * 5.020833)
    local cell = clipValue(floor(value), 0, 240)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Saturate_tanh_table_c[(index) + 1] + (u * (Saturate_tanh_table_c[((index + 1)) + 1] + (Saturate_tanh_table_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Saturate_tanh_table_c[(index) + 1] + (u * (Saturate_tanh_table_c[(int_wrap((index + 1))) + 1] + (Saturate_tanh_table_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Saturate_process(x)
@@ -133,16 +134,16 @@ function Short_delay_do(_ctx, x, time_in, feedback_in)
    local feedback = ((feedback_in) > (1.0) and (1.0) or ((feedback_in) < (0.0) and (0.0) or (feedback_in)))
    local index_r = (22050.0 * time)
    local index_i = (modf(index_r))
-   local delta = ((-index_i) + _ctx.write_pos)
+   local delta = int_wrap(((-index_i) + _ctx.write_pos))
    local read_pos = 0
    if (delta < 0) then
-      read_pos = (22050 + delta)
+      read_pos = int_wrap((22050 + delta))
    else
       read_pos = delta
    end
    local decimal = (index_r + (-(index_i)))
    local x1 = _ctx.buffer[(read_pos) + 1]
-   local _wrap_temp_0 = (1 + read_pos)
+   local _wrap_temp_0 = int_wrap((1 + read_pos))
    local x2 = 0.0
    if (_wrap_temp_0 >= 22050) then
       if (_wrap_temp_0 == 22050) then
@@ -157,7 +158,7 @@ function Short_delay_do(_ctx, x, time_in, feedback_in)
    end
    x2 = _ctx.buffer[(_wrap_temp_0) + 1]
    local ret = (x1 + (decimal * (x2 + (-x1))))
-   _ctx.write_pos = (1 + _ctx.write_pos)
+   _ctx.write_pos = int_wrap((1 + _ctx.write_pos))
    if (_ctx.write_pos >= 22050) then
       if (_ctx.write_pos == 22050) then
          _ctx.write_pos = 0

@@ -75,20 +75,20 @@ def Short_delay_default_type_alloc():
 
 Saturate_tanh_table_c = {}
 def Saturate_tanh_table_raw_c0(index):
-   return Saturate_tanh_table_c[(index * 3)]
+   return Saturate_tanh_table_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Saturate_tanh_table_raw_c1(index):
-   return Saturate_tanh_table_c[((index * 3) + 1)]
+   return Saturate_tanh_table_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Saturate_tanh_table_raw_c2(index):
-   return Saturate_tanh_table_c[((index * 3) + 2)]
+   return Saturate_tanh_table_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Saturate_tanh_table(x):
    value = ((((-24.0) if (x) < (-24.0) else ((24.0) if (x) > (24.0) else (x))) + 24.0) * 5.020833)
    cell = clip(float_to_int(value), 0, 240)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Saturate_tanh_table_c[index] + (u * (Saturate_tanh_table_c[(index + 1)] + (Saturate_tanh_table_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Saturate_tanh_table_c[index] + (u * (Saturate_tanh_table_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Saturate_tanh_table_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 def Saturate_process(x):
@@ -119,15 +119,15 @@ def Short_delay_do(_ctx, x, time_in, feedback_in):
    feedback = ((0.0) if (feedback_in) < (0.0) else ((1.0) if (feedback_in) > (1.0) else (feedback_in)))
    index_r = (22050.0 * time)
    index_i = int(index_r)
-   delta = ((-index_i) + _ctx.write_pos)
+   delta = ((((-index_i) + _ctx.write_pos) + 2147483648 & 4294967295) - 2147483648)
    read_pos = 0
    if (delta < 0):
-      read_pos = (22050 + delta)
+      read_pos = (((22050 + delta) + 2147483648 & 4294967295) - 2147483648)
    else:
       read_pos = delta
    decimal = (index_r + (-float(index_i)))
    x1 = _ctx.buffer[read_pos]
-   _wrap_temp_0 = (1 + read_pos)
+   _wrap_temp_0 = (((1 + read_pos) + 2147483648 & 4294967295) - 2147483648)
    x2 = 0.0
    if (_wrap_temp_0 >= 22050):
       if (_wrap_temp_0 == 22050):
@@ -139,7 +139,7 @@ def Short_delay_do(_ctx, x, time_in, feedback_in):
          _wrap_temp_0 = intMod(_wrap_temp_0, 22050)
    x2 = _ctx.buffer[_wrap_temp_0]
    ret = (x1 + (decimal * (x2 + (-x1))))
-   _ctx.write_pos = (1 + _ctx.write_pos)
+   _ctx.write_pos = (((1 + _ctx.write_pos) + 2147483648 & 4294967295) - 2147483648)
    if (_ctx.write_pos >= 22050):
       if (_ctx.write_pos == 22050):
          _ctx.write_pos = 0

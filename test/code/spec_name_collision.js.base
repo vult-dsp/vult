@@ -1,3 +1,6 @@
+
+// Runtime functions
+this.copy = function(x)          { if (Array.isArray(x)) return x.map(this.copy, this); if (typeof x !== "object") return x; var r = {}; for (var k in x) r[k] = this.copy(x[k]); return r; };
 this.Review_sig_a_b_c_alloc = function () {
    var _ctx = {};
    _ctx.first = (0|0);
@@ -11,11 +14,11 @@ this.Review_sig_a_b_c_318de1b9_alloc = function () {
 };
 
 this.Spec_name_collision_keep_Review_sig_a_b_c = function (v) {
-   return v;
+   return this.copy(v);
 };
 
 this.Spec_name_collision_keep_Review_sig_a_b_c_b37a7a88 = function (v) {
-   return v;
+   return this.copy(v);
 };
 
 this.Spec_name_collision_test_distinct_specializations = function () {
@@ -46,6 +49,6 @@ this.Spec_name_collision_main = function () {
    if (((t1 == (100|0)) && (t2 == (200|0)))) {
       return (1100|0);
    }
-   return (t1 + t2);
+   return ((t1 + t2)|0);
 };
 

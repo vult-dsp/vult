@@ -291,7 +291,7 @@ let prepare backend dir base modname calls : string =
   | CppFloat | CppFixed ->
       let source = readAll (in_dir (base ^ ".h")) ^ readAll (in_dir (base ^ ".cpp")) in
       write "driver.cpp" (cppDriver ~fixed:(backend = CppFixed) base source modname calls) ;
-      Printf.sprintf "c++ -std=c++11 -O1 -w -I%s -I. driver.cpp %s.cpp vultin.cpp -o driver && ./driver"
+      Printf.sprintf "c++ -std=c++11 -O1 -fwrapv -w -I%s -I. driver.cpp %s.cpp vultin.cpp -o driver && ./driver"
         (quote (Filename.concat initial_dir "runtime"))
         base
   | Lua ->
@@ -472,6 +472,31 @@ let operators =
   ; program ~skip:float_only "ops_pow.vult" (onReals ReturnsReal ["power"])
   ; program "state.vult" (onInts ["counters"; "arrays"; "swap"])
   ; program "records.vult" (onInts ["records"])
+  ; program "copies.vult"
+      (onInts
+         [ "record_copy"
+         ; "array_copy"
+         ; "record_assign"
+         ; "array_assign"
+         ; "member_record"
+         ; "returned"
+         ; "array_of_records"
+         ; "literal"
+         ; "exchange"
+         ; "returned_array" ] )
+  ; program "overflow.vult"
+      (onInts
+         [ "product"
+         ; "product_of_big"
+         ; "masked"
+         ; "shifted"
+         ; "shifted_by"
+         ; "largest"
+         ; "smallest"
+         ; "absolute"
+         ; "folded"
+         ; "random"
+         ; "counter" ] )
   ; program "lists.vult" ~skip:[(Zig, "lists are not supported")] (onInts ["equal"; "index"; "records"])
   ; program "statements.vult"
       (onInts
@@ -521,7 +546,4 @@ let selfChecking (files : (string * int) list) =
 
 (* {2 Known bugs} *)
 
-let known_bugs : known_bug list =
-  let bug = "int() of a negative fix16 rounds down: a shift is one instruction, and the tables depend on it" in
-  [ {backends= [CppFixed]; program= "ops_real"; scope= Functions ["to_int"; "round_trip"]; bug}
-  ; {backends= [CppFixed]; program= "ops_real_int16"; scope= Functions ["to_int16"]; bug} ]
+let known_bugs : known_bug list = []

@@ -22,6 +22,7 @@ public static class _tuple_real_real_ {
    this.field1 = field1;
 
    }
+   public _tuple_real_real_ copy() { return new _tuple_real_real_(this.field0, this.field1); }
 }
 
 public static class Multi_return_foo_type {
@@ -35,7 +36,8 @@ public static class Multi_return_foo_type {
    public Multi_return_foo_type(float Multi_return_foo_ret_0, float Multi_return_foo_ret_1) {
       this.Multi_return_foo_ret_0 = Multi_return_foo_ret_0;
       this.Multi_return_foo_ret_1 = Multi_return_foo_ret_1;
-   }}public static class Multi_return_bar_type {
+   }
+   public Multi_return_foo_type copy() { return new Multi_return_foo_type(this.Multi_return_foo_ret_0, this.Multi_return_foo_ret_1); }}public static class Multi_return_bar_type {
    public float Multi_return_bar_ret_0;
    public float Multi_return_bar_ret_1;
    public Multi_return_foo_type inst_16585;
@@ -49,7 +51,8 @@ public static class Multi_return_foo_type {
       this.Multi_return_bar_ret_0 = Multi_return_bar_ret_0;
       this.Multi_return_bar_ret_1 = Multi_return_bar_ret_1;
       this.inst_16585 = inst_16585;
-   }}private Multi_return_foo_type Multi_return_foo_type_alloc() {
+   }
+   public Multi_return_bar_type copy() { return new Multi_return_bar_type(this.Multi_return_bar_ret_0, this.Multi_return_bar_ret_1, this.inst_16585.copy()); }}private Multi_return_foo_type Multi_return_foo_type_alloc() {
    Multi_return_foo_type _ctx = new Multi_return_foo_type();
    _ctx.Multi_return_foo_ret_0 = 0.0f;
    _ctx.Multi_return_foo_ret_1 = 0.0f;
@@ -83,7 +86,7 @@ private void Multi_return_foo(Multi_return_foo_type _ctx, int x) {
 private void Multi_return_bar(Multi_return_bar_type _ctx) {
    Multi_return_foo(_ctx.inst_16585, 1);
    _tuple_real_real_ x = new _tuple_real_real_(_ctx.inst_16585.Multi_return_foo_ret_0, _ctx.inst_16585.Multi_return_foo_ret_1);
-   _ctx.Multi_return_bar_ret_0 = x.field0;
+   _ctx.Multi_return_bar_ret_0 = x.field0.copy();
    _ctx.Multi_return_bar_ret_1 = x.field1;
    return ;
 }

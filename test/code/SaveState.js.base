@@ -46,7 +46,7 @@ this.SaveState_counter_type_serialize_data = function (buffer, index, _ctx) {
    var start = index;
    index = this.push_block_header(buffer, index);
    index = this.push_int(buffer, index, _ctx.count);
-   this.update_size(buffer, start, (index + (-start)));
+   this.update_size(buffer, start, ((index + (-start))|0));
    return index;
 };
 
@@ -59,7 +59,7 @@ this.SaveState_point_serialize_data = function (buffer, index, _ctx) {
    index = this.push_block_header(buffer, index);
    index = this.push_float(buffer, index, _ctx.x);
    index = this.push_float(buffer, index, _ctx.y);
-   this.update_size(buffer, start, (index + (-start)));
+   this.update_size(buffer, start, ((index + (-start))|0));
    return index;
 };
 
@@ -79,10 +79,10 @@ this.SaveState_main_type_serialize_data = function (buffer, index, _ctx) {
          i_0 = ((1|0) + i_0);
       }
    }
-   this.update_size(buffer, start_0, (index + (-start_0)));
+   this.update_size(buffer, start_0, ((index + (-start_0))|0));
    index = this.push_string(buffer, index, _ctx.str);
    index = this.push_float(buffer, index, _ctx.x);
-   this.update_size(buffer, start, (index + (-start)));
+   this.update_size(buffer, start, ((index + (-start))|0));
    return index;
 };
 
@@ -188,7 +188,7 @@ this.SaveState_main_type_deserialize_data = function (buffer, type_descr, index,
 };
 
 this.SaveState_counter = function (_ctx) {
-   _ctx.count = ((1|0) + _ctx.count);
+   _ctx.count = (((1|0) + _ctx.count)|0);
    return _ctx.count;
 };
 

@@ -1,30 +1,34 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
 
 -- Math functions
 local floor = math.floor
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 Saturate_tanh_table_c = {};
 function Saturate_tanh_table_raw_c0(index)
-   return Saturate_tanh_table_c[((index * 3)) + 1]
+   return Saturate_tanh_table_c[(int_wrap((index * 3))) + 1]
 end
 
 function Saturate_tanh_table_raw_c1(index)
-   return Saturate_tanh_table_c[(((index * 3) + 1)) + 1]
+   return Saturate_tanh_table_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Saturate_tanh_table_raw_c2(index)
-   return Saturate_tanh_table_c[(((index * 3) + 2)) + 1]
+   return Saturate_tanh_table_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Saturate_tanh_table(x)
    local value = ((((x) > (24.0) and (24.0) or ((x) < (-24.0) and (-24.0) or (x))) + 24.0) * 5.020833)
    local cell = clipValue(floor(value), 0, 240)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Saturate_tanh_table_c[(index) + 1] + (u * (Saturate_tanh_table_c[((index + 1)) + 1] + (Saturate_tanh_table_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Saturate_tanh_table_c[(index) + 1] + (u * (Saturate_tanh_table_c[(int_wrap((index + 1))) + 1] + (Saturate_tanh_table_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Saturate_process(x)

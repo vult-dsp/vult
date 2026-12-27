@@ -15,7 +15,7 @@ fun Constant_folding_int_mod() : int {
 }
 
 fun Constant_folding_int_not_folded() : int {
-   return ((1 / 0) + ((7 % 0) + (-8 >> 1)));
+   return (-4 + ((1 / 0) + (7 % 0)));
 }
 
 fun Constant_folding_bool_eq() : bool {

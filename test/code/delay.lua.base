@@ -35,6 +35,7 @@ local exp = math.exp
 local modf = math.modf
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
@@ -179,7 +180,7 @@ end
 
 function Delay_each(_ctx, n)
    local ret = (_ctx.count == 0)
-   _ctx.count = truncMod((1 + _ctx.count), n)
+   _ctx.count = truncMod(int_wrap((1 + _ctx.count)), n)
    return ret
 end
 
@@ -226,16 +227,16 @@ function Delay_delay(_ctx, x, time, feedback)
    feedback = ((feedback) > (1.0) and (1.0) or ((feedback) < (0.0) and (0.0) or (feedback)))
    local index_r = (30000.0 * time)
    local index_i = (modf(index_r))
-   local delta = ((-index_i) + _ctx.write_pos)
+   local delta = int_wrap(((-index_i) + _ctx.write_pos))
    local read_pos = 0
    if (delta < 0) then
-      read_pos = (30000 + delta)
+      read_pos = int_wrap((30000 + delta))
    else
       read_pos = delta
    end
    local decimal = (index_r + (-(index_i)))
    local x1 = _ctx.buffer[(read_pos) + 1]
-   local _wrap_temp_0 = (1 + read_pos)
+   local _wrap_temp_0 = int_wrap((1 + read_pos))
    local x2 = 0.0
    if (_wrap_temp_0 >= 30000) then
       if (_wrap_temp_0 == 30000) then
@@ -250,7 +251,7 @@ function Delay_delay(_ctx, x, time, feedback)
    end
    x2 = _ctx.buffer[(_wrap_temp_0) + 1]
    local ret = (x1 + (decimal * (x2 + (-x1))))
-   _ctx.write_pos = (1 + _ctx.write_pos)
+   _ctx.write_pos = int_wrap((1 + _ctx.write_pos))
    if (_ctx.write_pos >= 30000) then
       if (_ctx.write_pos == 30000) then
          _ctx.write_pos = 0
@@ -272,7 +273,7 @@ function Delay_mono_noteOn(_ctx, n)
          _ctx.notes[_ctx.count + 1] = n
          _ctx.pre = n
          if (_ctx.count < 4) then
-            _ctx.count = (1 + _ctx.count)
+            _ctx.count = int_wrap((1 + _ctx.count))
          end
       end
    end
@@ -294,22 +295,22 @@ function Delay_mono_noteOff(_ctx, n)
                found = true
             end
          end
-         i = (1 + i)
+         i = int_wrap((1 + i))
       end
    end
    if found then
       do
-         local k = (1 + pos)
+         local k = int_wrap((1 + pos))
          while (k < 4) do
             do
-               _ctx.notes[(-1 + k) + 1] = _ctx.notes[(k) + 1]
+               _ctx.notes[int_wrap((-1 + k)) + 1] = _ctx.notes[(k) + 1]
                k = (1 + k)
             end
          end
          if (found and (_ctx.count > 0)) then
             do
-               _ctx.count = (-1 + _ctx.count)
-               _ctx.pre = _ctx.notes[((-1 + _ctx.count)) + 1]
+               _ctx.count = int_wrap((-1 + _ctx.count))
+               _ctx.pre = _ctx.notes[(int_wrap((-1 + _ctx.count))) + 1]
             end
          end
       end

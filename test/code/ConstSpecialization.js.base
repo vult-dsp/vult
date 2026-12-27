@@ -59,15 +59,15 @@ this.ConstSpecialization_main_type_alloc = function () {
 };
 
 this.ConstSpecialization_add_n_int_int_5 = function (x) {
-   return ((5|0) + x);
+   return (((5|0) + x)|0);
 };
 
 this.ConstSpecialization_add_n_int_int_100 = function (x) {
-   return ((100|0) + x);
+   return (((100|0) + x)|0);
 };
 
 this.ConstSpecialization_add_n_int_dyn_int = function (n, x) {
-   return (n + x);
+   return ((n + x)|0);
 };
 
 this.ConstSpecialization_test_specialized_5 = function () {
@@ -172,11 +172,11 @@ this.ConstSpecialization_setMatrix2_array_of_real_size_4_real_int_0_int_1 = func
 };
 
 this.ConstSpecialization_setMatrix2_array_of_real_size_4_real_dyn_int_int = function (m, row, col, value) {
-   m[(row + (col << (1|0)))] = value;
+   m[((row + (col << (1|0)))|0)] = value;
 };
 
 this.ConstSpecialization_getMatrix2_array_of_real_size_4_dyn_int_int = function (m, row, col) {
-   return m[(row + (col << (1|0)))];
+   return m[((row + (col << (1|0)))|0)];
 };
 
 this.ConstSpecialization_test_matrix_mutation = function (m, x) {

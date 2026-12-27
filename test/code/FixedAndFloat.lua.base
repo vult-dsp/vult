@@ -1,9 +1,13 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
 
 -- Math functions
 local floor = math.floor
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 function FixedAndFloat_test1()
@@ -12,64 +16,64 @@ end
 
 FixedAndFloat_take_fix_return_fixed_c = {};
 function FixedAndFloat_take_fix_return_fixed_raw_c0(index)
-   return FixedAndFloat_take_fix_return_fixed_c[((index * 3)) + 1]
+   return FixedAndFloat_take_fix_return_fixed_c[(int_wrap((index * 3))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_fixed_raw_c1(index)
-   return FixedAndFloat_take_fix_return_fixed_c[(((index * 3) + 1)) + 1]
+   return FixedAndFloat_take_fix_return_fixed_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_fixed_raw_c2(index)
-   return FixedAndFloat_take_fix_return_fixed_c[(((index * 3) + 2)) + 1]
+   return FixedAndFloat_take_fix_return_fixed_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_fixed(x)
    local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (FixedAndFloat_take_fix_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_fixed_c[((index + 1)) + 1] + (FixedAndFloat_take_fix_return_fixed_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (FixedAndFloat_take_fix_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_fixed_c[(int_wrap((index + 1))) + 1] + (FixedAndFloat_take_fix_return_fixed_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 FixedAndFloat_take_fix_return_real_c = {};
 function FixedAndFloat_take_fix_return_real_raw_c0(index)
-   return FixedAndFloat_take_fix_return_real_c[((index * 3)) + 1]
+   return FixedAndFloat_take_fix_return_real_c[(int_wrap((index * 3))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_real_raw_c1(index)
-   return FixedAndFloat_take_fix_return_real_c[(((index * 3) + 1)) + 1]
+   return FixedAndFloat_take_fix_return_real_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_real_raw_c2(index)
-   return FixedAndFloat_take_fix_return_real_c[(((index * 3) + 2)) + 1]
+   return FixedAndFloat_take_fix_return_real_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function FixedAndFloat_take_fix_return_real(x)
    local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (FixedAndFloat_take_fix_return_real_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_real_c[((index + 1)) + 1] + (FixedAndFloat_take_fix_return_real_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (FixedAndFloat_take_fix_return_real_c[(index) + 1] + (u * (FixedAndFloat_take_fix_return_real_c[(int_wrap((index + 1))) + 1] + (FixedAndFloat_take_fix_return_real_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 FixedAndFloat_take_real_return_fixed_c = {};
 function FixedAndFloat_take_real_return_fixed_raw_c0(index)
-   return FixedAndFloat_take_real_return_fixed_c[((index * 3)) + 1]
+   return FixedAndFloat_take_real_return_fixed_c[(int_wrap((index * 3))) + 1]
 end
 
 function FixedAndFloat_take_real_return_fixed_raw_c1(index)
-   return FixedAndFloat_take_real_return_fixed_c[(((index * 3) + 1)) + 1]
+   return FixedAndFloat_take_real_return_fixed_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function FixedAndFloat_take_real_return_fixed_raw_c2(index)
-   return FixedAndFloat_take_real_return_fixed_c[(((index * 3) + 2)) + 1]
+   return FixedAndFloat_take_real_return_fixed_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function FixedAndFloat_take_real_return_fixed(x)
    local value = (((x) > (1.0) and (1.0) or ((x) < (0.0) and (0.0) or (x))) * 32.0)
    local cell = clipValue(floor(value), 0, 31)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (FixedAndFloat_take_real_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_real_return_fixed_c[((index + 1)) + 1] + (FixedAndFloat_take_real_return_fixed_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (FixedAndFloat_take_real_return_fixed_c[(index) + 1] + (u * (FixedAndFloat_take_real_return_fixed_c[(int_wrap((index + 1))) + 1] + (FixedAndFloat_take_real_return_fixed_c[(int_wrap((index + 2))) + 1] * u))))
 end
 

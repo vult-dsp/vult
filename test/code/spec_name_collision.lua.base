@@ -1,4 +1,21 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local function copy(x)
+    if type(x) == "cdata" then
+        local ffi = require("ffi")
+        local r = ffi.new("double[?]", ffi.sizeof(x) / 8)
+        ffi.copy(r, x, ffi.sizeof(x))
+        return r
+    elseif type(x) ~= "table" then return x end
+    local r = {}
+    for k, v in pairs(x) do r[k] = copy(v) end
+    return r
+end
 
 function Review_sig_a_b_c_alloc()
    local _ctx = {};
@@ -13,11 +30,11 @@ function Review_sig_a_b_c_318de1b9_alloc()
 end
 
 function Spec_name_collision_keep_Review_sig_a_b_c(v)
-   return v
+   return copy(v)
 end
 
 function Spec_name_collision_keep_Review_sig_a_b_c_b37a7a88(v)
-   return v
+   return copy(v)
 end
 
 function Spec_name_collision_test_distinct_specializations()
@@ -48,6 +65,6 @@ function Spec_name_collision_main()
    if ((t1 == 100) and (t2 == 200)) then
       return 1100
    end
-   return (t1 + t2)
+   return int_wrap((t1 + t2))
 end
 

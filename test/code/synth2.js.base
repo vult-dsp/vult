@@ -176,7 +176,7 @@ this.Synth2_edge = function (_ctx, x) {
 
 this.Synth2_each = function (_ctx, n) {
    var ret = (_ctx.count == (0|0));
-   _ctx.count = (((1|0) + _ctx.count) % n);
+   _ctx.count = ((((1|0) + _ctx.count)|0) % n);
    return ret;
 };
 
@@ -320,7 +320,7 @@ this.Synth2_mono_noteOn = function (_ctx, n) {
          _ctx.notes[_ctx.count] = n;
          _ctx.pre = n;
          if ((_ctx.count < (4|0))) {
-            _ctx.count = ((1|0) + _ctx.count);
+            _ctx.count = (((1|0) + _ctx.count)|0);
          }
       }
    }
@@ -342,22 +342,22 @@ this.Synth2_mono_noteOff = function (_ctx, n) {
                found = true;
             }
          }
-         i = ((1|0) + i);
+         i = (((1|0) + i)|0);
       }
    }
    if (found) {
       {
-         var k = ((1|0) + pos);
+         var k = (((1|0) + pos)|0);
          while ((k < (4|0))) {
             {
-               _ctx.notes[((-1|0) + k)] = _ctx.notes[k];
+               _ctx.notes[(((-1|0) + k)|0)] = _ctx.notes[k];
                k = ((1|0) + k);
             }
          }
          if ((found && (_ctx.count > (0|0)))) {
             {
-               _ctx.count = ((-1|0) + _ctx.count);
-               _ctx.pre = _ctx.notes[((-1|0) + _ctx.count)];
+               _ctx.count = (((-1|0) + _ctx.count)|0);
+               _ctx.pre = _ctx.notes[(((-1|0) + _ctx.count)|0)];
             }
          }
       }

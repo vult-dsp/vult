@@ -1,9 +1,13 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
 
 -- Math functions
 local floor = math.floor
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
@@ -25,23 +29,23 @@ function Waves_sineTable2_samples()
 end
 
 function Waves_sineTable2_raw_c0(index)
-   return Waves_sineTable2_c[((index * 3)) + 1]
+   return Waves_sineTable2_c[(int_wrap((index * 3))) + 1]
 end
 
 function Waves_sineTable2_raw_c1(index)
-   return Waves_sineTable2_c[(((index * 3) + 1)) + 1]
+   return Waves_sineTable2_c[(int_wrap(((index * 3) + 1))) + 1]
 end
 
 function Waves_sineTable2_raw_c2(index)
-   return Waves_sineTable2_c[(((index * 3) + 2)) + 1]
+   return Waves_sineTable2_c[(int_wrap(((index * 3) + 2))) + 1]
 end
 
 function Waves_sineTable2(position)
    local value = (((position) > (1.0) and (1.0) or ((position) < (0.0) and (0.0) or (position))) * 255.0)
    local cell = clipValue(floor(value), 0, 254)
    local u = (value - (cell))
-   local index = (cell * 3)
-   return (Waves_sineTable2_c[(index) + 1] + (u * (Waves_sineTable2_c[((index + 1)) + 1] + (Waves_sineTable2_c[((index + 2)) + 1] * u))))
+   local index = int_wrap((cell * 3))
+   return (Waves_sineTable2_c[(index) + 1] + (u * (Waves_sineTable2_c[(int_wrap((index + 1))) + 1] + (Waves_sineTable2_c[(int_wrap((index + 2))) + 1] * u))))
 end
 
 function Waves_test1()

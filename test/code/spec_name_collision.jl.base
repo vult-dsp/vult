@@ -32,11 +32,11 @@ function Review_sig_a_b_c_318de1b9_alloc()
 end
 
 function Spec_name_collision_keep_Review_sig_a_b_c(v)
-   return v
+   return deepcopy(v)
 end
 
 function Spec_name_collision_keep_Review_sig_a_b_c_b37a7a88(v)
-   return v
+   return deepcopy(v)
 end
 
 function Spec_name_collision_test_distinct_specializations()

@@ -1075,19 +1075,19 @@ module Simplify = struct
     | {e= EInt n1; _}, {e= EInt n2; _} -> (
       match op with
       | OpAdd ->
-          Some {e= EInt (n1 + n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (int32 (n1 + n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpMul ->
-          Some {e= EInt (n1 * n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (int32 (n1 * n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpSub ->
-          Some {e= EInt (n1 - n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (int32 (n1 - n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpDiv when n2 <> 0 ->
-          Some {e= EInt (n1 / n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (int32 (n1 / n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpMod when n1 >= 0 && n2 > 0 ->
           Some {e= EInt (n1 mod n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
-      | OpLsh when n1 >= 0 && n2 >= 0 && n2 < 32 ->
+      | OpLsh when n2 >= 0 && n2 < 32 ->
           Some
             {e= EInt (Int32.to_int (Int32.shift_left (Int32.of_int n1) n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
-      | OpRsh when n1 >= 0 && n2 >= 0 && n2 < 32 ->
+      | OpRsh when n2 >= 0 && n2 < 32 ->
           Some {e= EInt (n1 asr n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpBand ->
           Some {e= EInt (n1 land n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
@@ -1127,7 +1127,7 @@ module Simplify = struct
     | {e= EUnOp (UOpNeg, ({e= EFixed n; _} as e1)); _} ->
         (reapply state, {e1 with e= EFixed (-.n)})
     | {e= EUnOp (UOpNeg, ({e= EInt n; _} as e1)); _} ->
-        (reapply state, {e1 with e= EInt (-n)})
+        (reapply state, {e1 with e= EInt (int32 (-n))})
     (* not (b) -> b' *)
     | {e= EUnOp (UOpNot, ({e= EBool b; _} as e1)); _} ->
         (reapply state, {e1 with e= EBool (not b)})
@@ -2021,7 +2021,8 @@ let stages (args : Util.Args.args) : (string * (prog -> prog)) list =
   ; ("local", Local_optimization.run)
   ; ("apply2", applyPasses args)
   ; ("sort", Sort.run args)
-  ; ("dce", DeadCodeElimination.run args) ]
+  ; ("dce", DeadCodeElimination.run args)
+  ; ("copies", Copies.run) ]
 
 let run (args : Util.Args.args) (prog : prog) : prog =
   let rec loop prog stages =

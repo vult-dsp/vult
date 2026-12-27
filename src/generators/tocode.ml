@@ -377,6 +377,7 @@ let registerExternalNames (args : Util.Args.args) (stmts : Core.Prog.top_stmt li
 let prog args stmts =
   let ext_names = registerExternalNames args stmts in
   let context = {args; ext_names} in
+  let stmts = Int32bits.run args.code stmts in
   let _, stmts =
     (Mapper.mapper_list_expand Mapper.top_stmt) ApplyReplacements.mapper context (Mapper.defaultState ()) stmts
   in

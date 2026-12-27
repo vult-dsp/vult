@@ -72,7 +72,7 @@ def Record_inference_half(c):
    return (0.5 * c.count)
 
 def Record_inference_advance(c):
-   c.count = (c.count + c.step)
+   c.count = (((c.count + c.step) + 2147483648 & 4294967295) - 2147483648)
    return c.count
 
 
@@ -88,6 +88,6 @@ def Record_inference_main():
    d = Record_inference_counter(count=1, step=4)
    total = (Record_inference_length3(a) + (Record_inference_sum2(b) + (Record_inference_half(c) + Record_inference_first(b))))
    advanced = Record_inference_advance(d)
-   return (advanced + (100 * int(total)))
+   return (((advanced + (100 * int(total))) + 2147483648 & 4294967295) - 2147483648)
 
 

@@ -110,13 +110,13 @@ def ConstSpecialization_main_type_alloc():
 
 
 def ConstSpecialization_add_n_int_int_5(x):
-   return (5 + x)
+   return (((5 + x) + 2147483648 & 4294967295) - 2147483648)
 
 def ConstSpecialization_add_n_int_int_100(x):
-   return (100 + x)
+   return (((100 + x) + 2147483648 & 4294967295) - 2147483648)
 
 def ConstSpecialization_add_n_int_dyn_int(n, x):
-   return (n + x)
+   return (((n + x) + 2147483648 & 4294967295) - 2147483648)
 
 def ConstSpecialization_test_specialized_5():
    return ConstSpecialization_add_n_int_int_5(10)
@@ -201,10 +201,10 @@ def ConstSpecialization_setMatrix2_array_of_real_size_4_real_int_0_int_1(m, valu
    m[2] = value
 
 def ConstSpecialization_setMatrix2_array_of_real_size_4_real_dyn_int_int(m, row, col, value):
-   m[(row + (col << 1))] = value
+   m[(((row + (col << 1)) + 2147483648 & 4294967295) - 2147483648)] = value
 
 def ConstSpecialization_getMatrix2_array_of_real_size_4_dyn_int_int(m, row, col):
-   return m[(row + (col << 1))]
+   return m[(((row + (col << 1)) + 2147483648 & 4294967295) - 2147483648)]
 
 def ConstSpecialization_test_matrix_mutation(m, x):
    _ = ConstSpecialization_setMatrix2_array_of_real_size_4_real_int_0_int_0(m, x[0])

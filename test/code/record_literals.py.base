@@ -1,4 +1,16 @@
 
+# Runtime functions
+
+def copy(x):
+    if isinstance(x, list):
+        return [copy(v) for v in x]
+    if not hasattr(x, '__slots__'):
+        return x
+    r = x.__class__.__new__(x.__class__)
+    for k in x.__slots__:
+        setattr(r, k, copy(getattr(x, k)))
+    return r
+
 class Record_literals_point:
     __slots__ = ['x', 'y']
     def __init__(self, x=0.0, y=0.0):
@@ -65,9 +77,9 @@ def Record_literals_main():
    a = Record_literals_point(x=1.0, y=2.0)
    b = Record_literals_ipoint(x=3, y=4)
    c = Record_literals_point3(x=1.0, y=2.0, z=3.0)
-   d = Record_literals_pair(first=Record_literals_point(x=5.0, y=0.0), second=a)
+   d = Record_literals_pair(first=Record_literals_point(x=5.0, y=0.0), second=copy(a))
    e = Record_literals_make(10, 20)
    total = (Record_literals_norm(a) + (c.z + (d.first.x + d.second.y)))
-   return ((1000 * int(total)) + (b.x + (b.y + (e.x + e.y))))
+   return ((((1000 * int(total)) + (b.x + (b.y + (e.x + e.y)))) + 2147483648 & 4294967295) - 2147483648)
 
 

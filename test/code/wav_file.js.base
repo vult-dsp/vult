@@ -45,7 +45,7 @@ this.Wav_file_default_type_alloc = function () {
 };
 
 this.Wav_file_index = function (_ctx) {
-   _ctx.i = (((1|0) + _ctx.i) % this.Wav_file_ext_wave_samples());
+   _ctx.i = ((((1|0) + _ctx.i)|0) % this.Wav_file_ext_wave_samples());
    return _ctx.i;
 };
 

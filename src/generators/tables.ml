@@ -401,7 +401,9 @@ let makeNewBody1Fixed bound_check fname ~locals ~cells ~points in_precision t mi
       in_precision
   in
   let index =
-    C.sdecl_bind locals.index (C.emul (C.ecall "int" [C.eid locals.value in_precision] C.int_t) (C.eint stride)) C.int_t
+    C.sdecl_bind locals.index
+      (C.emul (C.ecall (getCastIndexFunction in_precision) [C.eid locals.value in_precision] C.int_t) (C.eint stride))
+      C.int_t
   in
   let return = C.sreturn (C.eadd (getCoeff 0) (C.emul (getCoeff 1) (C.eid locals.decimal in_precision))) in
   C.sblock (value_decl @ index @ decimal @ [return])

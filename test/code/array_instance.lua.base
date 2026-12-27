@@ -1,4 +1,10 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function Array_instance_counter_type_alloc()
    local _ctx = {};
@@ -21,12 +27,12 @@ function Array_instance_foo_type_alloc()
 end
 
 function Array_instance_counter(_ctx)
-   _ctx.x = (1 + _ctx.x)
+   _ctx.x = int_wrap((1 + _ctx.x))
    return _ctx.x
 end
 
 function Array_instance_incr(ctx)
-   ctx.x = (1 + ctx.x)
+   ctx.x = int_wrap((1 + ctx.x))
    return ctx.x
 end
 

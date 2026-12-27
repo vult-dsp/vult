@@ -304,6 +304,18 @@ let isRealType (typ : type_) : bool = match typ.t with TReal | TFix16 -> true | 
 (* Determines if a type represents a 16-bit integer value *)
 let isInt16Type (typ : type_) : bool = match typ.t with TInt16 -> true | _ -> false
 
+(* Duplicates the values that are assigned by reference *)
+let rec copyValue (v : dvalue) : dvalue =
+  match v with
+  | DArray elems ->
+      DArray (Array.map copyValue elems)
+  | DStruct members ->
+      DStruct (Array.map copyValue members)
+  | DList elems ->
+      DList (ref (CCList.map copyValue !elems))
+  | DVoid | DInt _ | DInt16 _ | DReal _ | DBool _ | DString _ ->
+      v
+
 (* Creates a default value for a given type *)
 let rec defaultValue (typ : type_) : dvalue =
   match typ.t with
@@ -372,7 +384,7 @@ let getStructMember (struct_val : dvalue) (member_idx : int) : dvalue =
 let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   match (op, v1, v2) with
   | OpAdd, DInt a, DInt b ->
-      DInt (a + b)
+      DInt (int32 (a + b))
   | OpAdd, DInt16 a, DInt16 b ->
       DInt16 (max (-32768) (min 32767 (a + b)))
   | OpAdd, DReal a, DReal b ->
@@ -384,7 +396,7 @@ let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   | OpAdd, DString a, DString b ->
       DString (a ^ b)
   | OpSub, DInt a, DInt b ->
-      DInt (a - b)
+      DInt (int32 (a - b))
   | OpSub, DInt16 a, DInt16 b ->
       DInt16 (max (-32768) (min 32767 (a - b)))
   | OpSub, DReal a, DReal b ->
@@ -394,7 +406,7 @@ let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   | OpSub, DReal a, DInt b ->
       DReal (a -. float_of_int b)
   | OpMul, DInt a, DInt b ->
-      DInt (a * b)
+      DInt (int32 (a * b))
   | OpMul, DInt16 a, DInt16 b ->
       DInt16 (max (-32768) (min 32767 (a * b)))
   | OpMul, DReal a, DReal b ->
@@ -404,7 +416,7 @@ let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   | OpMul, DReal a, DInt b ->
       DReal (a *. float_of_int b)
   | OpDiv, DInt a, DInt b when b <> 0 ->
-      DInt (a / b)
+      DInt (int32 (a / b))
   | OpDiv, DInt16 a, DInt16 b when b <> 0 ->
       DInt16 (max (-32768) (min 32767 (a / b)))
   | OpDiv, DReal a, DReal b when b <> 0.0 ->
@@ -478,7 +490,7 @@ let evalBinop (op : operator) (v1 : dvalue) (v2 : dvalue) : dvalue =
   | OpBxor, DInt16 a, DInt16 b ->
       DInt16 (a lxor b)
   | OpLsh, DInt a, DInt b ->
-      DInt (a lsl b)
+      DInt (int32 (a lsl b))
   | OpLsh, DInt16 a, DInt16 b ->
       DInt16 (max (-32768) (min 32767 (a lsl b)))
   | OpRsh, DInt a, DInt b ->
@@ -500,7 +512,7 @@ let valuesEqual (v1 : dvalue) (v2 : dvalue) : bool = match evalBinop OpEq v1 v2 
 let evalUnop (op : uoperator) (v : dvalue) : dvalue =
   match (op, v) with
   | UOpNeg, DInt i ->
-      DInt (-i)
+      DInt (int32 (-i))
   | UOpNeg, DInt16 i ->
       DInt16 (max (-32768) (min 32767 (-i)))
   | UOpNeg, DReal f ->
@@ -919,6 +931,9 @@ let rec countProgIdUses (name : string) (exp : exp) : int =
   | ERecord {elems; _} ->
       CCList.fold_left (fun acc (_, e1) -> acc + countProgIdUses name e1) 0 elems
 
+(* A literal gives a new value every time, since the program can change it *)
+let fresh (v : dvalue) : compiled_result = CDynamic (fun _fr -> copyValue v)
+
 (* ---- Core Compilation: compileExp ----
 
    This function goes directly from Prog.exp to compiled_result in a single pass.
@@ -985,7 +1000,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compile_binop_i16_cp (compileExp ctx e1) (compileExp ctx e2) ( + ) "Type mismatch in int16 addition"
   | EOp (OpAdd, e1, e2) when isIntType e1.t && isIntType e2.t ->
       compile_binop_ii_cp (compileExp ctx e1) (compileExp ctx e2)
-        (fun a b -> DInt (a + b))
+        (fun a b -> DInt (int32 (a + b)))
         "Type mismatch in integer addition"
   | EOp (OpAdd, e1, e2) when isRealType e1.t || isRealType e2.t ->
       compile_binop_rr_cp (compileExp ctx e1) (compileExp ctx e2)
@@ -995,7 +1010,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compile_binop_i16_cp (compileExp ctx e1) (compileExp ctx e2) ( - ) "Type mismatch in int16 subtraction"
   | EOp (OpSub, e1, e2) when isIntType e1.t && isIntType e2.t ->
       compile_binop_ii_cp (compileExp ctx e1) (compileExp ctx e2)
-        (fun a b -> DInt (a - b))
+        (fun a b -> DInt (int32 (a - b)))
         "Type mismatch in integer subtraction"
   | EOp (OpSub, e1, e2) when isRealType e1.t || isRealType e2.t ->
       compile_binop_rr_cp (compileExp ctx e1) (compileExp ctx e2)
@@ -1005,7 +1020,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compile_binop_i16_cp (compileExp ctx e1) (compileExp ctx e2) ( * ) "Type mismatch in int16 multiplication"
   | EOp (OpMul, e1, e2) when isIntType e1.t && isIntType e2.t ->
       compile_binop_ii_cp (compileExp ctx e1) (compileExp ctx e2)
-        (fun a b -> DInt (a * b))
+        (fun a b -> DInt (int32 (a * b)))
         "Type mismatch in integer multiplication"
   | EOp (OpMul, e1, e2) when isRealType e1.t || isRealType e2.t ->
       compile_binop_rr_cp (compileExp ctx e1) (compileExp ctx e2)
@@ -1015,7 +1030,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       compile_binop_i16_cp (compileExp ctx e1) (compileExp ctx e2) ( / ) "Type mismatch in int16 division"
   | EOp (OpDiv, e1, e2) when isIntType e1.t && isIntType e2.t ->
       compile_binop_ii_cp (compileExp ctx e1) (compileExp ctx e2)
-        (fun a b -> DInt (a / b))
+        (fun a b -> DInt (int32 (a / b)))
         "Type mismatch in integer division"
   | EOp (OpDiv, e1, e2) when isRealType e1.t || isRealType e2.t ->
       compile_binop_rr_cp (compileExp ctx e1) (compileExp ctx e2)
@@ -1203,6 +1218,9 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
   (* The explicit conversions are used by the lookups of the wavetables *)
   | ECall {path= "real" | "fix_to_float"; args= [a]} ->
       compileRealConversion ctx a
+  | ECall {path= "copy"; args= [a]} ->
+      let f = to_closure (compileExp ctx a) in
+      CDynamic (fun fr -> copyValue (f fr))
   | ECall {path= "int" | "float_to_int" | "fix_to_int"; args= [a]} ->
       compileIntConversion ctx a
   | ECall {path= "int16"; args= [a]} ->
@@ -1332,7 +1350,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
   | EArray elems ->
       let relems = CCList.map (compileExp ctx) elems in
       if CCList.for_all (fun r -> match r with CConstant _ -> true | CVar _ | CDynamic _ -> false) relems then
-        CConstant
+        fresh
           (DArray
              (Array.of_list
                 (CCList.map (fun r -> match r with CConstant v -> v | CVar _ | CDynamic _ -> DVoid) relems) ) )
@@ -1343,7 +1361,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
   | ETuple elems ->
       let relems = CCList.map (compileExp ctx) elems in
       if CCList.for_all (fun r -> match r with CConstant _ -> true | CVar _ | CDynamic _ -> false) relems then
-        CConstant
+        fresh
           (DArray
              (Array.of_list
                 (CCList.map (fun r -> match r with CConstant v -> v | CVar _ | CDynamic _ -> DVoid) relems) ) )
@@ -1361,7 +1379,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
           CCList.iter
             (fun (idx, r) -> match r with CConstant v -> member_vals.(idx) <- v | CVar _ | CDynamic _ -> ())
             relems ;
-          CConstant (DStruct member_vals) )
+          fresh (DStruct member_vals) )
         else
           let felems = CCList.map (fun (idx, r) -> (idx, to_closure r)) relems in
           CDynamic
@@ -1427,7 +1445,7 @@ and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
   | CConstant (DReal f) ->
       CConstant (DReal (abs_float f))
   | CConstant (DInt i) ->
-      CConstant (DInt (abs i))
+      CConstant (DInt (int32 (abs i)))
   | CConstant (DInt16 i) ->
       CConstant (DInt16 (min 32767 (abs i)))
   | CVar idx ->
@@ -1437,7 +1455,7 @@ and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
           | DReal f ->
               DReal (abs_float f)
           | DInt i ->
-              DInt (abs i)
+              DInt (int32 (abs i))
           | DInt16 i ->
               DInt16 (min 32767 (abs i))
           | _ ->
@@ -1450,7 +1468,7 @@ and compileAbs (ctx : compile_ctx) (a : exp) : compiled_result =
           | DReal f ->
               DReal (abs_float f)
           | DInt i ->
-              DInt (abs i)
+              DInt (int32 (abs i))
           | DInt16 i ->
               DInt16 (min 32767 (abs i))
           | _ ->

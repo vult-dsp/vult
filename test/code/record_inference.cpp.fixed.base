@@ -9,6 +9,6 @@ int32_t Record_inference_main() {
    Record_inference_counter d = { 1, 4 };
    fix16_t total = Record_inference_length3(a) + Record_inference_sum2(b) + Record_inference_half(c) + Record_inference_first(b);
    int32_t advanced = Record_inference_advance(d);
-   return advanced + 100 * fix_to_int(total);
+   return advanced + 100 * fix_truncate(total);
 }
 

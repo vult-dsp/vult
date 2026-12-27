@@ -29,7 +29,7 @@ def Companion_type_alias_main_type_alloc():
 
 
 def Companion_type_alias_foo(_ctx, x):
-   _ctx.acc = (x + _ctx.acc)
+   _ctx.acc = (((x + _ctx.acc) + 2147483648 & 4294967295) - 2147483648)
    return _ctx.acc
 
 
@@ -38,6 +38,6 @@ def Companion_type_alias_bar(_ctx):
 
 def Companion_type_alias_main(_ctx):
    a = Companion_type_alias_foo(_ctx.inst_1cad1, 1)
-   return (a + Companion_type_alias_foo(_ctx.inst_2cad1, 2))
+   return (((a + Companion_type_alias_foo(_ctx.inst_2cad1, 2)) + 2147483648 & 4294967295) - 2147483648)
 
 

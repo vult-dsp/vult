@@ -69,7 +69,7 @@ this.Gates_velToCV = function (vel) {
 this.Gates_gates_noteOn = function (_ctx, note, velocity) {
    if (((note >= (36|0)) && (note <= (43|0)))) {
       {
-         var n = ((-36|0) + note);
+         var n = (((-36|0) + note)|0);
          _ctx.vel[n] = velocity;
       }
    }
@@ -78,7 +78,7 @@ this.Gates_gates_noteOn = function (_ctx, note, velocity) {
 this.Gates_gates_noteOff = function (_ctx, note) {
    if (((note >= (36|0)) && (note <= (43|0)))) {
       {
-         var n = ((-36|0) + note);
+         var n = (((-36|0) + note)|0);
          _ctx.vel[n] = (0|0);
       }
    }

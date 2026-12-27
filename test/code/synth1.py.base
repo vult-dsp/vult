@@ -153,7 +153,7 @@ def Synth1_edge(_ctx, x):
 
 def Synth1_each(_ctx, n):
    ret = (_ctx.count == 0)
-   _ctx.count = intMod((1 + _ctx.count), n)
+   _ctx.count = intMod((((1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648), n)
    return ret
 
 
@@ -217,7 +217,7 @@ def Synth1_noteOn(_ctx, note, _velocity, _channel):
                _ctx.pitch = float(note)
 
    if (_ctx.count <= 4):
-      _ctx.count = (1 + _ctx.count)
+      _ctx.count = (((1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648)
    if (_ctx.count > 0):
       _ctx.gate = 1
    else:
@@ -247,7 +247,7 @@ def Synth1_noteOff(_ctx, note, _channel):
             if (note == _ctx.n4):
                found = True
    if (found and (_ctx.count > 0)):
-      _ctx.count = (-1 + _ctx.count)
+      _ctx.count = (((-1 + _ctx.count) + 2147483648 & 4294967295) - 2147483648)
    if (_ctx.count > 0):
       _ctx.gate = 1
    else:

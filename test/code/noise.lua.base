@@ -1,6 +1,10 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
 
 -- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 
 function Noise_pinker_type_alloc()
@@ -44,9 +48,9 @@ function Noise_pinker(_ctx, x)
 end
 
 function Noise_process(_ctx, color)
-   _ctx.x1 = truncMod((7919 + (17389 * _ctx.x1)), 32768)
+   _ctx.x1 = truncMod(int_wrap((7919 + (17389 * _ctx.x1))), 32768)
    local y1 = (3e-05 * (_ctx.x1))
-   _ctx.x2 = truncMod((12553 + (27449 * _ctx.x2)), 32768)
+   _ctx.x2 = truncMod(int_wrap((12553 + (27449 * _ctx.x2))), 32768)
    local y2 = (3e-05 * (_ctx.x2))
    local out = 0.0
    if (color > 0.5) then

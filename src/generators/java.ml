@@ -312,6 +312,24 @@ static <T> T[] fillArray(T[] a, java.util.function.Supplier<T> init) {
 }
 |}
     )
+  ; ( ["copyArray"]
+    , {%pla|
+static <T> T[] copyArray(T[] a, java.util.function.UnaryOperator<T> copy) {
+    T[] r = a.clone();
+    for(int i = 0; i < r.length; i++) r[i] = copy.apply(r[i]);
+    return r;
+}
+|}
+    )
+  ; ( ["copyList"]
+    , {%pla|
+static <T> java.util.ArrayList<T> copyList(java.util.ArrayList<T> l, java.util.function.UnaryOperator<T> copy) {
+    java.util.ArrayList<T> r = new java.util.ArrayList<T>(l);
+    r.replaceAll(copy);
+    return r;
+}
+|}
+    )
   ; (["eps"], {%pla|
 static float eps() {
     return 1e-18f;
@@ -394,6 +412,30 @@ let isPrimitive (t : type_) =
   | TString | TTuple _ | TArray _ | TList _ | TStruct _ | TVoid _ | TEmptyType ->
       false
 
+let isImmutable (t : type_) = isPrimitive t || match t.t with TString -> true | _ -> false
+
+(* The code that duplicates a value. The classes have a method [copy] when it is needed. *)
+let rec print_copy (t : type_) (value : Pla.t) : Pla.t =
+  let function_of elem =
+    let inner = print_copy elem (Pla.string "x") in
+    {%pla|x -> <#inner#>|}
+  in
+  match t.t with
+  | TArray (_, elem) when isImmutable elem ->
+      {%pla|<#value#>.clone()|}
+  | TArray (_, elem) ->
+      let copy = function_of elem in
+      {%pla|copyArray(<#value#>, <#copy#>)|}
+  | TList elem ->
+      let copy = function_of elem in
+      {%pla|copyList(<#value#>, <#copy#>)|}
+  | TStruct _ | TTuple _ ->
+      {%pla|<#value#>.copy()|}
+  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
+      value
+
+let usesCopies (stmts : prog) : bool = Util.Maps.Set.mem "copy" (Usage.calledFunctions stmts)
+
 let runtime (stmts : prog) =
   let calls = Usage.calledFunctions stmts in
   (* makeArray and fillArray are not calls in the program: the printer emits them when it
@@ -409,8 +451,18 @@ let runtime (stmts : prog) =
            match e.e with ECall {path= "initializeArray"; args= init :: _} -> not (isPrimitive init.t) | _ -> false )
          stmts
   in
+  let copies = usesCopies stmts in
+  (* The printer emits these to copy the arrays and lists of objects *)
+  let uses_copy_array =
+    copies && Usage.existsType (fun t -> match t.t with TArray (_, elem) -> not (isImmutable elem) | _ -> false) stmts
+  in
+  let uses_copy_list = copies && Usage.existsType (fun t -> match t.t with TList _ -> true | _ -> false) stmts in
   let needed name =
-    Util.Maps.Set.mem name calls || (name = "makeArray" && uses_large_array) || (name = "fillArray" && uses_object_array)
+    Util.Maps.Set.mem name calls
+    || (name = "makeArray" && uses_large_array)
+    || (name = "fillArray" && uses_object_array)
+    || (name = "copyArray" && uses_copy_array)
+    || (name = "copyList" && uses_copy_list)
   in
   let fragments =
     CCList.filter_map (fun (names, code) -> if CCList.exists needed names then Some code else None) runtime_helpers
@@ -621,6 +673,8 @@ let rec print_exp e =
       let e1 = print_exp e1 in
       {%pla|<#e1#>.length()|}
   (* List operations *)
+  | ECall {path= "copy"; args= [e1]} ->
+      print_copy e1.t (print_exp e1)
   | ECall {path= "list_size"; args= [e1]} ->
       let e1 = print_exp e1 in
       {%pla|<#e1#>.size()|}
@@ -869,7 +923,7 @@ let print_member (n, (t : type_), _, _) =
   let t = print_type_ t in
   {%pla|public <#t#> <#n#s>;|}
 
-let print_struct_def {path; members; _} =
+let print_struct_def ~copies {path; members; _} =
   let members_decl = Pla.map_sep_all Pla.newline print_member members in
   (* Default constructor *)
   let default_constructor =
@@ -894,7 +948,13 @@ let print_struct_def {path; members; _} =
     let init = Pla.map_sep_all Pla.newline (fun (name, _, _, _) -> {%pla|this.<#name#s> = <#name#s>;|}) members in
     {%pla|public <#path#s>(<#params#>) {<#init#+>}|}
   in
-  {%pla|public static class <#path#s> {<#members_decl#+><#default_constructor#+><#param_constructor#+>}|}
+  let copy_method =
+    if copies then
+      let args = Pla.map_sep Pla.commaspace (fun (name, t, _, _) -> print_copy t {%pla|this.<#name#s>|}) members in
+      Pla.indent {%pla|public <#path#s> copy() { return new <#path#s>(<#args#>); }|}
+    else Pla.unit
+  in
+  {%pla|public static class <#path#s> {<#members_decl#+><#default_constructor#+><#param_constructor#+><#copy_method#>}|}
 
 (* Generate type alias as inheritance *)
 let print_type_alias alias_name base_name =
@@ -902,7 +962,7 @@ let print_type_alias alias_name base_name =
     public <#alias_name#s>() { super(); }
 }|}
 
-let print_top_stmt (args : Util.Args.args) root_context_types (aliases : (string * string) list) t =
+let print_top_stmt (args : Util.Args.args) ~copies root_context_types (aliases : (string * string) list) t =
   match t.top with
   | TopFunction (func_def, body) ->
       let is_performance = args.template = Some "performance" in
@@ -940,7 +1000,7 @@ let print_top_stmt (args : Util.Args.args) root_context_types (aliases : (string
   | TopExternal _ ->
       Pla.unit
   | TopType descr ->
-      print_struct_def descr
+      print_struct_def ~copies descr
   | TopAlias _ ->
       Pla.unit
   | TopConstant (name, _, t, rhs, _) -> (
@@ -1083,7 +1143,7 @@ let collectTupleTypes (stmts : top_stmt list) : type_ list list =
   in
   List.iter collect_top stmts ; List.rev !tuples
 
-let print_tuple_class (types : type_ list) : Pla.t =
+let print_tuple_class ~copies (types : type_ list) : Pla.t =
   let class_name = tupleName types in
   let fields =
     Pla.map_sep_all Pla.newline
@@ -1109,9 +1169,16 @@ let print_tuple_class (types : type_ list) : Pla.t =
   let param_init =
     Pla.map_sep_all Pla.newline (fun i -> {%pla|this.field<#i#i> = field<#i#i>;|}) (List.mapi (fun i _ -> i) types)
   in
+  let copy_method =
+    if copies then
+      let copy i t = print_copy t {%pla|this.field<#i#i>|} in
+      let args = Pla.join_sep Pla.commaspace (List.mapi copy types) in
+      {%pla|<#>   public <#class_name#s> copy() { return new <#class_name#s>(<#args#>); }|}
+    else Pla.unit
+  in
   {%pla|public static class <#class_name#s> {<#fields#+><#>
    public <#class_name#s>() {<#default_init#+><#>   }
-   public <#class_name#s>(<#params#>) {<#param_init#+><#>   }
+   public <#class_name#s>(<#params#>) {<#param_init#+><#>   }<#copy_method#>
 }<#>|}
 
 let print_prog args t =
@@ -1131,8 +1198,9 @@ let print_prog args t =
   in
   let aliases = collect_type_aliases t in
   let tuple_types = collectTupleTypes t in
-  let tuple_code = Pla.map_sep_all Pla.newline print_tuple_class tuple_types in
-  let main_code = Pla.map_join (print_top_stmt args root_context_types aliases) t in
+  let copies = usesCopies t in
+  let tuple_code = Pla.map_sep_all Pla.newline (print_tuple_class ~copies) tuple_types in
+  let main_code = Pla.map_join (print_top_stmt args ~copies root_context_types aliases) t in
   let alias_code = Pla.map_sep_all Pla.newline (fun (alias, base) -> print_type_alias alias base) aliases in
   let code = match tuple_types with [] -> main_code | _ -> {%pla|<#tuple_code#><#main_code#>|} in
   if aliases = [] then code else {%pla|<#code#><#alias_code#+>|}

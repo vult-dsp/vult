@@ -26,7 +26,7 @@ this.Afi_fi_default_type_alloc = function () {
 };
 
 this.Afi_fi_process = function (_ctx, a, b) {
-   _ctx.x = ((1|0) + _ctx.x);
+   _ctx.x = (((1|0) + _ctx.x)|0);
    _ctx.Afi_fi_process_ret_0 = a;
    _ctx.Afi_fi_process_ret_1 = b;
    return ;

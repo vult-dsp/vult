@@ -40,7 +40,7 @@ if isLuaJIT then
     bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
-    function lshift(a, b) return a * (2 ^ b) end
+    function lshift(a, b) return (a * (2 ^ b) + 2147483648) % 4294967296 - 2147483648 end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
     -- These operators are a syntax error before Lua 5.3
     local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
@@ -49,6 +49,9 @@ else
     bxor = operator("~")
 end
 
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function ConstSpecialization_accumulate_real_real_2_type_alloc()
    local _ctx = {};
@@ -108,15 +111,15 @@ function ConstSpecialization_main_type_alloc()
 end
 
 function ConstSpecialization_add_n_int_int_5(x)
-   return (5 + x)
+   return int_wrap((5 + x))
 end
 
 function ConstSpecialization_add_n_int_int_100(x)
-   return (100 + x)
+   return int_wrap((100 + x))
 end
 
 function ConstSpecialization_add_n_int_dyn_int(n, x)
-   return (n + x)
+   return int_wrap((n + x))
 end
 
 function ConstSpecialization_test_specialized_5()
@@ -221,11 +224,11 @@ function ConstSpecialization_setMatrix2_array_of_real_size_4_real_int_0_int_1(m,
 end
 
 function ConstSpecialization_setMatrix2_array_of_real_size_4_real_dyn_int_int(m, row, col, value)
-   m[(row + lshift(col, 1)) + 1] = value
+   m[int_wrap((row + lshift(col, 1))) + 1] = value
 end
 
 function ConstSpecialization_getMatrix2_array_of_real_size_4_dyn_int_int(m, row, col)
-   return m[((row + lshift(col, 1))) + 1]
+   return m[(int_wrap((row + lshift(col, 1)))) + 1]
 end
 
 function ConstSpecialization_test_matrix_mutation(m, x)

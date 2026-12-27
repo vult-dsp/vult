@@ -10,7 +10,7 @@ def Match_foo1(x):
 
 def Match_foo2(x, y):
    if ((x == 1) and (y == "e")):
-      return (1 + x)
+      return (((1 + x) + 2147483648 & 4294967295) - 2147483648)
    else:
       if (x == 3):
          return 1

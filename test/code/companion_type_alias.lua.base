@@ -1,4 +1,10 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function Companion_type_alias_foo_type_alloc()
    local _ctx = {};
@@ -19,7 +25,7 @@ function Companion_type_alias_main_type_alloc()
 end
 
 function Companion_type_alias_foo(_ctx, x)
-   _ctx.acc = (x + _ctx.acc)
+   _ctx.acc = int_wrap((x + _ctx.acc))
    return _ctx.acc
 end
 
@@ -29,6 +35,6 @@ end
 
 function Companion_type_alias_main(_ctx)
    local a = Companion_type_alias_foo(_ctx.inst_1cad1, 1)
-   return (a + Companion_type_alias_foo(_ctx.inst_2cad1, 2))
+   return int_wrap((a + Companion_type_alias_foo(_ctx.inst_2cad1, 2)))
 end
 

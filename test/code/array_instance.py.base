@@ -28,12 +28,12 @@ def Array_instance_foo_type_alloc():
 
 
 def Array_instance_counter(_ctx):
-   _ctx.x = (1 + _ctx.x)
+   _ctx.x = (((1 + _ctx.x) + 2147483648 & 4294967295) - 2147483648)
    return _ctx.x
 
 
 def Array_instance_incr(ctx):
-   ctx.x = (1 + ctx.x)
+   ctx.x = (((1 + ctx.x) + 2147483648 & 4294967295) - 2147483648)
    return ctx.x
 
 

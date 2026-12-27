@@ -102,6 +102,9 @@ static_inline fix16_t fix_to_fix(fix16_t a) { return a; }
 // A single instruction, since the tables use it in every access. It rounds down: -2.5 gives -3.
 static_inline int fix_to_int(fix16_t a) { return (a >> 16); }
 
+// The conversion used by the programs, which rounds towards zero like the one of a float
+static_inline int fix_truncate(fix16_t a) { return a / FIX16_ONE; }
+
 static_inline int int_clip(int v, int minv, int maxv) { return v > maxv ? maxv : (v < minv ? minv : v); }
 
 // Int16 type conversion functions
@@ -109,6 +112,7 @@ static_inline int16_t int_to_int16(int a) { return (int16_t)(a < -32768 ? -32768
 static_inline int16_t float_to_int16(float a) { return int_to_int16((int)a); }
 static_inline int16_t bool_to_int16(bool a) { return a ? 1 : 0; }
 static_inline int16_t fix_to_int16(fix16_t a) { return int_to_int16(fix_to_int(a)); }
+static_inline int16_t fix_truncate_to_int16(fix16_t a) { return int_to_int16(fix_truncate(a)); }
 static_inline int16_t int16_to_int16(int16_t a) { return a; }
 
 static_inline int int16_to_int(int16_t a) { return (int)a; }

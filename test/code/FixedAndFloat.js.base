@@ -8,64 +8,64 @@ this.FixedAndFloat_test1 = function () {
 
 var FixedAndFloat_take_fix_return_fixed_c = {};
 this.FixedAndFloat_take_fix_return_fixed_raw_c0 = function (index) {
-   return FixedAndFloat_take_fix_return_fixed_c[(index * (3|0))];
+   return FixedAndFloat_take_fix_return_fixed_c[((index * (3|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_fixed_raw_c1 = function (index) {
-   return FixedAndFloat_take_fix_return_fixed_c[((index * (3|0)) + (1|0))];
+   return FixedAndFloat_take_fix_return_fixed_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_fixed_raw_c2 = function (index) {
-   return FixedAndFloat_take_fix_return_fixed_c[((index * (3|0)) + (2|0))];
+   return FixedAndFloat_take_fix_return_fixed_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_fixed = function (x) {
    var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 32.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (FixedAndFloat_take_fix_return_fixed_c[index] + (u * (FixedAndFloat_take_fix_return_fixed_c[(index + (1|0))] + (FixedAndFloat_take_fix_return_fixed_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (FixedAndFloat_take_fix_return_fixed_c[index] + (u * (FixedAndFloat_take_fix_return_fixed_c[((index + (1|0))|0)] + (FixedAndFloat_take_fix_return_fixed_c[((index + (2|0))|0)] * u))));
 };
 
 var FixedAndFloat_take_fix_return_real_c = {};
 this.FixedAndFloat_take_fix_return_real_raw_c0 = function (index) {
-   return FixedAndFloat_take_fix_return_real_c[(index * (3|0))];
+   return FixedAndFloat_take_fix_return_real_c[((index * (3|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_real_raw_c1 = function (index) {
-   return FixedAndFloat_take_fix_return_real_c[((index * (3|0)) + (1|0))];
+   return FixedAndFloat_take_fix_return_real_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_real_raw_c2 = function (index) {
-   return FixedAndFloat_take_fix_return_real_c[((index * (3|0)) + (2|0))];
+   return FixedAndFloat_take_fix_return_real_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.FixedAndFloat_take_fix_return_real = function (x) {
    var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 32.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (FixedAndFloat_take_fix_return_real_c[index] + (u * (FixedAndFloat_take_fix_return_real_c[(index + (1|0))] + (FixedAndFloat_take_fix_return_real_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (FixedAndFloat_take_fix_return_real_c[index] + (u * (FixedAndFloat_take_fix_return_real_c[((index + (1|0))|0)] + (FixedAndFloat_take_fix_return_real_c[((index + (2|0))|0)] * u))));
 };
 
 var FixedAndFloat_take_real_return_fixed_c = {};
 this.FixedAndFloat_take_real_return_fixed_raw_c0 = function (index) {
-   return FixedAndFloat_take_real_return_fixed_c[(index * (3|0))];
+   return FixedAndFloat_take_real_return_fixed_c[((index * (3|0))|0)];
 };
 
 this.FixedAndFloat_take_real_return_fixed_raw_c1 = function (index) {
-   return FixedAndFloat_take_real_return_fixed_c[((index * (3|0)) + (1|0))];
+   return FixedAndFloat_take_real_return_fixed_c[(((index * (3|0)) + (1|0))|0)];
 };
 
 this.FixedAndFloat_take_real_return_fixed_raw_c2 = function (index) {
-   return FixedAndFloat_take_real_return_fixed_c[((index * (3|0)) + (2|0))];
+   return FixedAndFloat_take_real_return_fixed_c[(((index * (3|0)) + (2|0))|0)];
 };
 
 this.FixedAndFloat_take_real_return_fixed = function (x) {
    var value = (((x) < (0.0) ? (0.0) : ((x) > (1.0) ? (1.0) : (x))) * 32.0);
    var cell = this.clip(this.float_to_int(value), (0|0), (31|0));
    var u = (value - (cell));
-   var index = (cell * (3|0));
-   return (FixedAndFloat_take_real_return_fixed_c[index] + (u * (FixedAndFloat_take_real_return_fixed_c[(index + (1|0))] + (FixedAndFloat_take_real_return_fixed_c[(index + (2|0))] * u))));
+   var index = ((cell * (3|0))|0);
+   return (FixedAndFloat_take_real_return_fixed_c[index] + (u * (FixedAndFloat_take_real_return_fixed_c[((index + (1|0))|0)] + (FixedAndFloat_take_real_return_fixed_c[((index + (2|0))|0)] * u))));
 };
 

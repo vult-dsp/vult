@@ -95,7 +95,7 @@ this.Synth1_edge = function (_ctx, x) {
 
 this.Synth1_each = function (_ctx, n) {
    var ret = (_ctx.count == (0|0));
-   _ctx.count = (((1|0) + _ctx.count) % n);
+   _ctx.count = ((((1|0) + _ctx.count)|0) % n);
    return ret;
 };
 
@@ -173,7 +173,7 @@ this.Synth1_noteOn = function (_ctx, note, _velocity, _channel) {
       }
    }
    if ((_ctx.count <= (4|0))) {
-      _ctx.count = ((1|0) + _ctx.count);
+      _ctx.count = (((1|0) + _ctx.count)|0);
    }
    if ((_ctx.count > (0|0))) {
       _ctx.gate = (1|0);
@@ -212,7 +212,7 @@ this.Synth1_noteOff = function (_ctx, note, _channel) {
       }
    }
    if ((found && (_ctx.count > (0|0)))) {
-      _ctx.count = ((-1|0) + _ctx.count);
+      _ctx.count = (((-1|0) + _ctx.count)|0);
    }
    if ((_ctx.count > (0|0))) {
       _ctx.gate = (1|0);

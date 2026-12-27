@@ -77,38 +77,38 @@ def Util_cvToPitch(cv):
 
 Util_pitchToRate_c = {}
 def Util_pitchToRate_raw_c0(index):
-   return Util_pitchToRate_c[(index * 3)]
+   return Util_pitchToRate_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate_raw_c1(index):
-   return Util_pitchToRate_c[((index * 3) + 1)]
+   return Util_pitchToRate_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate_raw_c2(index):
-   return Util_pitchToRate_c[((index * 3) + 2)]
+   return Util_pitchToRate_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
    cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(index + 1)] + (Util_pitchToRate_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_pitchToRate_c[index] + (u * (Util_pitchToRate_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_pitchToRate_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 Util_cvToRate_c = {}
 def Util_cvToRate_raw_c0(index):
-   return Util_cvToRate_c[(index * 3)]
+   return Util_cvToRate_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate_raw_c1(index):
-   return Util_cvToRate_c[((index * 3) + 1)]
+   return Util_cvToRate_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate_raw_c2(index):
-   return Util_cvToRate_c[((index * 3) + 2)]
+   return Util_cvToRate_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 142.222222)
    cell = clip(float_to_int(value), 0, 127)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(index + 1)] + (Util_cvToRate_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_cvToRate_c[index] + (u * (Util_cvToRate_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_cvToRate_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 def Saw_r_default(_ctx):
@@ -179,38 +179,38 @@ def Util_cubic_clipper(x):
 
 Util_pitchToRate_1024_c = {}
 def Util_pitchToRate_1024_raw_c0(index):
-   return Util_pitchToRate_1024_c[(index * 3)]
+   return Util_pitchToRate_1024_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate_1024_raw_c1(index):
-   return Util_pitchToRate_1024_c[((index * 3) + 1)]
+   return Util_pitchToRate_1024_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate_1024_raw_c2(index):
-   return Util_pitchToRate_1024_c[((index * 3) + 2)]
+   return Util_pitchToRate_1024_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_pitchToRate_1024(pitch):
    value = (((0.0) if (pitch) < (0.0) else ((127.0) if (pitch) > (127.0) else (pitch))) * 0.251968)
    cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(index + 1)] + (Util_pitchToRate_1024_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_pitchToRate_1024_c[index] + (u * (Util_pitchToRate_1024_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_pitchToRate_1024_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 Util_cvToRate_1024_c = {}
 def Util_cvToRate_1024_raw_c0(index):
-   return Util_cvToRate_1024_c[(index * 3)]
+   return Util_cvToRate_1024_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate_1024_raw_c1(index):
-   return Util_cvToRate_1024_c[((index * 3) + 1)]
+   return Util_cvToRate_1024_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate_1024_raw_c2(index):
-   return Util_cvToRate_1024_c[((index * 3) + 2)]
+   return Util_cvToRate_1024_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToRate_1024(cv):
    value = (((0.0) if (cv) < (0.0) else ((0.9) if (cv) > (0.9) else (cv))) * 35.555555)
    cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(index + 1)] + (Util_cvToRate_1024_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_cvToRate_1024_c[index] + (u * (Util_cvToRate_1024_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_cvToRate_1024_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 def Util_pitchToCv(pitch):
@@ -218,38 +218,38 @@ def Util_pitchToCv(pitch):
 
 Util_cvToperiod_c = {}
 def Util_cvToperiod_raw_c0(index):
-   return Util_cvToperiod_c[(index * 3)]
+   return Util_cvToperiod_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToperiod_raw_c1(index):
-   return Util_cvToperiod_c[((index * 3) + 1)]
+   return Util_cvToperiod_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToperiod_raw_c2(index):
-   return Util_cvToperiod_c[((index * 3) + 2)]
+   return Util_cvToperiod_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvToperiod(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
    cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(index + 1)] + (Util_cvToperiod_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_cvToperiod_c[index] + (u * (Util_cvToperiod_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_cvToperiod_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 Util_cvTokHz_c = {}
 def Util_cvTokHz_raw_c0(index):
-   return Util_cvTokHz_c[(index * 3)]
+   return Util_cvTokHz_c[(((index * 3) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvTokHz_raw_c1(index):
-   return Util_cvTokHz_c[((index * 3) + 1)]
+   return Util_cvTokHz_c[((((index * 3) + 1) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvTokHz_raw_c2(index):
-   return Util_cvTokHz_c[((index * 3) + 2)]
+   return Util_cvTokHz_c[((((index * 3) + 2) + 2147483648 & 4294967295) - 2147483648)]
 
 def Util_cvTokHz(cv):
    value = (((0.0) if (cv) < (0.0) else ((1.0) if (cv) > (1.0) else (cv))) * 32.0)
    cell = clip(float_to_int(value), 0, 31)
    u = (value - float(cell))
-   index = (cell * 3)
-   return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(index + 1)] + (Util_cvTokHz_c[(index + 2)] * u))))
+   index = (((cell * 3) + 2147483648 & 4294967295) - 2147483648)
+   return (Util_cvTokHz_c[index] + (u * (Util_cvTokHz_c[(((index + 1) + 2147483648 & 4294967295) - 2147483648)] + (Util_cvTokHz_c[(((index + 2) + 2147483648 & 4294967295) - 2147483648)] * u))))
 
 
 def Saw_r_process(_ctx, cv):

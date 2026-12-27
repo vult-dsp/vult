@@ -113,6 +113,9 @@ let rec print_exp e =
   | EArray l ->
       let l = Pla.map_sep Pla.commaspace print_exp l in
       {%pla|[<#l#>]|}
+  | ECall {path= "copy"; args= [x]} ->
+      let x = print_exp x in
+      {%pla|deepcopy(<#x#>)|}
   | ECall {path; args} -> (
     (* Special cases for functions that need argument transformation *)
     match (path, args) with
