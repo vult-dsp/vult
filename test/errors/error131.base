@@ -1,0 +1,23 @@
+This expression has type 'int' but 'real' was expected. Write '1' as '1.0'.
+fun firstUse(x) {
+   val a = x + 1;
+               ^
+Note: line 4: This is the only error if 'x' is 'real', the type that is needed here.
+   val b = x * 2.0;
+               ^^^
+
+This expression has type 'bool' but 'real' was expected. The arguments 1 and 2 of the call seem to be swapped.
+fun callee(freq : real, gate : bool) : real { if (gate) return freq; return 0.0; }
+fun swapped(gate : bool) { return callee(gate, 440.0); }
+                                         ^^^^
+Note: line 8: The type 'real' comes from here.
+fun callee(freq : real, gate : bool) : real { if (gate) return freq; return 0.0; }
+                  ^^^^
+
+This expression has type 'real' but 'int' was expected. Convert it with 'int(...)'.
+   val s = 0;
+   s = x;
+       ^
+Note: line 13: The type 'int' comes from here.
+   val s = 0;
+           ^

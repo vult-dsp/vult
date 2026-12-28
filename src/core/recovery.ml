@@ -62,6 +62,14 @@ let isUnknown (r : t) (module_name : string) (path : Pparser.Syntax.path) : bool
   | None ->
       Set.mem path.id r.variables || Set.mem (qualified module_name path.id) r.declarations
 
+(** The errors found since [before], the last one first *)
+let errorsSince (before : t) (r : t) : Error.t list =
+  CCList.take (CCList.length r.errors - CCList.length before.errors) r.errors
+
+(** Replaces the last error that was found *)
+let replaceLast (r : t) (error : Error.t) : t =
+  match r.errors with [] -> r | _ :: previous -> {r with errors= error :: previous}
+
 (** The errors in the order they were found. The statements that are expanded, like 'match', can report
     the same error several times. *)
 let errors (r : t) : Error.t list =

@@ -420,13 +420,15 @@ module Diagnostics = struct
   (* Editors render the code with this tag faded out *)
   let tag_unnecessary = 1
 
-  let make ?(tags = []) (severity : int) (range : Range.t) (code : Error.code) (message : string) : Yojson.Safe.t =
+  let make ?(tags = []) ?(related = []) (severity : int) (range : Range.t) (code : Error.code) (message : string) :
+      Yojson.Safe.t =
     `Assoc
       [ ("range", Range.to_json range)
       ; ("severity", `Int severity)
       ; ("code", `String (Error.codeName code))
       ; ("source", `String "vult")
       ; ("tags", `List tags)
+      ; ("relatedInformation", `List related)
       ; ("message", `String message) ]
 
   (** Locations without a file name belong to the document being checked *)
@@ -434,12 +436,23 @@ module Diagnostics = struct
     let file = Loc.file loc in
     String.equal file "" || String.equal (Path.normalize file) path
 
+  (** The notes that point to the document. The ones in other files need their text to be converted. *)
+  let related_information (path : string) (text : Text.t) (notes : Error.note list) : Yojson.Safe.t list =
+    let of_note ({note_loc; note} : Error.note) : Yojson.Safe.t =
+      let location =
+        `Assoc [("uri", `String (Uri.of_path path)); ("range", Range.to_json (Range.of_loc text note_loc))]
+      in
+      `Assoc [("location", location); ("message", `String note)]
+    in
+    notes |> CCList.filter (fun (note : Error.note) -> belongs_to path note.note_loc) |> CCList.map of_note
+
   (** Converts an error into a diagnostic of the document at [path]. Errors in imported files are
       reported at the start of the document, since the import statement has no location. *)
   let of_error (path : string) (text : Text.t) (error : Error.t) : Yojson.Safe.t =
     match error with
     | Error.PointedError (loc, problem) when belongs_to path loc ->
-        make severity_error (Range.of_loc text loc) problem.code (Error.fullMessage problem)
+        let related = related_information path text problem.notes in
+        make ~related severity_error (Range.of_loc text loc) problem.code (Error.fullMessage problem)
     | Error.PointedError (loc, problem) ->
         let msg = Error.fullMessage problem in
         make severity_error Range.origin problem.code

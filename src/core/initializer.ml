@@ -189,7 +189,7 @@ let rec initStatement (cstyle : cstyle) (tick : int) lhs rhs (t : type_) (init_v
   | _, {t= TTuple _; _} ->
       failwith "tuples"
   | _, {t= TStruct {path; _}; loc; _} when cstyle = RefObject ->
-      let rhs = {e= ECall {path= path ^ "_init"; args= [rhs]}; t; loc} in
+      let rhs = {e= ECall {path= path ^ "_init"; args= [rhs]}; t= C.void_t; loc} in
       (tick, {s= StmtBind ({l= LWild; loc; t= C.void_t}, rhs); loc})
   | _, {t= TStruct {path; _}; loc; _} ->
       let rhs = {e= ECall {path= path ^ "_alloc"; args= []}; t; loc} in

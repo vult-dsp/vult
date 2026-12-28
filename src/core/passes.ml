@@ -514,7 +514,7 @@ module Tuples = struct
           CCList.mapi
             (fun i (t : type_) ->
               let l = {l= LMember (ctx, name ^ "_ret_" ^ string_of_int i); t; loc} in
-              {s= StmtBind (l, {ret with e= ETMember (ret, i)}); loc} )
+              {s= StmtBind (l, {e= ETMember (ret, i); t; loc= ret.loc}); loc} )
             types
         in
         let s = {s= StmtReturn {e= EUnit; t= {t= TVoid None; const= false; loc}; loc= eloc}; loc} in
@@ -812,22 +812,7 @@ module Canonize = struct
 
   (* Whether evaluating the expression calls a function that can have effects. Two such operands
      are never swapped, since that changes the order of the effects. *)
-  let rec hasEffects (e : exp) =
-    match e.e with
-    | ECall {path; args} ->
-        (not (Builtin.is_pure_name path)) || CCList.exists hasEffects args
-    | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
-        false
-    | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
-        hasEffects e
-    | EOp (_, e1, e2) | EIndex {e= e1; index= e2} ->
-        hasEffects e1 || hasEffects e2
-    | EArray l | ETuple l ->
-        CCList.exists hasEffects l
-    | EIf {cond; then_; else_} ->
-        hasEffects cond || hasEffects then_ || hasEffects else_
-    | ERecord {elems; _} ->
-        CCList.exists (fun (_, e) -> hasEffects e) elems
+  let hasEffects (e : exp) : bool = not (Effects.isPure Effects.unknown_program e)
 
   let canSwap e1 e2 = not (hasEffects e1 && hasEffects e2)
 
@@ -2024,13 +2009,14 @@ let stages (args : Util.Args.args) : (string * (prog -> prog)) list =
   ; ("dce", DeadCodeElimination.run args)
   ; ("copies", Copies.run) ]
 
-let run (args : Util.Args.args) (prog : prog) : prog =
+let run ?(observe = fun _ _ -> ()) (args : Util.Args.args) (prog : prog) : prog =
   let rec loop prog stages =
     match stages with
     | [] ->
         prog
     | (name, stage) :: rest ->
         let prog = stage prog in
+        observe name prog ;
         if Option.equal String.equal args.stop_after (Some name) then prog else loop prog rest
   in
   loop prog (stages args)

@@ -56,7 +56,7 @@ end
 function Multi_return_bar(_ctx)
    Multi_return_foo(_ctx.inst_16585, Int32(1))
    x = (_ctx.inst_16585.Multi_return_foo_ret_0, _ctx.inst_16585.Multi_return_foo_ret_1,)
-   _ctx.Multi_return_bar_ret_0 = deepcopy(x[1])
+   _ctx.Multi_return_bar_ret_0 = x[1]
    _ctx.Multi_return_bar_ret_1 = x[2]
    return 
 end

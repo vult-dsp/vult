@@ -124,14 +124,8 @@ let cast ~(from : type_) ~(to_ : type_) (value : Pla.t) =
   | _ ->
       failwith "Unknown cast"
 
-let toFixed ?(comment = true) (n : float) : string =
-  let () =
-    if n > 32767.0 || n < -32768.0 then
-      let msg =
-        Printf.sprintf "Value '%f' is out of range for fixed-point numbers. Must be between -32768 and 32767" n
-      in
-      Util.Error.raiseErrorMsg msg
-  in
+let toFixed ?(comment = true) (loc : Util.Loc.t) (n : float) : string =
+  if n >= 32768.0 || n < -32768.0 then Util.Error.raiseError (Util.Error.fixedOutOfRange n) loc ;
   if n < 0.0 then
     let value = Int32.of_float (-.n *. float_of_int 0x10000) in
     if comment then Printf.sprintf "-0x%lx /* %f */" value n else Printf.sprintf "-0x%lx" value

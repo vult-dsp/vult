@@ -649,7 +649,7 @@ let rec print_exp e =
       let n = Util.Vfloat.adapt Single n in
       {%pla|<#n#f>f|}
   | EFixed n ->
-      let n = Common.toFixed n in
+      let n = Common.toFixed e.loc n in
       {%pla|<#n#s>|}
   | EString s ->
       Pla.string_quoted s

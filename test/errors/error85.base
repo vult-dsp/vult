@@ -2,3 +2,6 @@ This expression has type 'tuple(int, int)' but 'int' was expected
 fun f(x : int) : int {
   return x, x;
          ^^^^
+Note: line 2: The type 'int' comes from here.
+fun f(x : int) : int {
+                 ^^^

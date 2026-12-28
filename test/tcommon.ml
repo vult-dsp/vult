@@ -24,6 +24,9 @@
 
 open Util.Args
 
+(* The tests also check that every stage of the compiler produces a valid program *)
+let test_arguments = {default_arguments with verify= true}
+
 let initial_dir = Sys.getcwd ()
 
 let tmp_dir = Filename.get_temp_dir_name ()

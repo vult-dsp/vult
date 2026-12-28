@@ -1,0 +1,44 @@
+6:30: The index is 8 here, out of range: the size of the array is 8.
+   val s = 0.0;
+   while (i <= 8) { s = s + a[i]; i = i + 1; }
+                              ^
+
+12:40: The index is 4 here, out of range: the size of the array is 4.
+   val s = 0.0;
+   iter (i, size(a)) { s = s + a[i] * b[i]; }
+                                        ^
+
+18:47: The index is 4 here, out of range: the size of the array is 4.
+
+fun last(a : array(real, 4)) : real { return a[size(a)]; }
+                                               ^^^^
+
+19:79: The index is 7 here, out of range: the size of the array is 4.
+fun last(a : array(real, 4)) : real { return a[size(a)]; }
+fun variable() : real { val a : array(real, 4); val n = 3; n = n + 4; return a[n]; }
+                                                                               ^
+
+20:25: The variable 'a' is never used. If this is intended, rename it to '_a'.
+fun variable() : real { val a : array(real, 4); val n = 3; n = n + 4; return a[n]; }
+fun write(n : int) { val a : array(int, 4); if (n >= 4) { a[n] = 1; } a[n % 4] = 2; }
+                         ^
+
+20:60: The index is at least 4 here, out of range: the size of the array is 4.
+fun variable() : real { val a : array(real, 4); val n = 3; n = n + 4; return a[n]; }
+fun write(n : int) { val a : array(int, 4); if (n >= 4) { a[n] = 1; } a[n % 4] = 2; }
+                                                            ^
+
+21:74: The index is at most -1 here, out of range: the size of the array is 4.
+fun write(n : int) { val a : array(int, 4); if (n >= 4) { a[n] = 1; } a[n % 4] = 2; }
+fun negative(n : int) : int { val a : array(int, 4); return if n < 0 && a[n] > 0 then 1 else 0; }
+                                                                          ^
+
+22:61: The index is between 4 and 7 here, out of range: the size of the array is 4.
+fun negative(n : int) : int { val a : array(int, 4); return if n < 0 && a[n] > 0 then 1 else 0; }
+fun clipped(n : int) : int { val a : array(int, 4); return a[clip(n, 4, 7)]; }
+                                                             ^^^^
+
+26:21: The index is at least 4 here, out of range: the size of the array is 4.
+   val i = 4;
+   while (i < n) { a[i] = 0; i = i + 1; }
+                     ^

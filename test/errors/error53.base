@@ -2,3 +2,6 @@ This expression has type 'real' but 'int' was expected
   val k = 1.5;
   return ignore_constant(k, 7);
                          ^
+Note: line 3: The type 'int' comes from here.
+fun ignore_constant('n : int, x : int) : int {
+                         ^^^

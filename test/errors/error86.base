@@ -2,3 +2,6 @@ This expression has type 'int' but 'real' was expected. Write it as '2.0'.
   if (c) return 1.0;
   return 2;
          ^
+Note: line 2: The type 'real' comes from here.
+fun f(c : bool) : real {
+                  ^^^^

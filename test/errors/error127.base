@@ -2,6 +2,9 @@ This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
 fun variable(x : real) : real {
    val y = x * 2;
                ^
+Note: line 2: The type 'real' comes from here.
+fun variable(x : real) : real {
+                 ^^^^
 
 This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
 }

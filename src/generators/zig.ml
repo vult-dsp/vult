@@ -587,7 +587,7 @@ let rec collect_used acc (s : stmt) =
       let acc = CCList.fold_left (fun a (ce, b) -> collect_used (exp_ids a ce) b) acc cases in
       match default with Some d -> collect_used acc d | None -> acc )
 
-let is_aggregate (t : type_) : bool = Core.Copies.isAggregate t
+let is_aggregate (t : type_) : bool = Core.Effects.isAggregate t
 
 let rec exp_root (e : exp) : string option =
   match e.e with EId n -> Some n | EMember (e, _) | ETMember (e, _) | EIndex {e; _} -> exp_root e | _ -> None

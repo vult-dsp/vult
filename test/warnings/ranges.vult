@@ -1,0 +1,62 @@
+// The last value of the counter is out of range
+fun tooLong() : real {
+   val a : array(real, 8);
+   val i = 0;
+   val s = 0.0;
+   while (i <= 8) { s = s + a[i]; i = i + 1; }
+   return s;
+}
+// The arrays have different sizes, which is known in the specialization
+fun mix(a : array(real), b : array(real)) : real {
+   val s = 0.0;
+   iter (i, size(a)) { s = s + a[i] * b[i]; }
+   return s;
+}
+fun mixDifferent() : real { val x : array(real, 4); val y : array(real, 8); return mix(y, x); }
+fun mixEqual() : real { val x : array(real, 4); val y : array(real, 4); return mix(x, y); }
+
+fun last(a : array(real, 4)) : real { return a[size(a)]; }
+fun variable() : real { val a : array(real, 4); val n = 3; n = n + 4; return a[n]; }
+fun write(n : int) { val a : array(int, 4); if (n >= 4) { a[n] = 1; } a[n % 4] = 2; }
+fun negative(n : int) : int { val a : array(int, 4); return if n < 0 && a[n] > 0 then 1 else 0; }
+fun clipped(n : int) : int { val a : array(int, 4); return a[clip(n, 4, 7)]; }
+fun unknownLoop(n : int) : int {
+   val a : array(int, 4);
+   val i = 4;
+   while (i < n) { a[i] = 0; i = i + 1; }
+   return a[0];
+}
+
+// These indices can be valid
+fun reversed(a : array(real, 4)) : real {
+   val s = 0.0;
+   iter (i, size(a)) { s = s + a[size(a) - 1 - i]; }
+   return s;
+}
+fun nested() : int {
+   val a : array(int, 12);
+   iter (i, 3) { iter (j, 4) { a[i * 4 + j] = i; } }
+   return a[11];
+}
+fun masked(n : int) : int { val a : array(int, 8); return a[n & 15]; }
+fun guarded(n : int) : int {
+   val a : array(int, 4);
+   if (n < 0 || n >= size(a)) { return 0; }
+   return a[n];
+}
+fun restart() : int { mem k; mem a : array(int, 4); k = 0; return a[0]; }
+and memory() : int { k = 9; _ = restart(); return a[k]; }
+fun shadowed() : int {
+   val a : array(int, 4);
+   val i = 1;
+   if (a[0] > 0) { val i = 9; _ = i; }
+   return a[i];
+}
+fun circular(x : int) : int {
+   mem pos; mem data : array(int, 4);
+   val next = pos + 1;
+   if (next >= 4) { next = 0; }
+   data[next] = x;
+   pos = next;
+   return data[(next + 1) % 4];
+}

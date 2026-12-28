@@ -1,0 +1,16 @@
+// The first use of 'x' is the wrong one
+fun firstUse(x) {
+   val a = x + 1;
+   val b = x * 2.0;
+   val c = x - 0.5;
+   return a + b + c;
+}
+fun callee(freq : real, gate : bool) : real { if (gate) return freq; return 0.0; }
+fun swapped(gate : bool) { return callee(gate, 440.0); }
+
+// The type was decided in other line
+fun decided(x : real) {
+   val s = 0;
+   s = x;
+   return s;
+}

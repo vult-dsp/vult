@@ -216,7 +216,7 @@ and print_exp state (prec : operator option) (e : exp) =
       let n = Util.Vfloat.adapt Single n in
       {%pla|<#n#f>f|}
   | EFixed n ->
-      let n = Common.toFixed n in
+      let n = Common.toFixed e.loc n in
       {%pla|<#n#s>|}
   | EString s ->
       Pla.string_quoted s

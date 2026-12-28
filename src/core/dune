@@ -20,13 +20,17 @@
   Interpreter
   Constants
   Copies
+  Effects
   Tablecheck
   Suggest
   UnitTest
   TestRunner
   Signatures
   Recovery
-  Lint)
+  Lint
+  Returns
+  Verify
+  Ranges)
  (libraries util pparser pla)
  (flags
   (:standard -w -30))

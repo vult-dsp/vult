@@ -25,6 +25,7 @@
 open Prog
 open Util.Maps
 open Analysis
+open Effects
 
 module ExpMap = Stdlib.Map.Make (struct
   type t = exp
@@ -38,135 +39,11 @@ type cached = {name: string; dependencies: Set.t}
    Only then may its value be hoisted into a temporary above the statement. *)
 type evaluation = Always | Conditional
 
-let pure_builtin = Builtin.is_pure_name
-
-let scalar_type (t : type_) = match t.t with TInt | TInt16 | TReal | TString | TBool | TFix16 -> true | _ -> false
-
-let rec calls_exp calls (e : exp) =
-  match e.e with
-  | ECall {path; args} ->
-      CCList.fold_left calls_exp (Set.add path calls) args
-  | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
-      calls_exp calls e
-  | EOp (_, lhs, rhs) | EIndex {e= lhs; index= rhs} ->
-      calls_exp (calls_exp calls lhs) rhs
-  | EArray elems | ETuple elems ->
-      CCList.fold_left calls_exp calls elems
-  | EIf {cond; then_; else_} ->
-      calls_exp (calls_exp (calls_exp calls cond) then_) else_
-  | ERecord {elems; _} ->
-      CCList.fold_left (fun calls (_, e) -> calls_exp calls e) calls elems
-  | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
-      calls
-
-let calls_lexp calls (l : lexp) =
-  let rec loop calls (l : lexp) =
-    match l.l with
-    | LIndex {e; index} ->
-        calls_exp (loop calls e) index
-    | LMember (e, _) ->
-        loop calls e
-    | LTuple elems ->
-        CCList.fold_left loop calls elems
-    | LWild | LId _ ->
-        calls
-  in
-  loop calls l
-
-let calls_stmt calls s =
-  fold_stmt
-    (fun calls (s : stmt) ->
-      match s.s with
-      | StmtDecl (_, init) ->
-          Option.fold ~none:calls ~some:(calls_exp calls) init
-      | StmtBind (lhs, rhs) ->
-          calls_exp (calls_lexp calls lhs) rhs
-      | StmtReturn e ->
-          calls_exp calls e
-      | StmtIf (cond, _, _) | StmtWhile (cond, _) ->
-          calls_exp calls cond
-      | StmtSwitch (cond, cases, _) ->
-          CCList.fold_left (fun calls (case, _) -> calls_exp calls case) (calls_exp calls cond) cases
-      | StmtBlock _ ->
-          calls )
-    calls s
-
-let rec writes_nonlocal_lexp (l : lexp) =
-  match l.l with
-  | LMember _ | LIndex _ ->
-      true
-  | LTuple elems ->
-      CCList.exists writes_nonlocal_lexp elems
-  | LWild | LId _ ->
-      false
-
-let rec writes_nonlocal_stmt (s : stmt) =
-  match s.s with
-  | StmtBind (lhs, _) ->
-      writes_nonlocal_lexp lhs
-  | StmtBlock stmts ->
-      CCList.exists writes_nonlocal_stmt stmts
-  | StmtIf (_, then_, else_) ->
-      writes_nonlocal_stmt then_ || Option.fold ~none:false ~some:writes_nonlocal_stmt else_
-  | StmtWhile (_, body) ->
-      writes_nonlocal_stmt body
-  | StmtSwitch (_, cases, default) ->
-      CCList.exists (fun (_, body) -> writes_nonlocal_stmt body) cases
-      || Option.fold ~none:false ~some:writes_nonlocal_stmt default
-  | StmtDecl _ | StmtReturn _ ->
-      false
-
-let analyze_pure_functions prog =
-  let definitions =
-    CCList.filter_map
-      (fun (top : top_stmt) ->
-        match top.top with
-        | TopFunction (def, body)
-          when CCList.for_all (fun (param : param) -> scalar_type param.t) def.args
-               && scalar_type (snd def.t)
-               && not (writes_nonlocal_stmt body) ->
-            Some (def.name, body)
-        | _ ->
-            None )
-      prog
-  in
-  let rec refine candidates =
-    let candidates' =
-      CCList.fold_left
-        (fun result (name, body) ->
-          if
-            Set.mem name candidates
-            && Set.for_all (fun call -> pure_builtin call || Set.mem call candidates) (calls_stmt Set.empty body)
-          then Set.add name result
-          else result )
-        Set.empty definitions
-    in
-    if Set.equal candidates candidates' then candidates else refine candidates'
-  in
-  refine (CCList.fold_left (fun names (name, _) -> Set.add name names) Set.empty definitions)
-
-let rec pure_exp pure_functions (e : exp) =
-  match e.e with
-  | ECall {path; args} ->
-      (pure_builtin path || Set.mem path pure_functions) && CCList.for_all (pure_exp pure_functions) args
-  | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
-      pure_exp pure_functions e
-  | EOp (_, lhs, rhs) | EIndex {e= lhs; index= rhs} ->
-      pure_exp pure_functions lhs && pure_exp pure_functions rhs
-  | EArray elems | ETuple elems ->
-      CCList.for_all (pure_exp pure_functions) elems
-  | EIf {cond; then_; else_} ->
-      pure_exp pure_functions cond && pure_exp pure_functions then_ && pure_exp pure_functions else_
-  | ERecord {elems; _} ->
-      CCList.for_all (fun (_, e) -> pure_exp pure_functions e) elems
-  | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
-      true
-
 (* A call that can be computed once: the function and its arguments are pure. A pure builtin
    applied to a call with state, e.g. real(c()), is not. A call whose value is discarded has type
    void and gives no value to keep. *)
 let cacheable_call pure_functions (e : exp) =
-  match (e.e, e.t.t) with _, TVoid _ -> false | ECall _, _ -> pure_exp pure_functions e | _ -> false
+  match (e.e, e.t.t) with _, TVoid _ -> false | ECall _, _ -> isPure pure_functions e | _ -> false
 
 let add_count counts e =
   let count = Option.value ~default:0 (ExpMap.find_opt e counts) in
@@ -469,7 +346,7 @@ let run_dead_stores pure_functions prog =
   let rec optimize_stmt locals live_out (s : stmt) =
     match s.s with
     | StmtBind (({l= LId name; _} as lhs), rhs) when Set.mem name locals && not (Set.mem name live_out) ->
-        if pure_exp pure_functions rhs then (live_out, None)
+        if isPure pure_functions rhs then (live_out, None)
         else (Set.union live_out (GetVariables.in_exp rhs), Some {s with s= StmtBind ({lhs with l= LWild}, rhs)})
     | StmtBind (lhs, rhs) ->
         let live =
@@ -485,7 +362,7 @@ let run_dead_stores pure_functions prog =
         let live = Option.fold ~none:live ~some:(fun init -> Set.union live (GetVariables.in_exp init)) init in
         let init =
           match init with
-          | Some init when (not (Set.mem name live_out)) && pure_exp pure_functions init ->
+          | Some init when (not (Set.mem name live_out)) && isPure pure_functions init ->
               None
           | _ ->
               init
@@ -559,5 +436,5 @@ let run_dead_stores pure_functions prog =
     prog
 
 let run prog =
-  let pure_functions = analyze_pure_functions prog in
+  let pure_functions = pureFunctions prog in
   prog |> run_cse pure_functions |> run_dead_stores pure_functions

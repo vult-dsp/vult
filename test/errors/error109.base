@@ -2,3 +2,6 @@ This expression has type 'bool' but 'real' was expected
 fun first(a : array(real)) : real {
   return a[0] + true;
                 ^^^^
+Note: line 2: The type 'real' comes from here.
+fun first(a : array(real)) : real {
+                    ^^^^

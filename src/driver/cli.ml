@@ -108,8 +108,13 @@ let isSuccess (output : output) : bool =
   | Warnings _ ->
       true
 
+(* With the flag -verify, reports the bugs of the stage of the compiler that produced the program *)
+let verify (args : args) (stage : string) (prog : Prog.top_stmt list) : unit = if args.verify then Verify.run stage prog
+
 let generateCode args (stmts, iprog, acc) =
   let stmts = Constants.evaluate iprog stmts in
+  (* The tables that are created next use the runtime of the target, so this is the last check *)
+  verify args "constants" stmts ;
   (* Before the tables are generated, so their lookups are built in the target's precision. *)
   let stmts = if args.code = CppCode then stmts else Passes.fix16ToReal stmts in
   (* The tables were checked after type checking; -check skips their (slow) evaluation *)
@@ -164,7 +169,8 @@ let compileForInterpreter (args : args) (prog : Prog.top_stmt list) : Interprete
 
 let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog * output list =
   let env, stmts = Toprog.convert args env stmts in
-  let prog = Util.Profile.time "Passes" (fun () -> Passes.run args stmts) in
+  verify args "toprog" stmts ;
+  let prog = Util.Profile.time "Passes" (fun () -> Passes.run ~observe:(verify args) args stmts) in
   let iprog = Util.Profile.time "Compile" (fun () -> reportRuntimeErrors (fun () -> compileForInterpreter args prog)) in
   let prog_out = if args.dprog then [Prog (Pla.print (Prog.Print.print_prog prog))] else [] in
   let eval_out =

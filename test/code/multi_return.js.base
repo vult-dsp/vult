@@ -1,6 +1,3 @@
-
-// Runtime functions
-this.copy = function(x)          { if (Array.isArray(x)) return x.map(this.copy, this); if (typeof x !== "object") return x; var r = {}; for (var k in x) r[k] = this.copy(x[k]); return r; };
 this.Multi_return_foo_type_alloc = function () {
    var _ctx = {};
    _ctx.Multi_return_foo_ret_0 = 0.0;
@@ -35,7 +32,7 @@ this.Multi_return_foo = function (_ctx, x) {
 this.Multi_return_bar = function (_ctx) {
    this.Multi_return_foo(_ctx.inst_16585, (1|0));
    var x = [ _ctx.inst_16585.Multi_return_foo_ret_0, _ctx.inst_16585.Multi_return_foo_ret_1 ];
-   _ctx.Multi_return_bar_ret_0 = this.copy(x[0]);
+   _ctx.Multi_return_bar_ret_0 = x[0];
    _ctx.Multi_return_bar_ret_1 = x[1];
    return ;
 };

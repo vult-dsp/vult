@@ -1,0 +1,14 @@
+// Functions that can end without returning a value
+enum mode { Low, High }
+fun missingElse(x : bool) : real { if (x) { return 1.0; } }
+fun missingValue(m : mode) : real { match (m) { Low -> { return 1.0; } } }
+fun missingCase(x : int) { match (x) { 1 -> return 1.0; 2 -> return 2.0; } }
+fun loop(x : int) { iter (i, x) { return i; } }
+
+// All the paths return
+fun bothBranches(x : int) { if (x > 0) { return 1; } else { return 2; } }
+fun allValues(m : mode) : real { match (m) { Low -> { return 1.0; } High -> { return 2.0; } } }
+fun allBooleans(x : bool) { match (x) { true -> return 1; false -> return 2; } }
+fun anyOther(x : int) { match (x) { 1 -> return 1.0; _ -> return 2.0; } }
+fun forever(x : bool) : real { while (true) { if (x) return 1.0; } }
+fun nothing(x : int) { val _y = x; }

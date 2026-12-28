@@ -28,7 +28,8 @@
        "diagnostics":
          [ { "severity": "error", "code": "type-mismatch", "message": "...", "hint": "...",
              "file": "osc.vult", "range": {"start": {"line": 3, "column": 10}, "end": {...}},
-             "fix": {"range": {...}, "replacement": "1.0"} } ],
+             "fix": {"range": {...}, "replacement": "1.0"},
+             "notes": [ {"message": "...", "file": "osc.vult", "range": {...}} ] } ],
        "tests": [ {"name": "Osc.level", "passed": true, "file": "osc.vult", "line": 8} ],
        "outputs": [ {"type": "eval", "value": "0.5"} ] }
 
@@ -46,7 +47,7 @@ let range (loc : Loc.t) : Yojson.Safe.t =
     [ ("start", position (Loc.startLine loc) (Loc.startColumn loc))
     ; ("end", position (Loc.endLine loc) (end_pos.pos_cnum - end_pos.pos_bol)) ]
 
-let diagnostic (severity : string) (loc : Loc.t option) ({msg; code; advice} : Error.problem) : Yojson.Safe.t =
+let diagnostic (severity : string) (loc : Loc.t option) ({msg; code; advice; notes} : Error.problem) : Yojson.Safe.t =
   let hint = match advice with Some {hint; _} -> [("hint", `String hint)] | None -> [] in
   let place = match loc with Some loc -> [("file", `String (Loc.file loc)); ("range", range loc)] | None -> [] in
   let fix =
@@ -56,16 +57,20 @@ let diagnostic (severity : string) (loc : Loc.t option) ({msg; code; advice} : E
     | Some {fix= None; _} | None ->
         []
   in
+  let note ({note_loc; note} : Error.note) =
+    `Assoc [("message", `String note); ("file", `String (Loc.file note_loc)); ("range", range note_loc)]
+  in
+  let notes = match notes with [] -> [] | _ :: _ -> [("notes", `List (CCList.map note notes))] in
   `Assoc
     ( [("severity", `String severity); ("code", `String (Error.codeName code)); ("message", `String (String.trim msg))]
-    @ hint @ place @ fix )
+    @ hint @ place @ fix @ notes )
 
 let error (error : Error.t) : Yojson.Safe.t =
   match error with
   | PointedError (loc, problem) ->
       diagnostic "error" (Some loc) problem
   | SimpleError msg ->
-      diagnostic "error" None {msg; code= Other; advice= None}
+      diagnostic "error" None {msg; code= Other; advice= None; notes= []}
 
 let warning ({loc; problem} : Error.warning) : Yojson.Safe.t = diagnostic "warning" (Some loc) problem
 

@@ -1,0 +1,3 @@
+Value '40000.000000' is out of range for fixed-point numbers. Must be between -32768 and 32767
+fun tooLarge() { return 40000.0x; }
+                        ^^^^^^^^

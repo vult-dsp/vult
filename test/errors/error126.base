@@ -7,6 +7,9 @@ This expression has type 'int' but 'real' was expected. Write '2' as '2.0'.
 fun a(x : real) : real {
    val y = x * 2;
                ^
+Note: line 4: The type 'real' comes from here.
+fun a(x : real) : real {
+          ^^^^
 
 This expression has type 'int' but 'real' was expected. Write it as '1.0'.
    val y = x * 2;
@@ -42,6 +45,9 @@ This expression has type 'bool' but 'real' was expected
 fun e(p : good) { return p.y; }
 fun f(x : real) : real { return a(true); }
                                   ^^^^
+Note: line 4: The type 'real' comes from here.
+fun a(x : real) : real {
+          ^^^^
 
 A function with the name 'foo' could not be found
 fun f(x : real) : real { return a(true); }

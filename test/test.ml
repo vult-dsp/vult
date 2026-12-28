@@ -123,7 +123,7 @@ let parser_files =
   ; "new_type_spec.vult"
   ; "unbound.vult" ]
 
-let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"]
+let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"]
 
 let errors_files =
   [ "error1.vult"
@@ -250,7 +250,10 @@ let errors_files =
   ; "error125.vult"
   ; "error126.vult"
   ; "error127.vult"
-  ; "error128.vult" ]
+  ; "error128.vult"
+  ; "error129.vult"
+  ; "error130.vult"
+  ; "error131.vult" ]
 
 let template_files =
   [ "sf_f.vult"
@@ -531,7 +534,7 @@ module ErrorTest = struct
     let basefile = in_tmp_dir @@ Filename.chop_extension (Filename.basename fullfile) in
     (* The whole pipeline, without generating code, so that the errors of the table evaluation
        are reported too *)
-    let args = Args.{default_arguments with includes} in
+    let args = Args.{test_arguments with includes} in
     let args = {args with output= Some basefile; files= [File fullfile]} in
     let results = Driver.Cli.driver args in
     CCList.fold_left
@@ -563,7 +566,7 @@ end
 
 module WarningTest = struct
   let process (fullfile : string) =
-    let args = Args.{default_arguments with includes; check= true; files= [File fullfile]} in
+    let args = Args.{test_arguments with includes; check= true; files= [File fullfile]} in
     let warnings =
       Driver.Cli.driver args |> CCList.concat_map (function Args.Warnings warnings -> warnings | _ -> [])
     in
@@ -591,7 +594,7 @@ module PassesTest = struct
   let show o = match o with Args.Prog s -> s | _ -> ""
 
   let process (fullfile : string) : string =
-    let args = Args.{default_arguments with dprog= true; files= [File fullfile]} in
+    let args = Args.{test_arguments with dprog= true; files= [File fullfile]} in
     Driver.Cli.driver args |> CCList.map show |> String.concat "\n"
 
   let run (file : string) context =
@@ -619,7 +622,7 @@ module RandomCompileTest = struct
     if runInDir dir cmd <> 0 then assert_failure ("Failed to compile " ^ file)
 
   let generateCPP (filename : string) (output : string) : unit =
-    let args = Args.{default_arguments with files= [File filename]; code= CppCode; output= Some output} in
+    let args = Args.{test_arguments with files= [File filename]; code= CppCode; output= Some output} in
     let seed = Hashtbl.hash filename in
     let code = RandProg.run (seed + 1) in
     write filename code ;
@@ -653,7 +656,7 @@ module TableRegressionTest = struct
     let output = Filename.concat dir "tables_regression" in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; code= CppCode
         ; output= Some output
@@ -687,7 +690,7 @@ module TableRegressionTest = struct
     let output = Filename.concat dir "non_finite" in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; code= CppCode
         ; output= Some output
@@ -757,7 +760,7 @@ module SplitCompileTest = struct
     let () = if Sys.command ("mkdir -p " ^ outdir) <> 0 then assert_failure ("failed to create " ^ outdir) in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; code= CppCode
         ; split
@@ -811,7 +814,7 @@ module ShortenTest = struct
     let fullfile = checkFile (in_test_directory "../examples/filters/ladder.vult") in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; code= CppCode
         ; shorten= true
@@ -958,7 +961,7 @@ module CliTest = struct
   let callVultInternal (compiler : compiler) (fullfile : string) code_type =
     let dir, base = testDirFor compiler fullfile code_type in
     let basefile = Filename.concat dir base in
-    let args = Args.{default_arguments with includes; test_mode= true} in
+    let args = Args.{test_arguments with includes; test_mode= true} in
     let args, ext =
       match code_type with
       | "fixed" ->
@@ -1039,7 +1042,7 @@ module Templates = struct
       | _ ->
           [moduleName ^ ".process"]
     in
-    let args = Args.{default_arguments with includes; roots} in
+    let args = Args.{test_arguments with includes; roots} in
     let args, ext =
       match code_type with
       | "fixed" ->
@@ -1114,7 +1117,7 @@ module InterpretPerf = struct
     in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [Code ("intepret.vult", code)]
         ; eval= Some "Intepret.run()"
         ; includes= in_test_directory "perf" :: includes }
@@ -1133,7 +1136,7 @@ module Interpret = struct
     let moduleName file = Filename.basename file |> Filename.chop_extension |> String.capitalize_ascii in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; eval= Some (moduleName fullfile ^ ".main()")
         ; includes= in_test_directory "interpreter" :: includes }
@@ -1165,7 +1168,7 @@ module EvalGenericTest = struct
     let fullfile = checkFile (in_test_directory ("interpreter/" ^ file)) in
     let args =
       Args.
-        { default_arguments with
+        { test_arguments with
           files= [File fullfile]
         ; eval= Some expression
         ; includes= in_test_directory "interpreter" :: includes }
@@ -1300,7 +1303,7 @@ module SubstTest = struct
      and discarded by continuing with the original environment *)
   let test_environment_backtracking _ =
     let parsed = Pparser.Parse.parseString (Some "Guess.vult") "fun id(x) { return x; }" in
-    let env, _ = Core.Typechecking.typecheck Util.Args.default_arguments [parsed] in
+    let env, _ = Core.Typechecking.typecheck test_arguments [parsed] in
     let env, f = Core.Env.lookFunctionCall (Core.Env.enterModule env "Guess") {id= "id"; n= None; loc} loc in
     let arg_t = CCList.hd (fst f.t) in
     let guess (s : Subst.t) (make : type_ fresh) =
@@ -1367,7 +1370,7 @@ fun main() : real {
       Printf.sprintf "render(file=\"%s\", samplerate=%d, time=%f, exp=\"Test_sine.main()\")" temp_file sample_rate
         duration
     in
-    let args = Args.{default_arguments with files= [File vult_file]; render= Some render_tag} in
+    let args = Args.{test_arguments with files= [File vult_file]; render= Some render_tag} in
     (* Execute rendering *)
     let results = Driver.Cli.driver args in
     (* Check for errors first *)
@@ -1480,10 +1483,12 @@ module ToolsTest = struct
   let print_lines = String.concat "\n"
 
   let args_for (name : string) (code : string) : Args.args =
-    {Args.default_arguments with files= [Code (name, code)]; includes= []}
+    {test_arguments with files= [Code (name, code)]; includes= []}
 
   let run_tests ?(code_type = Args.NoCode) (code : string) : Args.test_result list =
-    match Driver.Cli.driver {(args_for "Unit.vult" code) with run_tests= true; code= code_type} with
+    let isWarning = function Args.Warnings _ -> true | _ -> false in
+    let results = Driver.Cli.driver {(args_for "Unit.vult" code) with run_tests= true; code= code_type} in
+    match CCList.filter (fun result -> not (isWarning result)) results with
     | [TestResults results] ->
         results
     | _ ->
@@ -1572,7 +1577,7 @@ external Sig.wave(i : int) : real|}
     let range = {|{"start":{"line":2,"column":14},"end":{"line":2,"column":15}}|} in
     let expected =
       Printf.sprintf
-        {|{"success":false,"diagnostics":[{"severity":"error","code":"type-mismatch","message":"This expression has type 'int' but 'real' was expected","hint":"Write '1' as '1.0'.","file":"Json.vult","range":%s,"fix":{"range":%s,"replacement":"1.0"}}],"tests":[],"outputs":[]}|}
+        {|{"success":false,"diagnostics":[{"severity":"error","code":"type-mismatch","message":"This expression has type 'int' but 'real' was expected","hint":"Write '1' as '1.0'.","file":"Json.vult","range":%s,"fix":{"range":%s,"replacement":"1.0"},"notes":[{"message":"The type 'real' comes from here.","file":"Json.vult","range":{"start":{"line":1,"column":10},"end":{"line":1,"column":14}}}]}],"tests":[],"outputs":[]}|}
         range range
     in
     assert_equal ~printer:Fun.id expected (Yojson.Safe.to_string report)
@@ -1640,6 +1645,47 @@ external Sig.wave(i : int) : real|}
          ; "guide_builtins" >:: test_guide_builtins ]
 end
 
+(* Programs that a wrong pass could produce *)
+module VerifyTest = struct
+  open Core.Prog
+
+  let functionWith ?(args = []) ?(return = C.void_t) (body : stmt list) : top_stmt =
+    let types = CCList.map (fun (p : param) -> p.t) args in
+    let def = {name= "f"; args; t= (types, return); loc= Util.Loc.default; tags= []; info= default_info} in
+    {top= TopFunction (def, C.sblock body); loc= Util.Loc.default}
+
+  let x = C.eid "x" C.int_t
+
+  let declare = C.sdecl "x" C.int_t
+
+  let run (expected : string list) (body : top_stmt) _ =
+    let problems = CCList.map (fun (p : Core.Verify.problem) -> p.msg) (Core.Verify.check [body]) in
+    assert_equal ~printer:(String.concat "\n") expected problems
+
+  let returned = run ["The returned value has type 'int' instead of 'real'"]
+
+  let get () =
+    "verify"
+    >::: [ "valid" >:: run [] (functionWith ~return:C.int_t [declare; C.sreturn (C.eadd x (C.eint 1))])
+         ; "nested_declaration" >:: run [] (functionWith [declare; C.sblock [declare]])
+         ; "return" >:: returned (functionWith ~return:C.real_t [C.sreturn (C.eint 1)])
+         ; "undeclared"
+           >:: run ["The variable 'x' is not declared"] (functionWith [C.sbind (C.lid "x" C.int_t) (C.eint 1)])
+         ; "out_of_scope"
+           >:: run ["The variable 'x' is not declared"]
+                 (functionWith [C.sblock [declare]; C.sbind (C.lid "x" C.int_t) (C.eint 1)])
+         ; "declared_twice" >:: run ["The variable 'x' is already declared"] (functionWith [declare; declare])
+         ; "bool_in_arithmetic"
+           >:: run
+                 ["The second operand of '+' has type 'bool' instead of 'int'"]
+                 (functionWith [declare; C.sbind_wild (C.eadd x (C.ebool true))])
+         ; "unknown_function"
+           >:: run ["The function 'g' is not declared"] (functionWith [C.sbind_wild (C.ecall "g" [] C.int_t)])
+         ; "arity"
+           >:: run ["'f' has 1 arguments instead of 0"] (functionWith [declare; C.sbind_wild (C.ecall "f" [x] C.int_t)])
+         ]
+end
+
 let suite =
   "vult"
   >::: [ ErrorTest.get errors_files
@@ -1680,7 +1726,8 @@ let suite =
        ; EvalGenericTest.get ()
        ; RenderTest.get ()
        ; LspTest.get ()
-       ; ToolsTest.get () ]
+       ; ToolsTest.get ()
+       ; VerifyTest.get () ]
 
 let () =
   let _ = run_test_tt_main suite in

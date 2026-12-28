@@ -1,18 +1,5 @@
 
 
--- Core runtime functions
-local function copy(x)
-    if type(x) == "cdata" then
-        local ffi = require("ffi")
-        local r = ffi.new("double[?]", ffi.sizeof(x) / 8)
-        ffi.copy(r, x, ffi.sizeof(x))
-        return r
-    elseif type(x) ~= "table" then return x end
-    local r = {}
-    for k, v in pairs(x) do r[k] = copy(v) end
-    return r
-end
-
 function Multi_return_foo_type_alloc()
    local _ctx = {};
    _ctx.Multi_return_foo_ret_0 = 0.0
@@ -47,7 +34,7 @@ end
 function Multi_return_bar(_ctx)
    Multi_return_foo(_ctx.inst_16585, 1)
    local x = { _ctx.inst_16585.Multi_return_foo_ret_0, _ctx.inst_16585.Multi_return_foo_ret_1 }
-   _ctx.Multi_return_bar_ret_0 = copy(x[1])
+   _ctx.Multi_return_bar_ret_0 = x[1]
    _ctx.Multi_return_bar_ret_1 = x[2]
    return 
 end

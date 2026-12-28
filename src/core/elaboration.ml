@@ -484,6 +484,7 @@ module Make (T : TYPECHECKER) = struct
       ; in_progress= StrMap.add signature false state.in_progress }
     in
     let env, body = stmt_with_type_substitution env type_substitution_map fresh_ret_type generic_func.body in
+    Returns.check env fresh_ret_type generic_func.body generic_func.loc ;
     let resolved_substitution_map =
       CCList.map (fun (name, t) -> (name, Subst.zonk env.subst t)) type_substitution_map
     in

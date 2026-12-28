@@ -228,9 +228,7 @@ let failOnErrors results =
   List.iter (function Args.Errors errors -> assert_failure (Error.reportErrors errors) | _ -> ()) results
 
 let interpret (file : string) (c : call) : string =
-  let args =
-    Args.{default_arguments with files= [File file]; eval= Some (moduleName file ^ "." ^ showCall c); includes}
-  in
+  let args = Args.{test_arguments with files= [File file]; eval= Some (moduleName file ^ "." ^ showCall c); includes} in
   let results = Driver.Cli.driver args in
   failOnErrors results ;
   match List.find_map (function Args.EvalResult v -> Some v | _ -> None) results with
@@ -264,7 +262,7 @@ let generate backend (file : string) (output : string) =
         (ZigCode, Float)
   in
   let args =
-    Args.{default_arguments with files= [File file]; code; real; output= Some output; force_write= true; includes}
+    Args.{test_arguments with files= [File file]; code; real; output= Some output; force_write= true; includes}
   in
   (* the snapshot tests shorten the literals, here they need all the digits *)
   let reduce_precision = !Vfloat.reduce_precision in

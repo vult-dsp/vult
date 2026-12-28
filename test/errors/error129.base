@@ -1,0 +1,19 @@
+This function returns a value of type 'real', but it can end without returning one. Add a return at the end of the function.
+enum mode { Low, High }
+fun missingElse(x : bool) : real { if (x) { return 1.0; } }
+    ^^^^^^^^^^^
+
+This function returns a value of type 'real', but it can end without returning one. Add a return at the end of the function.
+fun missingElse(x : bool) : real { if (x) { return 1.0; } }
+fun missingValue(m : mode) : real { match (m) { Low -> { return 1.0; } } }
+    ^^^^^^^^^^^^
+
+This function returns a value of type 'real', but it can end without returning one. Add a return at the end of the function.
+fun missingValue(m : mode) : real { match (m) { Low -> { return 1.0; } } }
+fun missingCase(x : int) { match (x) { 1 -> return 1.0; 2 -> return 2.0; } }
+    ^^^^^^^^^^^
+
+This function returns a value of type 'int', but it can end without returning one. Add a return at the end of the function.
+fun missingCase(x : int) { match (x) { 1 -> return 1.0; 2 -> return 2.0; } }
+fun loop(x : int) { iter (i, x) { return i; } }
+    ^^^^

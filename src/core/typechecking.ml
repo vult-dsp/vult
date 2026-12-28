@@ -35,22 +35,6 @@ let constant_context = {Env.in_constant= true; in_generic_arg= false}
 
 let generic_arg_context = {Env.in_constant= false; in_generic_arg= true}
 
-(* Check if a syntax statement contains a return statement *)
-let rec syntax_has_return (stmt : Syntax.stmt) : bool =
-  match stmt.s with
-  | SStmtReturn _ ->
-      true
-  | SStmtBlock stmts ->
-      CCList.exists syntax_has_return stmts
-  | SStmtIf (_, then_stmt, else_opt) ->
-      syntax_has_return then_stmt || Option.fold ~none:false ~some:syntax_has_return else_opt
-  | SStmtWhile (_, body) | SStmtIter {body; _} ->
-      syntax_has_return body
-  | SStmtMatch {first_case; other_cases; _} ->
-      CCList.exists (fun (_, case) -> syntax_has_return case) (first_case :: other_cases)
-  | SStmtError | SStmtVal _ | SStmtMem _ | SStmtBind _ ->
-      false
-
 (* The type with the bindings of its variables followed *)
 let resolve (env : env) (t : type_) : type_ = Subst.walk env.subst t
 
@@ -198,6 +182,16 @@ let operandsHint (operands : exp list) : mismatch_hint =
   | _ ->
       None
 
+(* Points to the code that decided the expected type, unless it is in the line of the error *)
+let originNotes (env : env) (expected : type_) (loc : Loc.t) : Error.note list =
+  let t = resolve env expected in
+  let is_same_line = Loc.line t.loc = Loc.line loc && String.equal (Loc.file t.loc) (Loc.file loc) in
+  match t.tx with
+  | (TEId _ | TEComposed _) when t.loc != Loc.default && not is_same_line ->
+      [{note_loc= t.loc; note= Printf.sprintf "The type '%s' comes from here." (Pla.print (printType env t))}]
+  | TEId _ | TEComposed _ | TENoReturn _ | TEUnbound _ | TESize _ | TEOption _ | TEFunction _ ->
+      []
+
 (* Unifies [t1] (the expected type) with [t2] (the type found at [loc]), raising an error if they
    do not match. When [t2] belongs to a tuple literal, [elem_locs] holds the locations of its
    elements, which are used to point at the offending element. *)
@@ -215,7 +209,7 @@ let unifyRaise ?(bind = false) ?(elem_locs = []) ?(hint = noHint) (env : env) (l
     | env, TypeMismatch ->
         let message = typeMismatchMessage env t1 t2 in
         let advice = hint env ~expected:t1 ~got:t2 in
-        Error.raiseError ~code:TypeMismatch ?advice message loc
+        Error.raiseError ~code:TypeMismatch ?advice ~notes:(originNotes env t1 loc) message loc
     | _, TupleSizeMismatch {expected; got} ->
         let msg = Pla.print {%pla|This expression has <#got#i> elements but <#expected#i> were expected|} in
         Error.raiseError msg loc
@@ -343,9 +337,37 @@ let checkOrderedOperands (env : env) (op : string) (e1 : exp) (e2 : exp) (loc : 
   | _ ->
       ()
 
-let applyFunction ?(hint = conversionHint) (env : env) loc (args_t_in : type_ list) (ret : type_) (args_in : exp list) :
-    env * type_ =
-  let rec loop env (args_t : type_ list) args =
+(* The position of the argument that has to be exchanged with the one at [index] for the call to be
+   correct. The call is checked again with each exchange. *)
+let findSwappedArgument (env : env) (params : type_ list) (args : exp list) (index : int) : int option =
+  let types = CCList.map (fun (e : exp) -> e.t) args in
+  let exchange other =
+    CCList.mapi
+      (fun i t -> if i = index then CCList.nth types other else if i = other then CCList.nth types index else t)
+      types
+  in
+  let unifyNext env param t = Option.bind env (fun env -> unify env param t) in
+  let isCorrect other =
+    other <> index && Option.is_some (CCList.fold_left2 unifyNext (Some env) params (exchange other))
+  in
+  if CCList.compare_lengths params types <> 0 then None
+  else CCList.find_opt isCorrect (CCList.init (CCList.length types) Fun.id)
+
+(* The conversion of an argument is only suggested if exchanging it with another one is not enough *)
+let argumentHint (start : env) (params : type_ list) (args : exp list) (index : int) (arg : exp) : mismatch_hint =
+ fun env ~expected ~got ->
+  match findSwappedArgument start params args index with
+  | Some other ->
+      let first, second = (min index other + 1, max index other + 1) in
+      Some (Error.advice (Printf.sprintf "The arguments %i and %i of the call seem to be swapped." first second))
+  | None ->
+      conversionHint arg env ~expected ~got
+
+let applyFunction ?(hint : mismatch_hint option) (env : env) loc (args_t_in : type_ list) (ret : type_)
+    (args_in : exp list) : env * type_ =
+  let start = env in
+  let hintOf index arg = Option.value ~default:(argumentHint start args_t_in args_in index arg) hint in
+  let rec loop env index (args_t : type_ list) args =
     match (args_t, args) with
     | [], _ :: _ ->
         let required_n = CCList.length args_t_in in
@@ -362,10 +384,10 @@ let applyFunction ?(hint = conversionHint) (env : env) loc (args_t_in : type_ li
     | [], [] ->
         (env, ret)
     | h :: args_t, (ht : exp) :: args ->
-        let env = unifyRaise ~hint:(hint ht) env ht.loc h ht.t in
-        loop env args_t args
+        let env = unifyRaise ~hint:(hintOf index ht) env ht.loc h ht.t in
+        loop env (index + 1) args_t args
   in
-  loop env args_t_in args_in
+  loop env 0 args_t_in args_in
 
 let rec markExpMutable (env : env) (exp : exp) loc : env =
   match exp.e with
@@ -494,7 +516,7 @@ let rec addContextArg (env : env) instance (f : Env.f) args loc =
           let env = unifyFreshRaise env index.loc (C.int ~loc:Loc.default) index.t in
           let env, t = Env.fresh env (C.array ~loc fctx_t) in
           let env = Env.addVar env name t Env.LocalInst loc in
-          let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t= fctx_t} in
+          let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t} in
           let e = {e= EIndex {e; index}; loc; t= fctx_t} in
           let env = if is_ctx_mutable then markExpMutable env e loc else env in
           (env, e :: args) )
@@ -642,8 +664,10 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       (env, {e= EReal (float_of_string value); t; loc})
   | {e= SEFixed value; loc} ->
       let env, t = Env.fresh env (C.fix16 ~loc) in
-      let value = String.sub value 0 (String.length value - 1) in
-      (env, {e= EFixed (float_of_string value); t; loc})
+      let value = float_of_string (String.sub value 0 (String.length value - 1)) in
+      (* 32768.0x is only valid when it is negated, which the generators check *)
+      if value > 32768.0 then Error.raiseError (Error.fixedOutOfRange value) loc ;
+      (env, {e= EFixed value; t; loc})
   | {e= SEString value; loc} ->
       let env, t = Env.fresh env (C.string ~loc) in
       (env, {e= EString value; t; loc})
@@ -759,7 +783,7 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       let env, f = if context.in_constant then Env.lookOperatorInModule env op else Env.lookOperator env op in
       let args_t, ret = f.t in
       let operands = [e1; e2] in
-      let env, t = applyFunction ~hint:(fun _ -> operandsHint operands) env e.loc args_t ret operands in
+      let env, t = applyFunction ~hint:(operandsHint operands) env e.loc args_t ret operands in
       (env, {e= EOp (op, e1, e2); t; loc})
   | {e= SEUnOp (op, e); loc} ->
       let env, e = exp ~context env e in
@@ -1388,7 +1412,7 @@ and declareUnknown (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind
 and condition (env : env) (s : Syntax.stmt) (cond : Syntax.exp) : env * exp option =
   skipUnknown env s (fun env ->
       let env, cond = exp env cond in
-      (unifyFreshExpRaise env (C.bool ~loc:s.loc) cond, cond) )
+      (unifyFreshExpRaise env (C.bool ~loc:cond.loc) cond, cond) )
 
 and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)
     (s : Syntax.stmt) : env * stmt list =
@@ -1575,7 +1599,7 @@ let reportReturnTypeMismatch (env : env) is_placeholder loc (specified_ret : typ
   | Some t, _ ->
       (* A placeholder function has no body to return from, and a unit function has nothing to return *)
       let returns_unit = match (resolve env t).tx with TEId {id= "unit"; n= None; _} -> true | _ -> false in
-      if (not is_placeholder) && (not returns_unit) && not (syntax_has_return body) then
+      if (not is_placeholder) && (not returns_unit) && not (Returns.contains body) then
         let t = Pla.print (printType env t) in
         Error.raiseError ("This function is expected to have type '" ^ t ^ "' but nothing was returned.") loc
       else env
@@ -1597,16 +1621,93 @@ let function_body (env : env) (ret : type_) (def : Syntax.function_def) (specifi
   let incomplete = Env.isIncomplete env in
   let env = if incomplete && not (hasCompleteSignature def) then Env.addUnknownDeclarations env [def.name] else env in
   let is_placeholder = Ptags.has def.tags "placeholder" in
-  let checkReturn env = (reportReturnTypeMismatch env is_placeholder def.loc specified_ret def.body ret, ()) in
+  let checkReturn env =
+    let env = reportReturnTypeMismatch env is_placeholder def.loc specified_ret def.body ret in
+    Returns.check env ret def.body def.loc ; (env, ())
+  in
   let env = if incomplete then env else fst (Env.attempt env checkReturn) in
   (Env.setIncomplete env (outer_incomplete || Env.isIncomplete env), body)
 
-let rec function_def (iargs : Args.args) (env : env) (def : Syntax.function_def) : env * (function_def * stmt) =
+(* The result of checking the arguments and the body of a function *)
+type checked_function = {env: env; path: path; args: arg list; t: fun_type; body: stmt list}
+
+let checkFunction (env : env) (def : Syntax.function_def) (args : Syntax.arg list) : checked_function =
   let env, specified_ret = getReturnType env def.t in
   let env, ret = bodyReturnType env specified_ret def.loc in
-  let env, args = convertArguments env def.args in
+  let env, args = convertArguments env args in
   let env, path, t = Env.enterFunction env def.name args ret def.loc in
   let env, body = function_body env ret def specified_ret in
+  {env; path; args; t; body}
+
+(* {1 Wrong use of an argument}
+
+   The type of an argument that is not declared is the one of its first use, so when that use is the wrong
+   one, all the others are reported. If declaring the argument with other type leaves a single error, that
+   is the one to correct. *)
+
+let errorsIn (start : env) (checked : checked_function) : Error.t list =
+  match (start.recovery, checked.env.recovery) with
+  | Some before, Some after ->
+      Recovery.errorsSince before after
+  | (Some _ | None), _ ->
+      []
+
+let addNote (note : Error.note) (error : Error.t) : Error.t =
+  match error with
+  | PointedError (loc, problem) ->
+      PointedError (loc, {problem with notes= [note]})
+  | SimpleError _ ->
+      error
+
+let isTypeMismatch (error : Error.t) : bool =
+  match error with PointedError (_, {code= TypeMismatch; _}) -> true | PointedError _ | SimpleError _ -> false
+
+let countUnknownVariables (env : env) : int =
+  match env.recovery with Some r -> Recovery.Set.cardinal r.variables | None -> 0
+
+let canSuggest (env : env) : bool = Option.fold ~none:false ~some:Recovery.canSuggest env.recovery
+
+let alternative_types = ["real"; "int"; "fix16"; "bool"]
+
+(* The arguments with one of the undeclared ones given each of the alternative types *)
+let alternativeArguments (args : Syntax.arg list) : (string * string * Syntax.arg list) list =
+  let declare name type_name (arg : Syntax.arg) : Syntax.arg =
+    match arg with
+    | arg_name, None, loc when String.equal arg_name name ->
+        (name, Some {t= STId {id= type_name; n= None; loc}; loc}, loc)
+    | _ ->
+        arg
+  in
+  let undeclared = CCList.filter_map (fun (name, t, _) -> if Option.is_none t then Some name else None) args in
+  CCList.product
+    (fun name type_name -> (name, type_name, CCList.map (declare name type_name) args))
+    undeclared alternative_types
+
+(* Checking a statement with unknown variables is skipped, so an alternative that makes more variables
+   unknown could only be hiding the errors *)
+let blameWrongUse (start : env) (def : Syntax.function_def) (checked : checked_function) : checked_function =
+  let try_alternative first_error (name, type_name, args) =
+    let alternative = checkFunction start def args in
+    match (errorsIn start alternative, first_error, alternative.env.recovery) with
+    | [error], Error.PointedError (note_loc, _), Some recovery
+      when isTypeMismatch error && countUnknownVariables alternative.env <= countUnknownVariables checked.env ->
+        let note =
+          Printf.sprintf "This is the only error if '%s' is '%s', the type that is needed here." name type_name
+        in
+        let error = addNote {note_loc; note} error in
+        let recovery = Recovery.replaceLast recovery error in
+        Some {alternative with env= {alternative.env with recovery= Some recovery}}
+    | _ ->
+        None
+  in
+  match CCList.rev (errorsIn start checked) with
+  | first_error :: _ :: _ as errors when CCList.for_all isTypeMismatch errors && canSuggest start ->
+      Option.value ~default:checked (CCList.find_map (try_alternative first_error) (alternativeArguments def.args))
+  | _ ->
+      checked
+
+let rec function_def (iargs : Args.args) (env : env) (def : Syntax.function_def) : env * (function_def * stmt) =
+  let {env; path; args; t; body} = blameWrongUse env def (checkFunction env def def.args) in
   let env = if isStub def.body then env else Env.reportUnusedArguments env in
   let env = Env.exitFunction env in
   let next = addGeneratedFunctions def.tags def.name def.next in
@@ -2262,5 +2363,6 @@ let typecheck_and_elaborate (iargs : Args.args) (parsed : Parse.parsed_file list
   in
   (* Checked again to include the specializations of the generic functions *)
   let env = Env.addWarnings env (Lint.checkIndices env.subst elaborated) in
+  let env = Env.addWarnings env (Util.Profile.time "Typechecking: ranges" (fun () -> Ranges.check elaborated)) in
   let types = createTypes env in
   (env, types @ elaborated)

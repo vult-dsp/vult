@@ -43,6 +43,26 @@ let push_string = "push_string"
 
 let search_field_name = "search_field_name"
 
+let search_type_description = "search_type_description"
+
+(* The functions of the runtime that the serializers call. They are not declared in the program. *)
+let runtime_functions =
+  [ push_block_header
+  ; push_array
+  ; update_size
+  ; push_int
+  ; push_float
+  ; push_string
+  ; search_field_name
+  ; search_type_description
+  ; "serialize_type_descr"
+  ; "first_array_element"
+  ; "next_object"
+  ; "get_array_count"
+  ; "deserialize_int"
+  ; "deserialize_float"
+  ; "deserialize_string" ]
+
 let rec getTypeDep (t : type_) =
   match t with
   | {t= TStruct {path; _}; _} ->
@@ -282,7 +302,7 @@ let callPush push this_type member t loc =
   { s=
       StmtBind
         ( {l= LId "index"; loc; t= C.int_t}
-        , {e= ECall {path= push; args= [buffer; index; {e= EMember (ectx, member); t; loc}]}; t= C.void_t; loc} )
+        , {e= ECall {path= push; args= [buffer; index; {e= EMember (ectx, member); t; loc}]}; t= C.int_t; loc} )
   ; loc }
 
 let createSerializer table saved (stmt : top_stmt) =
@@ -302,7 +322,7 @@ let createSerializer table saved (stmt : top_stmt) =
         let start_decl = C.sdecl "start" C.int_t in
         let start_bind = C.sbind (C.lid "start" C.int_t) index in
         (* push the object header *)
-        let push_block_header = C.sbind lindex (C.ecall push_block_header [buffer; index] C.void_t) in
+        let push_block_header = C.sbind lindex (C.ecall push_block_header [buffer; index] C.int_t) in
         (* call serialization for each member *)
         let member_stmts =
           let tick = ref 0 in
@@ -330,12 +350,12 @@ let createSerializer table saved (stmt : top_stmt) =
                   let update_array =
                     C.sbind_wild (C.ecall "update_size" [buffer; start_exp; C.esub index start_exp] C.void_t)
                   in
-                  let push_array = C.sbind lindex (C.ecall push_array [buffer; index; C.eint size] C.void_t) in
+                  let push_array = C.sbind lindex (C.ecall push_array [buffer; index; C.eint size] C.int_t) in
                   let call =
                     C.sbind lindex
                       (C.ecall (elementSerializer elem)
                          [buffer; index; C.eindex (C.emember (C.eid "_ctx" this_type) m.name m.t) iter_exp elem_t]
-                         C.void_t )
+                         C.int_t )
                   in
                   let body = {s= StmtBlock [call; iter_incr]; loc} in
                   let loop = {s= StmtWhile (C.elt iter_exp (C.eint size), body); loc} in
@@ -364,12 +384,12 @@ let createSerializer table saved (stmt : top_stmt) =
                     C.sbind_wild (C.ecall "update_size" [buffer; start_exp; C.esub index start_exp] C.void_t)
                   in
                   (* push_array with runtime size *)
-                  let push_array_stmt = C.sbind lindex (C.ecall push_array [buffer; index; size_exp] C.void_t) in
+                  let push_array_stmt = C.sbind lindex (C.ecall push_array [buffer; index; size_exp] C.int_t) in
                   let call =
                     C.sbind lindex
                       (C.ecall (elementSerializer elem)
                          [buffer; index; C.ecall "list_get" [list_member; iter_exp] elem_t]
-                         C.void_t )
+                         C.int_t )
                   in
                   let body = {s= StmtBlock [call; iter_incr]; loc} in
                   let loop = {s= StmtWhile (C.elt iter_exp size_exp, body); loc} in
@@ -472,7 +492,7 @@ let createDeserializer saved (stmt : top_stmt) =
                   let decl = C.sdecl field_descr typedescr_type in
                   let search_type =
                     C.sbind (C.lid field_descr typedescr_type)
-                      (C.ecall "search_type_description" [buffer; structNameExp path loc] typedescr_type)
+                      (C.ecall search_type_description [buffer; structNameExp path loc] typedescr_type)
                   in
                   let call_deserializer =
                     C.sbind_wild
@@ -491,7 +511,7 @@ let createDeserializer saved (stmt : top_stmt) =
                   let call_deserializer =
                     C.sbind
                       (C.lindex (C.lmember lctx name t) iter_id at)
-                      (C.ecall (scalarDeserializer scalar) [buffer; field_index] C.void_t)
+                      (C.ecall (scalarDeserializer scalar) [buffer; field_index] at)
                   in
                   let skip_size =
                     C.sbind (C.lid "field_index" C.int_t) (C.ecall "first_array_element" [buffer; field_index] C.int_t)
@@ -513,7 +533,7 @@ let createDeserializer saved (stmt : top_stmt) =
                   let decl = C.sdecl field_descr typedescr_type in
                   let search_type =
                     C.sbind (C.lid field_descr typedescr_type)
-                      (C.ecall "search_type_description" [buffer; structNameExp elem_path loc] typedescr_type)
+                      (C.ecall search_type_description [buffer; structNameExp elem_path loc] typedescr_type)
                   in
                   let iter_name = "i_" ^ string_of_int !tick in
                   let () = incr tick in
@@ -592,7 +612,7 @@ let createDeserializer saved (stmt : top_stmt) =
                   let decl = C.sdecl field_descr typedescr_type in
                   let search_type =
                     C.sbind (C.lid field_descr typedescr_type)
-                      (C.ecall "search_type_description" [buffer; structNameExp elem_path loc] typedescr_type)
+                      (C.ecall search_type_description [buffer; structNameExp elem_path loc] typedescr_type)
                   in
                   let iter_name = "i_" ^ string_of_int !tick in
                   let () = incr tick in

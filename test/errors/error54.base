@@ -2,3 +2,6 @@ This expression has type 'bool' but 'int' was expected
 fun main() : int {
   return scale(true, 3);
                ^^^^
+Note: line 3: The type 'int' comes from here.
+fun scale('factor : int, x : int) : int {
+                    ^^^

@@ -36,6 +36,7 @@ type code =
   | UnknownAttribute
   | MemoryReset
   | IndexOutOfRange
+  | MissingReturn
   | Other
 
 (** The replacement of a piece of code that corrects a problem *)
@@ -44,7 +45,10 @@ type fix = {fix_loc: Loc.t; replacement: string}
 (** A sentence that tells how to correct a problem and, when it is known, the exact change *)
 type advice = {hint: string; fix: fix option}
 
-type problem = {msg: string; code: code; advice: advice option}
+(** Another place in the code that helps to understand a problem *)
+type note = {note_loc: Loc.t; note: string}
+
+type problem = {msg: string; code: code; advice: advice option; notes: note list}
 
 type t = PointedError of Loc.t * problem | SimpleError of string
 
@@ -75,6 +79,8 @@ let codeName (code : code) : string =
       "memory-reset"
   | IndexOutOfRange ->
       "index-out-of-range"
+  | MissingReturn ->
+      "missing-return"
   | Other ->
       "other"
 
@@ -148,6 +154,18 @@ let getErrorLines (reader : reader) (location : Loc.t) : string =
   in
   CCString.replace ~sub:"\t" ~by:" " result
 
+(** The notes of a problem, each with the line of code it refers to *)
+let reportNotes ~(show_file : bool) (reader : reader) (problem : problem) : string =
+  let report {note_loc; note} =
+    let header =
+      if show_file then locationMessage "Note" note_loc else Printf.sprintf "Note: line %i: " (Loc.line note_loc)
+    in
+    let lines = getErrorLines reader note_loc in
+    let line = match String.rindex_opt lines '\n' with Some i -> CCString.drop (i + 1) lines | None -> lines in
+    header ^ note ^ "\n" ^ errorLocationIndicator line note_loc
+  in
+  String.concat "" (CCList.map report problem.notes)
+
 (** Takes an error and the lines of the code and returns an error message *)
 let reportErrorString (reader : reader) (error : t) : string =
   match error with
@@ -158,7 +176,7 @@ let reportErrorString (reader : reader) (error : t) : string =
       let loc = errorLocationMessage location in
       let line = getErrorLines reader location in
       let indicator = errorLocationIndicator line location in
-      loc ^ msg ^ "\n" ^ indicator
+      loc ^ msg ^ "\n" ^ indicator ^ reportNotes ~show_file:true reader problem
 
 let reportErrors (errors : t list) : string =
   CCList.map (reportErrorString (sourceReader ())) errors |> String.concat "\n"
@@ -167,7 +185,7 @@ let reportWarningString (reader : reader) (warning : warning) : string =
   let loc = locationMessage "Warning" warning.loc in
   let line = getErrorLines reader warning.loc in
   let indicator = errorLocationIndicator line warning.loc in
-  loc ^ fullMessage warning.problem ^ "\n" ^ indicator
+  loc ^ fullMessage warning.problem ^ "\n" ^ indicator ^ reportNotes ~show_file:true reader warning.problem
 
 let reportWarnings (warnings : warning list) : string =
   CCList.map (reportWarningString (sourceReader ())) warnings |> String.concat "\n"
@@ -180,7 +198,7 @@ let reportErrorStringNoLoc (reader : reader) (error : t) : string * string * int
       let col_start = Loc.startColumn location in
       let line = getErrorLines reader location in
       let indicator = errorLocationIndicator line location in
-      let full_msg = msg ^ "\n" ^ indicator in
+      let full_msg = msg ^ "\n" ^ indicator ^ reportNotes ~show_file:false reader problem in
       (full_msg, Loc.file location, Loc.line location, col_start)
   | SimpleError msg ->
       (msg, "-", 0, 0)
@@ -208,15 +226,19 @@ let joinErrorOptions : t list option -> t list option -> t list option =
 (** Joins a list of optional errors *)
 let joinErrorOptionsList : t list option list -> t list option = CCList.fold_left joinErrorOptions None
 
-let makeError ?(code = Other) ?(advice : advice option) (msg : string) (loc : Loc.t) : t =
-  PointedError (loc, {msg; code; advice})
+let makeError ?(code = Other) ?(advice : advice option) ?(notes = []) (msg : string) (loc : Loc.t) : t =
+  PointedError (loc, {msg; code; advice; notes})
 
 let syntaxError ?(advice : advice option) ((loc, msg) : Loc.t * string) : t = makeError ~code:Syntax ?advice msg loc
 
 let makeWarning ?(advice : advice option) (code : code) (msg : string) (loc : Loc.t) : warning =
-  {loc; problem= {msg; code; advice}}
+  {loc; problem= {msg; code; advice; notes= []}}
 
-let raiseError ?(code : code option) ?(advice : advice option) (msg : string) (loc : Loc.t) =
-  raise (Errors [makeError ?code ?advice msg loc])
+let fixedOutOfRange (value : float) : string =
+  Printf.sprintf "Value '%f' is out of range for fixed-point numbers. Must be between -32768 and 32767" value
+
+let raiseError ?(code : code option) ?(advice : advice option) ?(notes : note list option) (msg : string) (loc : Loc.t)
+    =
+  raise (Errors [makeError ?code ?advice ?notes msg loc])
 
 let raiseErrorMsg (msg : string) = raise (Errors [SimpleError msg])

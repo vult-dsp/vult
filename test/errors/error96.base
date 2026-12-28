@@ -2,3 +2,6 @@ This expression has type 'Error96.light' but 'Error96.color' was expected
   val on = isOn(b);
   return code(b);
               ^
+Note: line 4: The type 'Error96.color' comes from here.
+fun code(c : color) : int { return int(c); }
+             ^^^^^
