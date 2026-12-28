@@ -29,8 +29,8 @@
    - The other functions can change the records and arrays they receive: [signatures] tells which of
      their arguments.
 
-   Both are the smallest set of facts that is closed under the calls between the functions: they start
-   from an assumption and are refined until nothing changes. *)
+   Both follow the calls between the functions: a function is not pure if it calls one that is not, and it
+   changes an argument if it gives it to a function that changes it. *)
 
 open Prog
 open Analysis
@@ -140,20 +140,26 @@ let pureFunctions (prog : prog) : pure_functions =
             None )
       prog
   in
-  let rec refine candidates =
-    let candidates' =
-      CCList.fold_left
-        (fun result (name, body) ->
-          if
-            Set.mem name candidates
-            && Set.for_all (fun call -> pure_builtin call || Set.mem call candidates) (calls_stmt Set.empty body)
-          then Set.add name result
-          else result )
-        Set.empty definitions
+  let calls = CCList.map (fun (name, body) -> (name, calls_stmt Set.empty body)) definitions in
+  let names = Set.of_list (CCList.map fst definitions) in
+  let callers =
+    let add caller callee callers =
+      Map.add callee (caller :: Option.value ~default:[] (Map.find_opt callee callers)) callers
     in
-    if Set.equal candidates candidates' then candidates else refine candidates'
+    CCList.fold_left (fun callers (caller, calls) -> Set.fold (add caller) calls callers) Map.empty calls
   in
-  refine (CCList.fold_left (fun names (name, _) -> Set.add name names) Set.empty definitions)
+  let hasUnknownCall (_, calls) = Set.exists (fun call -> not (pure_builtin call || Set.mem call names)) calls in
+  let rec addCallers impure pending =
+    match pending with
+    | [] ->
+        impure
+    | name :: pending when Set.mem name impure ->
+        addCallers impure pending
+    | name :: pending ->
+        addCallers (Set.add name impure) (Option.value ~default:[] (Map.find_opt name callers) @ pending)
+  in
+  let impure = addCallers Set.empty (CCList.map fst (CCList.filter hasUnknownCall calls)) in
+  Set.diff names impure
 
 (** Whether evaluating the expression has no effects, and gives the same value each time *)
 let rec isPure (pure_functions : pure_functions) (e : exp) : bool =
@@ -172,6 +178,10 @@ let rec isPure (pure_functions : pure_functions) (e : exp) : bool =
       CCList.for_all (fun (_, e) -> isPure pure_functions e) elems
   | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
       true
+
+(** Whether all the functions that the statement calls are pure *)
+let callsOnlyPure (pure_functions : pure_functions) (s : stmt) : bool =
+  Set.for_all (fun call -> pure_builtin call || Set.mem call pure_functions) (calls_stmt Set.empty s)
 
 (* {1 Changed arguments} *)
 

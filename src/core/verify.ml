@@ -54,6 +54,8 @@ let report (loc : Loc.t) (msg : string) (problems : problem list) : problem list
 
 let printType (t : type_) : string = Pla.print (Print.print_type_ t)
 
+(* The descriptions of the values are lazy because they are only used in the errors *)
+
 (* {1 Types} *)
 
 let rec structName (globals : globals) (name : string) : string =
@@ -94,13 +96,16 @@ let rec sameType (globals : globals) (t1 : type_) (t2 : type_) : bool =
     , _ ) ->
       false
 
-let expect (globals : globals) (loc : Loc.t) (what : string) ~(expected : type_) ~(got : type_) problems =
+let expect (globals : globals) (loc : Loc.t) (what : string Lazy.t) ~(expected : type_) ~(got : type_) problems =
   if sameType globals expected got then problems
-  else report loc (Printf.sprintf "%s has type '%s' instead of '%s'" what (printType got) (printType expected)) problems
+  else
+    report loc
+      (Printf.sprintf "%s has type '%s' instead of '%s'" (Lazy.force what) (printType got) (printType expected))
+      problems
 
-let expectOneOf (loc : Loc.t) (what : string) (types : type_d_ list) (got : type_) problems =
+let expectOneOf (loc : Loc.t) (what : string Lazy.t) (types : type_d_ list) (got : type_) problems =
   if CCList.mem ~eq:( = ) got.t types then problems
-  else report loc (Printf.sprintf "%s cannot have type '%s'" what (printType got)) problems
+  else report loc (Printf.sprintf "%s cannot have type '%s'" (Lazy.force what) (printType got)) problems
 
 let numbers = [TInt; TInt16; TReal; TFix16]
 
@@ -122,17 +127,17 @@ let elementType (t : type_) : type_ option = match t.t with TArray (_, t) | TLis
 (* {1 Expressions} *)
 
 let checkElement (globals : globals) (loc : Loc.t) ~(container : type_) ~(index : type_) (t : type_) problems =
-  let problems = expect globals loc "The index" ~expected:C.int_t ~got:index problems in
+  let problems = expect globals loc (lazy "The index") ~expected:C.int_t ~got:index problems in
   match elementType container with
   | Some element ->
-      expect globals loc "The element" ~expected:element ~got:t problems
+      expect globals loc (lazy "The element") ~expected:element ~got:t problems
   | None ->
       report loc (Printf.sprintf "A value of type '%s' is indexed" (printType container)) problems
 
 let checkMember (globals : globals) (loc : Loc.t) (container : type_) (name : string) (t : type_) problems =
   match memberType globals container name with
   | Some member ->
-      expect globals loc (Printf.sprintf "The member '%s'" name) ~expected:member ~got:t problems
+      expect globals loc (lazy (Printf.sprintf "The member '%s'" name)) ~expected:member ~got:t problems
   | None ->
       report loc (Printf.sprintf "The type '%s' has no member '%s'" (printType container) name) problems
 
@@ -142,18 +147,18 @@ let checkVariable (scope : scope) (loc : Loc.t) (name : string) (t : type_) prob
   in
   match found with
   | Some expected ->
-      expect scope.globals loc (Printf.sprintf "The variable '%s'" name) ~expected ~got:t problems
+      expect scope.globals loc (lazy (Printf.sprintf "The variable '%s'" name)) ~expected ~got:t problems
   | None ->
       report loc (Printf.sprintf "The variable '%s' is not declared" name) problems
 
 let checkOperator (globals : globals) (e : exp) (op : operator) (e1 : exp) (e2 : exp) problems =
   let name = Pla.print (Print.print_operator op) in
-  let operand = Printf.sprintf "An operand of '%s'" name in
+  let operand = lazy (Printf.sprintf "An operand of '%s'" name) in
   let problems =
-    expect globals e.loc (Printf.sprintf "The second operand of '%s'" name) ~expected:e1.t ~got:e2.t problems
+    expect globals e.loc (lazy (Printf.sprintf "The second operand of '%s'" name)) ~expected:e1.t ~got:e2.t problems
   in
   let result expected problems =
-    expect globals e.loc (Printf.sprintf "The result of '%s'" name) ~expected ~got:e.t problems
+    expect globals e.loc (lazy (Printf.sprintf "The result of '%s'" name)) ~expected ~got:e.t problems
   in
   match op with
   | OpAdd ->
@@ -170,9 +175,9 @@ let checkOperator (globals : globals) (e : exp) (op : operator) (e1 : exp) (e2 :
 (* The builtin functions that work with several types are described by how their types are related *)
 let checkBuiltin (globals : globals) (e : exp) (builtin : Builtin.t) (args : exp list) problems =
   let name = Builtin.name builtin in
-  let what = Printf.sprintf "The argument of '%s'" name in
+  let what = lazy (Printf.sprintf "The argument of '%s'" name) in
   let result expected problems =
-    expect globals e.loc (Printf.sprintf "The result of '%s'" name) ~expected ~got:e.t problems
+    expect globals e.loc (lazy (Printf.sprintf "The result of '%s'" name)) ~expected ~got:e.t problems
   in
   let arity n problems =
     if CCList.length args = n then problems
@@ -202,7 +207,7 @@ let checkBuiltin (globals : globals) (e : exp) (builtin : Builtin.t) (args : exp
       problems |> arity 1 |> converted |> result C.int16_t
   (* It converts to fixed-point when the program is compiled with '-real fixed' *)
   | Real ->
-      problems |> arity 1 |> converted |> expectOneOf e.loc "The result of 'real'" fractional e.t
+      problems |> arity 1 |> converted |> expectOneOf e.loc (lazy "The result of 'real'") fractional e.t
   | String ->
       problems |> arity 1 |> converted |> result C.string_t
   | Eps | Pi | Random | Samplerate ->
@@ -226,13 +231,15 @@ let checkCall (globals : globals) (e : exp) (path : string) (args : exp list) pr
       report e.loc msg problems
   | Some def, _ ->
       let checkArgument problems (param : param) (arg : exp) =
-        let what = Printf.sprintf "The argument '%s' of '%s'" param.name path in
+        let what = lazy (Printf.sprintf "The argument '%s' of '%s'" param.name path) in
         expect globals arg.loc what ~expected:param.t ~got:arg.t problems
       in
       CCList.fold_left2 checkArgument problems def.args args
-      |> expect globals e.loc (Printf.sprintf "The result of '%s'" path) ~expected:(snd def.t) ~got:e.t
+      |> expect globals e.loc (lazy (Printf.sprintf "The result of '%s'" path)) ~expected:(snd def.t) ~got:e.t
   | None, None when String.equal path Effects.copy_name ->
-      let check problems (arg : exp) = expect globals arg.loc "The copied value" ~expected:e.t ~got:arg.t problems in
+      let check problems (arg : exp) =
+        expect globals arg.loc (lazy "The copied value") ~expected:e.t ~got:arg.t problems
+      in
       CCList.fold_left check problems args
   | None, Some builtin ->
       checkBuiltin globals e builtin args problems
@@ -246,22 +253,25 @@ let rec exp (scope : scope) (problems : problem list) (e : exp) : problem list =
   | EUnit | EEmptyValue ->
       problems
   | EBool _ ->
-      expectType "A boolean" C.bool_t problems
+      expectType (lazy "A boolean") C.bool_t problems
   | EInt _ ->
-      expectOneOf e.loc "An integer" integers e.t problems
+      expectOneOf e.loc (lazy "An integer") integers e.t problems
   | EReal _ ->
-      expectType "A real number" C.real_t problems
+      expectType (lazy "A real number") C.real_t problems
   | EFixed _ ->
-      expectType "A fixed-point number" C.fix16_t problems
+      expectType (lazy "A fixed-point number") C.fix16_t problems
   | EString _ ->
-      expectType "A string" C.string_t problems
+      expectType (lazy "A string") C.string_t problems
   | EId name ->
       checkVariable scope e.loc name e.t problems
   | EUnOp (UOpNeg, value) ->
-      exp scope problems value |> expectType "The result of '-'" value.t
-      |> expectOneOf e.loc "A negated value" numbers e.t
+      exp scope problems value
+      |> expectType (lazy "The result of '-'") value.t
+      |> expectOneOf e.loc (lazy "A negated value") numbers e.t
   | EUnOp (UOpNot, value) ->
-      exp scope problems value |> expectType "The result of 'not'" value.t |> expectType "A negated condition" C.bool_t
+      exp scope problems value
+      |> expectType (lazy "The result of 'not'") value.t
+      |> expectType (lazy "A negated condition") C.bool_t
   | EOp (op, e1, e2) ->
       let problems = exp scope (exp scope problems e1) e2 in
       checkOperator globals e op e1 e2 problems
@@ -272,7 +282,7 @@ let rec exp (scope : scope) (problems : problem list) (e : exp) : problem list =
       let problems = CCList.fold_left (exp scope) problems elems in
       let checkElems element problems =
         let check problems (elem : exp) =
-          expect globals elem.loc "An element of the array" ~expected:element ~got:elem.t problems
+          expect globals elem.loc (lazy "An element of the array") ~expected:element ~got:elem.t problems
         in
         CCList.fold_left check problems elems
       in
@@ -289,20 +299,20 @@ let rec exp (scope : scope) (problems : problem list) (e : exp) : problem list =
       checkCall globals e path args problems
   | EIf {cond; then_; else_} ->
       CCList.fold_left (exp scope) problems [cond; then_; else_]
-      |> expect globals cond.loc "The condition" ~expected:C.bool_t ~got:cond.t
-      |> expect globals then_.loc "The value of the condition" ~expected:e.t ~got:then_.t
-      |> expect globals else_.loc "The value of the condition" ~expected:e.t ~got:else_.t
+      |> expect globals cond.loc (lazy "The condition") ~expected:C.bool_t ~got:cond.t
+      |> expect globals then_.loc (lazy "The value of the condition") ~expected:e.t ~got:then_.t
+      |> expect globals else_.loc (lazy "The value of the condition") ~expected:e.t ~got:else_.t
   | ETuple elems ->
       let problems = CCList.fold_left (exp scope) problems elems in
       let t = {e.t with t= TTuple (CCList.map (fun (e : exp) -> e.t) elems)} in
-      expectType "The tuple" t problems
+      expectType (lazy "The tuple") t problems
   | EMember (container, name) ->
       exp scope problems container |> checkMember globals e.loc container.t name e.t
   | ETMember (container, index) -> (
       let problems = exp scope problems container in
       match container.t.t with
       | TTuple elems when index < CCList.length elems ->
-          expectType "The element of the tuple" (CCList.nth elems index) problems
+          expectType (lazy "The element of the tuple") (CCList.nth elems index) problems
       | _ ->
           report e.loc (Printf.sprintf "The type '%s' has no element %i" (printType container.t) index) problems )
   | ERecord {elems; _} ->
@@ -330,14 +340,14 @@ let rec lexp (scope : scope) (problems : problem list) (l : lexp) : problem list
 (* Returns the scope of the statements that follow *)
 let rec stmt ((scope, problems) : scope * problem list) (s : stmt) : scope * problem list =
   let condition problems (e : exp) =
-    expect scope.globals e.loc "The condition" ~expected:C.bool_t ~got:e.t (exp scope problems e)
+    expect scope.globals e.loc (lazy "The condition") ~expected:C.bool_t ~got:e.t (exp scope problems e)
   in
   let nested problems s = snd (stmt (scope, problems) s) in
   match s.s with
   | StmtDecl ({d= DId (name, _); t; loc}, value) ->
       let checkValue (value : exp) =
         exp scope problems value
-        |> expect scope.globals value.loc (Printf.sprintf "The value of '%s'" name) ~expected:t ~got:value.t
+        |> expect scope.globals value.loc (lazy (Printf.sprintf "The value of '%s'" name)) ~expected:t ~got:value.t
       in
       let problems = Option.fold ~none:problems ~some:checkValue value in
       let problems =
@@ -353,10 +363,10 @@ let rec stmt ((scope, problems) : scope * problem list) (s : stmt) : scope * pro
       (scope, exp scope problems value)
   | StmtBind (target, value) ->
       let problems = exp scope (lexp scope problems target) value in
-      (scope, expect scope.globals s.loc "The assigned value" ~expected:target.t ~got:value.t problems)
+      (scope, expect scope.globals s.loc (lazy "The assigned value") ~expected:target.t ~got:value.t problems)
   | StmtReturn value ->
       let problems = exp scope problems value in
-      (scope, expect scope.globals s.loc "The returned value" ~expected:scope.return ~got:value.t problems)
+      (scope, expect scope.globals s.loc (lazy "The returned value") ~expected:scope.return ~got:value.t problems)
   | StmtBlock stmts ->
       (scope, snd (CCList.fold_left stmt ({scope with block= Set.empty}, problems) stmts))
   | StmtIf (cond, then_, else_) ->
@@ -367,7 +377,7 @@ let rec stmt ((scope, problems) : scope * problem list) (s : stmt) : scope * pro
   | StmtSwitch (value, cases, default) ->
       let checkCase problems ((case : exp), body) =
         let problems =
-          expect scope.globals case.loc "The case" ~expected:value.t ~got:case.t (exp scope problems case)
+          expect scope.globals case.loc (lazy "The case") ~expected:value.t ~got:case.t (exp scope problems case)
         in
         nested problems body
       in
@@ -398,7 +408,7 @@ let topStmt (globals : globals) (problems : problem list) (s : top_stmt) : probl
       snd (stmt (scope, problems) body)
   | TopConstant (name, _, t, value, _) ->
       exp (scope C.void_t) problems value
-      |> expect globals value.loc (Printf.sprintf "The value of '%s'" name) ~expected:t ~got:value.t
+      |> expect globals value.loc (lazy (Printf.sprintf "The value of '%s'" name)) ~expected:t ~got:value.t
   | TopExternal _ | TopType _ | TopAlias _ ->
       problems
 

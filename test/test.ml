@@ -568,7 +568,14 @@ module WarningTest = struct
   let process (fullfile : string) =
     let args = Args.{test_arguments with includes; check= true; files= [File fullfile]} in
     let warnings =
-      Driver.Cli.driver args |> CCList.concat_map (function Args.Warnings warnings -> warnings | _ -> [])
+      Driver.Cli.driver args
+      |> CCList.concat_map (function
+        | Args.Warnings warnings ->
+            warnings
+        | Args.Errors errors ->
+            assert_failure (Error.reportErrors errors)
+        | _ ->
+            [] )
     in
     let show warning =
       let msg, _, line, col = Error.reportWarningStringNoLoc (Error.sourceReader ()) warning in

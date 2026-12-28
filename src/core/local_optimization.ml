@@ -124,8 +124,7 @@ let fresh_name used counter =
   loop ()
 
 let cache_after_stmt pure_functions cache (s : stmt) =
-  let calls = calls_stmt Set.empty s in
-  if Set.exists (fun call -> not (pure_builtin call || Set.mem call pure_functions)) calls then ExpMap.empty
+  if not (callsOnlyPure pure_functions s) then ExpMap.empty
   else
     let writes = match s.s with StmtBind (lhs, _) -> GetVariables.in_lexp lhs | _ -> Set.empty in
     ExpMap.filter (fun _ cached -> Set.is_empty (Set.inter writes cached.dependencies)) cache

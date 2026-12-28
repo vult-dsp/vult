@@ -210,31 +210,49 @@ let joinVariables (a : variables) (b : variables) : variables =
 let joinReachable (a : variables option) (b : variables option) : variables option =
   match (a, b) with Some a, Some b -> Some (joinVariables a b) | None, other | other, None -> other
 
-(* The variables when the condition has the given value, or nothing if it cannot have it *)
-let rec assume (variables : variables) (cond : exp) (value : bool) : variables option =
-  match (cond.e, value) with
-  | EBool b, _ ->
-      if b = value then Some variables else None
-  | EUnOp ("not", cond), _ | ECall {path= {id= "not"; n= None; _}; args= [cond]; _}, _ ->
-      assume variables cond (not value)
-  | EOp ("&&", e1, e2), true | EOp ("||", e1, e2), false ->
-      Option.bind (assume variables e1 value) (fun variables -> assume variables e2 value)
-  | EOp ("&&", e1, e2), false | EOp ("||", e1, e2), true ->
-      let second = Option.bind (assume variables e1 (not value)) (fun variables -> assume variables e2 value) in
-      joinReachable (assume variables e1 value) second
-  | EOp (op, e1, e2), _ when isInt e1.t -> (
-    match if value then Some op else opposite op with
-    | None ->
-        Some variables
-    | Some op -> (
-        let a, b = (eval variables e1, eval variables e2) in
-        match (narrow op a b, narrow (mirrored op) b a) with
-        | Some a, Some b ->
-            Some (narrowVariable (narrowVariable variables e1 a) e2 b)
-        | None, _ | _, None ->
-            None ) )
+(* The variables when a condition is true and when it is false, or nothing if it cannot have that value *)
+type outcomes = {if_true: variables option; if_false: variables option}
+
+let exchange ({if_true; if_false} : outcomes) : outcomes = {if_true= if_false; if_false= if_true}
+
+let compareOperands (variables : variables) (op : string) (e1 : exp) (e2 : exp) : variables option =
+  let a, b = (eval variables e1, eval variables e2) in
+  match (narrow op a b, narrow (mirrored op) b a) with
+  | Some a, Some b ->
+      Some (narrowVariable (narrowVariable variables e1 a) e2 b)
+  | None, _ | _, None ->
+      None
+
+(* Both outcomes are found at the same time, so each operand is visited once *)
+let rec outcomes (variables : variables) (cond : exp) : outcomes =
+  let after variables cond =
+    Option.fold ~none:{if_true= None; if_false= None} ~some:(fun variables -> outcomes variables cond) variables
+  in
+  match cond.e with
+  | EBool value ->
+      if value then {if_true= Some variables; if_false= None} else {if_true= None; if_false= Some variables}
+  | EUnOp ("not", cond) | ECall {path= {id= "not"; n= None; _}; args= [cond]; _} ->
+      exchange (outcomes variables cond)
+  | EOp ("&&", e1, e2) ->
+      let first = outcomes variables e1 in
+      let second = after first.if_true e2 in
+      {second with if_false= joinReachable first.if_false second.if_false}
+  | EOp ("||", e1, e2) ->
+      let first = outcomes variables e1 in
+      let second = after first.if_false e2 in
+      {second with if_true= joinReachable first.if_true second.if_true}
+  | EOp (op, e1, e2) when isInt e1.t ->
+      let if_false =
+        Option.fold ~none:(Some variables) ~some:(fun op -> compareOperands variables op e1 e2) (opposite op)
+      in
+      {if_true= compareOperands variables op e1 e2; if_false}
   | _ ->
-      Some variables
+      {if_true= Some variables; if_false= Some variables}
+
+(* The variables when the condition has the given value, or nothing if it cannot have it *)
+let assume (variables : variables) (cond : exp) (value : bool) : variables option =
+  let {if_true; if_false} = outcomes variables cond in
+  if value then if_true else if_false
 
 (* {1 Statements} *)
 
@@ -303,7 +321,9 @@ let rec changedByCalls (context : context) (names : Set.t) (e : exp) : Set.t =
   fst (foldMapExpChildren (fun names e -> (changedByCalls context names e, e)) names e)
 
 let forget (names : Set.t) (variables : variables) : variables =
-  Map.mapi (fun name value -> if Set.mem name names then any else value) variables
+  Set.fold
+    (fun name variables -> if Map.mem name variables then Map.add name any variables else variables)
+    names variables
 
 let assign (variables : variables) (name : string) (value : interval) : variables =
   if Map.mem name variables then Map.add name value variables else variables
@@ -344,7 +364,8 @@ let evaluate (context : context) (state : state) (e : exp) : state =
       state
   | Some variables ->
       let state = checkExp variables state e in
-      {state with reachable= Some (forget (changedByCalls context Set.empty e) variables)}
+      if Set.is_empty context.externals then state
+      else {state with reachable= Some (forget (changedByCalls context Set.empty e) variables)}
 
 let assumeIn (state : state) (cond : exp) (value : bool) : variables option =
   Option.bind state.reachable (fun variables -> assume variables cond value)

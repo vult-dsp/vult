@@ -45,54 +45,88 @@ let rec contains (s : stmt) : bool =
 
 let rec isTrue (e : exp) : bool = match e.e with SEBool value -> value | SEGroup e -> isTrue e | _ -> false
 
-(* Whether the pattern matches any value *)
-let rec isIrrefutable (p : pattern) : bool =
-  match p.p with
-  | SPWild ->
-      true
-  | SPGroup p ->
-      isIrrefutable p
-  | SPTuple patterns ->
-      CCList.for_all isIrrefutable patterns
-  | SPBool _ | SPInt _ | SPReal _ | SPFixed _ | SPString _ | SPId _ | SPMember _ ->
-      false
+(* {1 Exhaustive patterns}
+
+   The patterns are the rows of a matrix with a column for each value that is matched. The first column is
+   removed by taking, for each value it can have, the rows that accept that value. The rows cover all the
+   values if some row is left when there are no more columns. *)
+
+let rec withoutGroups (p : pattern) : pattern_d = match p.p with SPGroup p -> withoutGroups p | d -> d
 
 (* The value of an enumeration that the pattern matches *)
-let rec enumValue (p : pattern) : path option =
-  match p.p with
-  | SPGroup p ->
-      enumValue p
+let enumValue (p : pattern) : path option =
+  match withoutGroups p with
   | SPId id ->
       Some {id; n= None; loc= p.loc}
   | SPMember ({p= SPId module_name; _}, id) ->
       Some {id; n= Some module_name; loc= p.loc}
-  | SPMember _ | SPWild | SPBool _ | SPInt _ | SPReal _ | SPFixed _ | SPString _ | SPTuple _ ->
+  | SPGroup _ | SPMember _ | SPWild | SPBool _ | SPInt _ | SPReal _ | SPFixed _ | SPString _ | SPTuple _ ->
       None
 
-(* Whether the patterns include all the values of an enumeration *)
-let coversEnum (env : Env.env) (patterns : pattern list) : bool =
-  let names = CCList.filter_map enumValue patterns in
-  let isNamed name = CCList.exists (fun (p : path) -> String.equal p.id name) names in
-  let isCovered (value : Env.enum_value) =
+let boolValue (p : pattern) : bool option = match withoutGroups p with SPBool value -> Some value | _ -> None
+
+let isWild (p : pattern) : bool = match withoutGroups p with SPWild -> true | _ -> false
+
+let tupleSize (p : pattern) : int option =
+  match withoutGroups p with SPTuple elems -> Some (CCList.length elems) | _ -> None
+
+(* The rows whose first pattern accepts a value, without that pattern *)
+let accepting (matches : pattern -> bool) (rows : pattern list list) : pattern list list =
+  CCList.filter_map
+    (function first :: rest when isWild first || matches first -> Some rest | _ :: _ | [] -> None)
+    rows
+
+(* The rows with the elements of the tuples in the first column as columns *)
+let expandTuples (size : int) (rows : pattern list list) : pattern list list =
+  let expand (row : pattern list) =
+    match row with
+    | [] ->
+        None
+    | first :: rest -> (
+      match withoutGroups first with
+      | SPTuple elems ->
+          Some (elems @ rest)
+      | SPWild ->
+          Some (CCList.init size (fun _ -> {first with p= SPWild}) @ rest)
+      | _ ->
+          None )
+  in
+  CCList.filter_map expand rows
+
+(* The names of the values of the enumerations that have the value *)
+let enumerationsWith (env : Env.env) (value : path) : string list list =
+  let names (value : Env.enum_value) =
     match Env.findTypeOf env value.enum_path with
     | Some {descr= Enum members; _} ->
-        Env.Map.fold (fun name _ covered -> covered && isNamed name) true members
+        Some (Env.Map.fold (fun name _ names -> name :: names) [] members)
     | Some {descr= Simple | Record _ | Alias _; _} | None ->
-        false
+        None
   in
-  match CCList.find_map (Env.findEnumOf env) names with
-  | Some (first, others) ->
-      CCList.exists isCovered (first :: others)
-  | None ->
+  match Env.findEnumOf env value with Some (first, others) -> CCList.filter_map names (first :: others) | None -> []
+
+let rec covers (env : Env.env) (rows : pattern list list) : bool =
+  let column = CCList.filter_map CCList.head_opt rows in
+  let isNamed name p = Option.fold ~none:false ~some:(fun (v : path) -> String.equal v.id name) (enumValue p) in
+  let isBool value p = Option.equal Bool.equal (boolValue p) (Some value) in
+  let coversEach tests = CCList.for_all (fun test -> covers env (accepting test rows)) tests in
+  match (rows, column) with
+  | [], _ ->
       false
+  | _ :: _, [] ->
+      true
+  | _ :: _, _ :: _ -> (
+    match (CCList.find_map tupleSize column, CCList.find_map boolValue column, CCList.find_map enumValue column) with
+    | Some size, _, _ ->
+        covers env (expandTuples size rows)
+    | None, Some _, _ ->
+        coversEach [isBool true; isBool false]
+    | None, None, Some value ->
+        covers env (accepting isWild rows)
+        || CCList.exists (fun names -> coversEach (CCList.map isNamed names)) (enumerationsWith env value)
+    | None, None, None ->
+        covers env (accepting isWild rows) )
 
-let coversBool (patterns : pattern list) : bool =
-  let rec bool (p : pattern) = match p.p with SPGroup p -> bool p | SPBool value -> Some value | _ -> None in
-  let values = CCList.filter_map bool patterns in
-  CCList.mem true values && CCList.mem false values
-
-let isExhaustive (env : Env.env) (patterns : pattern list) : bool =
-  CCList.exists isIrrefutable patterns || coversBool patterns || coversEnum env patterns
+let isExhaustive (env : Env.env) (patterns : pattern list) : bool = covers env (CCList.map (fun p -> [p]) patterns)
 
 (** Whether every path of the statement ends in a return. A loop can run zero times, unless its
     condition is 'true'. *)

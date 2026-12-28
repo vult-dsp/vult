@@ -4,6 +4,8 @@ fun missingElse(x : bool) : real { if (x) { return 1.0; } }
 fun missingValue(m : mode) : real { match (m) { Low -> { return 1.0; } } }
 fun missingCase(x : int) { match (x) { 1 -> return 1.0; 2 -> return 2.0; } }
 fun loop(x : int) { iter (i, x) { return i; } }
+fun missingPair(m : mode, x : bool) : int { match (m, x) { (Low, _) -> return 1; (High, true) -> return 2; } }
+fun missingNumber(x : bool, y : int) : int { match (x, y) { (true, 1) -> return 1; (false, _) -> return 2; } }
 
 // All the paths return
 fun bothBranches(x : int) { if (x > 0) { return 1; } else { return 2; } }
@@ -12,3 +14,5 @@ fun allBooleans(x : bool) { match (x) { true -> return 1; false -> return 2; } }
 fun anyOther(x : int) { match (x) { 1 -> return 1.0; _ -> return 2.0; } }
 fun forever(x : bool) : real { while (true) { if (x) return 1.0; } }
 fun nothing(x : int) { val _y = x; }
+fun allPairs(m : mode, x : bool) : int { match (m, x) { (Low, true) -> return 1; (Low, false) -> return 2; (High, true) -> return 3; (High, false) -> return 4; } }
+fun somePairs(m : mode, x : bool) : int { match (m, x) { (_, true) -> return 1; (Low, _) -> return 2; (High, false) -> return 3; } }

@@ -337,6 +337,12 @@ let checkOrderedOperands (env : env) (op : string) (e1 : exp) (e2 : exp) (loc : 
   | _ ->
       ()
 
+(* The value of a literal, which ends in 'x' *)
+let fixedLiteral (text : string) : float = float_of_string (String.sub text 0 (String.length text - 1))
+
+let checkFixedRange (value : float) (loc : Loc.t) : unit =
+  if value >= 32768.0 || value < -32768.0 then Error.raiseError (Error.fixedOutOfRange value) loc
+
 (* The position of the argument that has to be exchanged with the one at [index] for the call to be
    correct. The call is checked again with each exchange. *)
 let findSwappedArgument (env : env) (params : type_ list) (args : exp list) (index : int) : int option =
@@ -664,9 +670,8 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       (env, {e= EReal (float_of_string value); t; loc})
   | {e= SEFixed value; loc} ->
       let env, t = Env.fresh env (C.fix16 ~loc) in
-      let value = float_of_string (String.sub value 0 (String.length value - 1)) in
-      (* 32768.0x is only valid when it is negated, which the generators check *)
-      if value > 32768.0 then Error.raiseError (Error.fixedOutOfRange value) loc ;
+      let value = fixedLiteral value in
+      checkFixedRange value loc ;
       (env, {e= EFixed value; t; loc})
   | {e= SEString value; loc} ->
       let env, t = Env.fresh env (C.string ~loc) in
@@ -786,7 +791,17 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       let env, t = applyFunction ~hint:(operandsHint operands) env e.loc args_t ret operands in
       (env, {e= EOp (op, e1, e2); t; loc})
   | {e= SEUnOp (op, e); loc} ->
-      let env, e = exp ~context env e in
+      let env, e =
+        match (op, e) with
+        (* The smallest value is only valid with its sign *)
+        | "-", {e= SEFixed value; loc} ->
+            let value = fixedLiteral value in
+            let env, t = Env.fresh env (C.fix16 ~loc) in
+            checkFixedRange (-.value) loc ;
+            (env, {e= EFixed value; t; loc})
+        | _ ->
+            exp ~context env e
+      in
       let env, f =
         if context.in_constant then Env.lookOperatorInModule env ("u" ^ op) else Env.lookOperator env ("u" ^ op)
       in
@@ -1652,7 +1667,8 @@ let errorsIn (start : env) (checked : checked_function) : Error.t list =
   | (Some _ | None), _ ->
       []
 
-let addNote (note : Error.note) (error : Error.t) : Error.t =
+(* The other notes are removed, since they refer to the type that was tried and not to the code *)
+let withOnlyNote (note : Error.note) (error : Error.t) : Error.t =
   match error with
   | PointedError (loc, problem) ->
       PointedError (loc, {problem with notes= [note]})
@@ -1694,7 +1710,7 @@ let blameWrongUse (start : env) (def : Syntax.function_def) (checked : checked_f
         let note =
           Printf.sprintf "This is the only error if '%s' is '%s', the type that is needed here." name type_name
         in
-        let error = addNote {note_loc; note} error in
+        let error = withOnlyNote {note_loc; note} error in
         let recovery = Recovery.replaceLast recovery error in
         Some {alternative with env= {alternative.env with recovery= Some recovery}}
     | _ ->

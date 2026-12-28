@@ -1,2 +1,5 @@
 fun tooLarge() { return 40000.0x; }
 fun smallest() { return -32768.0x; }
+fun first() { return 32768.0x; }
+fun tooSmall() { return -32769.0x; }
+fun largest() { return 32767.5x; }
