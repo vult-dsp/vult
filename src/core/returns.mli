@@ -40,6 +40,10 @@ val isGuaranteed : Env.env -> Pparser.Syntax.stmt -> bool
 val isExhaustive : Env.env -> Pparser.Syntax.pattern list -> bool
 (** Whether every value is accepted by some of the patterns *)
 
+val isExhaustiveForAnyType : Env.env -> Pparser.Syntax.pattern list -> bool
+(** Like [isExhaustive], for every enumeration that the values can belong to. The type of the values can be
+    decided without the last pattern: the enumerations with a single value are not accepted. *)
+
 val withoutGroups : Pparser.Syntax.pattern -> Pparser.Syntax.pattern_d
 
 val enumValue : Pparser.Syntax.pattern -> Pparser.Syntax.path option

@@ -294,7 +294,11 @@ let rec tryCreateSwitchLoop id cases (next : stmt option) =
   | None ->
       Some (CCList.rev cases, None)
   | Some {s= StmtIf ({e= EOp (OpEq, nid, ({e= EInt _; _} as i)); _}, stmt, next); _} ->
-      if Compare.exp id nid = 0 then tryCreateSwitchLoop id ((i, stmt) :: cases) next else None
+      (* A repeated case is never used, and it is not valid in a switch *)
+      let isRepeated = CCList.exists (fun (case, _) -> Compare.exp case i = 0) cases in
+      if Compare.exp id nid <> 0 then None
+      else if isRepeated then tryCreateSwitchLoop id cases next
+      else tryCreateSwitchLoop id ((i, stmt) :: cases) next
   | Some def ->
       Some (CCList.rev cases, Some def)
 

@@ -1118,6 +1118,7 @@ let makeIterWhile (env : env) name id_loc value body loc : env * Syntax.stmt =
   (env, {s= SStmtBlock [decl; while_s]; loc})
 
 let makeIfOfMatch env e first_case other_cases =
+  let is_exhaustive = Returns.isExhaustiveForAnyType env (CCList.map fst (first_case :: other_cases)) in
   let rec makeComparison (e : Syntax.exp) (p : Syntax.pattern) =
     let makeEq e1 e2 = Syntax.{e= SEOp ("==", e1, e2); loc= e1.loc} in
     let makeAnd e1 e2 = Syntax.{e= SEOp ("&&", e1, e2); loc= e1.loc} in
@@ -1184,14 +1185,60 @@ let makeIfOfMatch env e first_case other_cases =
     | _, {p= SPMember _; loc} ->
         Error.raiseError "Invalid qualified pattern. Only Module.Variant patterns are supported" loc
   in
-  let makeCase (p, case) else_ =
+  let makeCase cond case else_ = Syntax.{s= SStmtIf (cond, case, else_); loc= cond.loc} in
+  let rec chain (p, case) rest =
     let cond = makeComparison e p in
-    Syntax.{s= SStmtIf (cond, case, else_); loc= cond.loc}
-  in
-  let rec chain case rest =
-    match rest with [] -> makeCase case None | next :: rest -> makeCase case (Some (chain next rest))
+    match rest with
+    (* The last case does not need to be compared when the cases cover all the values *)
+    | [] when is_exhaustive ->
+        makeCase {cond with e= SEBool true} case None
+    | [] ->
+        makeCase cond case None
+    | next :: rest ->
+        makeCase cond case (Some (chain next rest))
   in
   chain first_case other_cases
+
+(* Whether reading the value again is free and gives the same result *)
+let rec isPlace (e : Syntax.exp) : bool =
+  match e.e with
+  | SEId _ ->
+      true
+  | SEGroup e | SEMember (e, _) ->
+      isPlace e
+  | SEIndex {e; index} ->
+      isPlace e && (isPlace index || Lint.isLiteral index)
+  | _ ->
+      false
+
+(* The value of a match is compared with every case, so it is stored in a variable unless it is already in one.
+   The elements of a tuple are stored together, since computing one can change the others. *)
+let storeMatchedValue (env : env) (e : Syntax.exp) : env * Syntax.stmt list * Syntax.exp =
+  let store (env, decls) (e : Syntax.exp) =
+    if Lint.isLiteral e then ((env, decls), e)
+    else
+      let env, tick = Env.nextFunctionTick env in
+      let name = "_match_" ^ string_of_int tick in
+      let decl = Syntax.{s= SStmtVal ({d= SDId (name, None); loc= e.loc}, Some e); loc= e.loc} in
+      ((env, decl :: decls), {e with e= SEId name})
+  in
+  let isStored e = isPlace e || Lint.isLiteral e in
+  let rec loop (e : Syntax.exp) =
+    match e.e with
+    | SEGroup e ->
+        loop e
+    | SETuple elems when not (CCList.for_all isStored elems) ->
+        let (env, decls), elems = CCList.fold_left_map store (env, []) elems in
+        (env, CCList.rev decls, {e with e= SETuple elems})
+    | SETuple _ ->
+        (env, [], e)
+    | _ when isStored e ->
+        (env, [], e)
+    | _ ->
+        let (env, decls), e = store (env, []) e in
+        (env, decls, e)
+  in
+  loop e
 
 let resolveTypeIntrinsicInline = Typed.resolveTypeIntrinsicInline
 
@@ -1443,8 +1490,13 @@ and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
   | {s= SStmtIter {id= name, id_loc; value; body}; loc} ->
       let env, while_s = makeIterWhile env name id_loc value body loc in
       stmt_generic env dexp_func return while_s
-  | {s= SStmtMatch {e; first_case; other_cases}; _} -> (
-      let env, if_stmt = Env.attempt env (fun env -> (env, makeIfOfMatch env e first_case other_cases)) in
+  | {s= SStmtMatch {e; first_case; other_cases}; loc} -> (
+      let makeIf env =
+        let env, decls, e = storeMatchedValue env e in
+        let if_stmt = makeIfOfMatch env e first_case other_cases in
+        (env, if CCList.is_empty decls then if_stmt else Syntax.{s= SStmtBlock (decls @ [if_stmt]); loc})
+      in
+      let env, if_stmt = Env.attempt env makeIf in
       match if_stmt with Some if_stmt -> stmt_generic env dexp_func return if_stmt | None -> (env, []) )
 
 and stmt_list_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)

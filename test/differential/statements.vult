@@ -105,3 +105,29 @@ fun squares16(x : int16) : int16 @[table(min = -2, max = 5)] {
 fun int_table(a : int, b : int) : int {
    return squares(clip(a, -2, 5)) * 100 + int(squares16(int16(clip(b, -2, 5))));
 }
+
+// The value of a match is computed once
+enum speed { Slow, Medium, Fast }
+fun next_value(limit:int) : int { mem c; c = c + 1; if (c > limit) c = 1; return c; }
+fun match_call(limit:int) : int {
+   match (next_value(limit)) { 1 -> return 1; 2 -> return 20; 3 -> return 300; _ -> return 4000; }
+}
+fun match_calls(a:int, _b:int) : int {
+   val sum = 0;
+   val i = 0;
+   while (i < 5) { sum = sum * 3 + one:match_call(3 + (a & 1)); i = i + 1; }
+   return sum;
+}
+fun advance() : int { mem count; count = count + 1; return count; }
+and match_changed() : int {
+   mem count;
+   match (count, advance()) { (0, 1) -> return 1; (1, 2) -> return 2; (2, 2) -> return 3; _ -> return 4; }
+}
+fun match_tuple_calls(_a:int, _b:int) : int { return one:match_changed() * 10 + one:match_changed(); }
+// All the values have a case
+fun to_speed(a:int) : speed { if (a < 0) return Slow; if (a < 5) return Medium; return Fast; }
+fun match_all(a:int, _b:int) : int { match (to_speed(a)) { Slow -> return 1; Medium -> return 2; Fast -> return 3; } }
+fun match_flags(a:int, b:int) : int {
+   match (a > 0, b > 0) { (true, _) -> return 1; (false, true) -> return 2; (false, false) -> return 3; }
+}
+fun match_repeated(a:int, _b:int) : int { match (a) { 1 -> return 1; 2 -> return 2; 1 -> return 3; _ -> return 4; } }

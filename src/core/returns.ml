@@ -104,7 +104,11 @@ let enumerationsWith (env : Env.env) (value : path) : string list list =
   in
   match Env.findEnumOf env value with Some (first, others) -> CCList.filter_map names (first :: others) | None -> []
 
-let rec covers (env : Env.env) (rows : pattern list list) : bool =
+(* A value can belong to several enumerations, and its type is not known here. [is_covered] decides from the test
+   of each of them. *)
+let rec covers ~(is_covered : (string list -> bool) -> string list list -> bool) (env : Env.env)
+    (rows : pattern list list) : bool =
+  let covers = covers ~is_covered in
   let column = CCList.filter_map CCList.head_opt rows in
   let isNamed name p = Option.fold ~none:false ~some:(fun (v : path) -> String.equal v.id name) (enumValue p) in
   let isBool value p = Option.equal Bool.equal (boolValue p) (Some value) in
@@ -122,11 +126,19 @@ let rec covers (env : Env.env) (rows : pattern list list) : bool =
         coversEach [isBool true; isBool false]
     | None, None, Some value ->
         covers env (accepting isWild rows)
-        || CCList.exists (fun names -> coversEach (CCList.map isNamed names)) (enumerationsWith env value)
+        || is_covered (fun names -> coversEach (CCList.map isNamed names)) (enumerationsWith env value)
     | None, None, None ->
         covers env (accepting isWild rows) )
 
-let isExhaustive (env : Env.env) (patterns : pattern list) : bool = covers env (CCList.map (fun p -> [p]) patterns)
+let isExhaustive (env : Env.env) (patterns : pattern list) : bool =
+  covers ~is_covered:CCList.exists env (CCList.map (fun p -> [p]) patterns)
+
+let isExhaustiveForAnyType (env : Env.env) (patterns : pattern list) : bool =
+  let hasSeveral names = CCList.compare_length_with names 1 > 0 in
+  let is_covered covers enumerations =
+    (not (CCList.is_empty enumerations)) && CCList.for_all (fun names -> hasSeveral names && covers names) enumerations
+  in
+  covers ~is_covered env (CCList.map (fun p -> [p]) patterns)
 
 (** Whether every path of the statement ends in a return. A loop can run zero times, unless its
     condition is 'true'. *)
