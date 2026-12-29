@@ -22,7 +22,13 @@
    THE SOFTWARE.
 *)
 
+(** Seconds of audio that every program calculates *)
 let time = 20.0
+
+(** Samples calculated before the measurement. It is the same number in every language, so that all of them measure the
+    same part of the signal. The input of every program is the ramp [(i % 1024) / 1024], which has no rounding errors with
+    32 or 64-bit numbers. *)
+let warmup = 10240
 
 (** Header function *)
 let implPre (args : Util.Args.args) : Pla.t =
@@ -36,6 +42,7 @@ let implPre (args : Util.Args.args) : Pla.t =
 
 let implPost (args : Util.Args.args) : Pla.t =
   let real = if args.real = Fixed then "fx" else "fl" in
+  let input = if args.real = Fixed then "float_to_fix(ramp)" else "ramp" in
   let module_name = Common.moduleName args in
   {%pla|
 int main(void)
@@ -45,16 +52,18 @@ int main(void)
    <#module_name#s>_default(data);
    float time = <#time#f>;
    int samples = 44100 * (int)time;
-   clock_t start = clock();
-   float ramp = 0.0f;
-   volatile float acc = 0.0f;
-   while (samples > 0)
+   int warmup = <#warmup#i>;
+   for (int i = 0; i < warmup; i++)
    {
-      ramp += 0.001f;
-      if (ramp > 1.0f)
-          ramp = ramp - 1.0f;
-      acc += <#module_name#s>_process(data, ramp);
-      samples--;
+      float ramp = (float)(i % 1024) / 1024.0f;
+      <#module_name#s>_process(data, <#input#s>);
+   }
+   volatile float acc = 0.0f;
+   clock_t start = clock();
+   for (int i = warmup; i < warmup + samples; i++)
+   {
+      float ramp = (float)(i % 1024) / 1024.0f;
+      acc += <#module_name#s>_process(data, <#input#s>);
    }
    clock_t diff = clock() - start;
    float sec = (diff * 1000.0f / CLOCKS_PER_SEC) / 1000.0f;
@@ -77,20 +86,16 @@ let luaPost (args : Util.Args.args) =
      time = <#time#f>
      samples = 44100 * time
 
-     -- Warm up - run more iterations for LuaJIT to allow proper compilation
-     local warmup_iterations = isLuaJIT and 5000 or 1000
-     for i = 1, warmup_iterations do
-        <#module_name#s>_process(data, 0.0, 0.5, 0.5)
+     -- Warm up - run some samples to allow the JIT compilation
+     local warmup = <#warmup#i>
+     for i = 0, warmup - 1 do
+        <#module_name#s>_process(data, (i % 1024) / 1024.0)
      end
 
      local start = os.clock()
-     local ramp = 0.0
      local acc = 0.0
-     while samples > 0 do
-        ramp = ramp + 0.001
-        if ramp > 1.0 then ramp = ramp - 1.0 end
-        acc = acc + <#module_name#s>_process(data, ramp, 0.5, 0.5)
-        samples = samples -1
+     for i = warmup, warmup + samples - 1 do
+        acc = acc + <#module_name#s>_process(data, (i % 1024) / 1024.0)
      end
      local finish = (os.clock() - start) * 1000.0
      print(string.format("<#module_name#s>\t%s\t%.2f ms/s", engine, finish / time))
@@ -106,15 +111,16 @@ this.<#module_name#s>_default(data);
 var time = <#time#f>;
 var samples = 44100 * time;
 
-// Warm up - run a few iterations to allow V8 JIT compilation
-for (var i = 0; i < 1000; i++) {
-  this.<#module_name#s>_process(data, 0.0);
+// Warm up - run some samples to allow the JIT compilation
+var warmup = <#warmup#i>;
+for (var i = 0; i < warmup; i++) {
+  this.<#module_name#s>_process(data, (i % 1024) / 1024.0);
 }
 
+var acc = 0.0;
 var start = process.hrtime.bigint();
-while (samples > 0) {
-  this.<#module_name#s>_process(data, 0.0);
-  samples = samples -1;
+for (var i = warmup; i < warmup + samples; i++) {
+  acc += this.<#module_name#s>_process(data, (i % 1024) / 1024.0);
 }
 var finish = Number(process.hrtime.bigint() - start) / 1000000 / time;
 console.log(`<#module_name#s>\t<#label#s>\t${finish.toFixed(2)} ms/s`)
@@ -135,28 +141,25 @@ let juliaPost (args : Util.Args.args) =
 function measure_performance()
     # Initialize the process state
     data = <#module_name#s>_process_type_alloc()
+    <#module_name#s>_default(data)
 
     # Setup timing parameters
     time_seconds = <#time#f>
     sample_rate = 44100
     samples = Int(sample_rate * time_seconds)
 
-    # Warm up - run a few iterations to allow Julia JIT compilation
-    for i in 1:1000
-        result = <#module_name#s>_process(data, 0.0)
+    # Warm up - run some samples to allow the JIT compilation
+    warmup = <#warmup#i>
+    for i in 0:(warmup - 1)
+        <#module_name#s>_process(data, (i % 1024) / 1024.0)
     end
 
     # Actual performance measurement
     start_time = time_ns()
     acc = 0.0
-    ramp = 0.0
 
-    for i in 1:samples
-        ramp += 0.001
-        if ramp > 1.0
-            ramp = ramp - 1.0
-        end
-        acc += <#module_name#s>_process(data, ramp)
+    for i in warmup:(warmup + samples - 1)
+        acc += <#module_name#s>_process(data, (i % 1024) / 1024.0)
     end
 
     elapsed_ns = time_ns() - start_time
@@ -194,22 +197,18 @@ public class <#module_name#s>Perf {
         double time = <#time#f>;
         int samples = (int)(44100 * time);
 
-        // Warm up - run iterations to allow JVM JIT compilation
-        for (int i = 0; i < 10000; i++) {
-            vult.<#module_name#s>_process(data, (float)0.0);
+        // Warm up - run some samples to allow the JIT compilation
+        int warmup = <#warmup#i>;
+        for (int i = 0; i < warmup; i++) {
+            vult.<#module_name#s>_process(data, (i % 1024) / 1024.0f);
         }
 
         // Actual performance measurement
         long startTime = System.nanoTime();
         double acc = 0.0;
-        double ramp = 0.0;
 
-        for (int i = 0; i < samples; i++) {
-            ramp += 0.001;
-            if (ramp > 1.0) {
-                ramp = ramp - 1.0;
-            }
-            acc += vult.<#module_name#s>_process(data, (float)ramp);
+        for (int i = warmup; i < warmup + samples; i++) {
+            acc += vult.<#module_name#s>_process(data, (i % 1024) / 1024.0f);
         }
 
         long endTime = System.nanoTime();
@@ -239,20 +238,17 @@ def measure_performance():
     sample_rate = 44100
     samples = int(sample_rate * time_seconds)
 
-    # Warm up - run a few iterations
-    for i in range(1000):
-        <#module_name#s>_process(data, 0.0)
+    # Warm up - run some samples to allow the JIT compilation
+    warmup = <#warmup#i>
+    for i in range(warmup):
+        <#module_name#s>_process(data, (i % 1024) / 1024.0)
 
     # Actual performance measurement
     start_time = time.perf_counter()
     acc = 0.0
-    ramp = 0.0
 
-    for i in range(samples):
-        ramp += 0.001
-        if ramp > 1.0:
-            ramp = ramp - 1.0
-        acc += <#module_name#s>_process(data, ramp)
+    for i in range(warmup, warmup + samples):
+        acc += <#module_name#s>_process(data, (i % 1024) / 1024.0)
 
     elapsed_seconds = time.perf_counter() - start_time
     ms_per_second = (elapsed_seconds / time_seconds) * 1000.0
@@ -277,22 +273,20 @@ pub fn main() void {
     <#module_name#s>_default(&data);
 
     const total_time: f64 = <#time#f>;
-    var samples: i32 = @intFromFloat(44100.0 * total_time);
+    const samples: i32 = @intFromFloat(44100.0 * total_time);
 
-    // Warm up
-    var warm: i32 = 0;
-    while (warm < 1000) : (warm += 1) {
-        _ = <#module_name#s>_process(&data, 0.0);
+    // Warm up - starts from the same state as the other languages
+    const warmup: i32 = <#warmup#i>;
+    var i: i32 = 0;
+    while (i < warmup) : (i += 1) {
+        const ramp: f32 = @as(f32, @floatFromInt(@rem(i, 1024))) / 1024.0;
+        _ = <#module_name#s>_process(&data, ramp);
     }
 
     const start = now_ns();
-    var ramp: f32 = 0.0;
     var acc: f32 = 0.0;
-    while (samples > 0) : (samples -= 1) {
-        ramp += 0.001;
-        if (ramp > 1.0) {
-            ramp = ramp - 1.0;
-        }
+    while (i < warmup + samples) : (i += 1) {
+        const ramp: f32 = @as(f32, @floatFromInt(@rem(i, 1024))) / 1024.0;
         acc += <#module_name#s>_process(&data, ramp);
     }
     const elapsed_ns = now_ns() - start;

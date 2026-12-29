@@ -94,16 +94,116 @@ let showError e =
   | _ ->
       raise e
 
+(** Time that a program takes in one language to calculate one second of audio *)
+type measurement = {program: string; language: string; time: float  (** milliseconds *)}
+
+(** Reads a line like [Sine_perf<tab>Java<tab>0,41 ms/s]. Some languages print a decimal comma. *)
+let parseMeasurement (line : string) : measurement option =
+  match String.split_on_char '\t' line with
+  | [program; language; result] -> (
+    match String.split_on_char ' ' (String.trim result) with
+    | [number; "ms/s"] -> (
+      match float_of_string_opt (String.map (function ',' -> '.' | c -> c) number) with
+      | Some time when time > 0.0 ->
+          Some {program; language; time}
+      | Some _ | None ->
+          None )
+    | _ ->
+        None )
+  | _ ->
+      None
+
+let readLines (cmd : string) : string list =
+  let ic = Unix.open_process_in cmd in
+  let lines = CCIO.read_lines_l ic in
+  ignore (Unix.close_process_in ic) ;
+  lines
+
+(** Short runs are repeated because another process or a slow start changes their time a lot *)
+let repetitions (measurement : measurement) : int = if measurement.time < 10.0 then 4 else 0
+
+(** Runs a benchmark, shows the fastest result and returns it *)
+let runBenchmark (cmd : string) : measurement list =
+  let measure () = CCList.filter_map parseMeasurement (readLines cmd) in
+  let fastest a b = if b.time < a.time then b else a in
+  let lines = readLines cmd in
+  match CCList.filter_map parseMeasurement lines with
+  | [] ->
+      CCList.iter print_endline lines ; []
+  | first :: _ ->
+      let others = CCList.init (repetitions first) (fun _ -> measure ()) |> CCList.flatten in
+      let best = CCList.fold_left fastest first others in
+      Printf.printf "%s\t%s\t%.3f ms/s\n%!" best.program best.language best.time ;
+      [best]
+
+(** The mean for ratios: twice as fast and twice as slow cancel out *)
+let geometricMean (values : float list) : float =
+  let sum = CCList.fold_left (fun acc value -> acc +. log value) 0.0 values in
+  exp (sum /. float_of_int (CCList.length values))
+
+type summary =
+  { name: string
+  ; count: int  (** number of measured programs *)
+  ; mean: float  (** milliseconds *)
+  ; ratios: float list  (** times relative to the reference language, one for each program that both have *) }
+
+let referenceLanguage = "C++ fl"
+
+(** Summary of each language, from the fastest to the slowest *)
+let summarize (measurements : measurement list) : summary list =
+  let reference = CCList.filter (fun m -> m.language = referenceLanguage) measurements in
+  let ratio m =
+    CCList.find_opt (fun r -> r.program = m.program) reference |> CCOption.map (fun r -> m.time /. r.time)
+  in
+  let summary name =
+    let own = CCList.filter (fun m -> m.language = name) measurements in
+    { name
+    ; count= CCList.length own
+    ; mean= geometricMean (CCList.map (fun m -> m.time) own)
+    ; ratios= CCList.filter_map ratio own }
+  in
+  CCList.map (fun m -> m.language) measurements
+  |> CCList.sort_uniq ~cmp:String.compare |> CCList.map summary
+  |> CCList.sort (fun a b -> Float.compare a.mean b.mean)
+
+let showSummary (measurements : measurement list) : unit =
+  let showRow {name; count; mean; ratios} =
+    let relative =
+      match ratios with
+      | [] ->
+          Printf.sprintf "%9s %9s %9s" "-" "-" "-"
+      | first :: rest ->
+          let lowest = CCList.fold_left Float.min first rest in
+          let highest = CCList.fold_left Float.max first rest in
+          Printf.sprintf "%8.2fx %8.2fx %8.2fx" (geometricMean ratios) lowest highest
+    in
+    Printf.printf "%-10s %8d %10.2f %s\n" name count mean relative
+  in
+  match summarize measurements with
+  | [] ->
+      ()
+  | rows ->
+      Printf.printf "\nTime for one second of audio, from the fastest to the slowest language.\n" ;
+      Printf.printf "The last three columns are relative to %s (geometric mean, lowest and highest).\n\n"
+        referenceLanguage ;
+      Printf.printf "%-10s %8s %10s %9s %9s %9s\n" "Language" "Programs" "Mean ms/s" "Relative" "Lowest" "Highest" ;
+      CCList.iter showRow rows ;
+      flush stdout
+
+(* The optimizer needs the same options when it compiles and when it links *)
+let cppOptimization = "-O3 -march=native -flto -ffast-math"
+
 let compileFile (file : string) =
   let basename = Filename.chop_extension (Filename.basename file) in
   let cmd =
-    Printf.sprintf "g++ -O3 -std=c++11 -ffast-math -Werror -I. -I%s -c %s -o %s.o" (in_proj_dir "runtime") file basename
+    Printf.sprintf "g++ %s -std=c++11 -Werror -I. -I%s -c %s -o %s.o" cppOptimization (in_proj_dir "runtime") file
+      basename
   in
   if Sys.command cmd <> 0 then failwith ("Failed to compile " ^ file)
 
 let linkFiles (output : string) (files : string list) =
   let lflags = if os = "Linux" then "-lm" else "" in
-  let cmd = Printf.sprintf "g++ -o %s %s %s" output (String.concat " " files) lflags in
+  let cmd = Printf.sprintf "g++ %s -o %s %s %s" cppOptimization output (String.concat " " files) lflags in
   if Sys.command cmd <> 0 then failwith "Failed to link "
 
 let generateC (filename : string) (output : string) real : unit =
@@ -209,20 +309,21 @@ let runC real_type vultfile =
     compileFile (output ^ ".cpp") ;
     compileFile (in_proj_dir "runtime/vultin.cpp") ;
     linkFiles ("perf_" ^ realString real_type) ["vultin.o"; output ^ ".o"] ;
-    ignore (Sys.command ("./perf_" ^ realString real_type)) ;
+    let measurements = runBenchmark ("./perf_" ^ realString real_type) in
     Sys.remove (output ^ ".cpp") ;
     Sys.remove (output ^ ".h") ;
-    Sys.chdir init_dir
-  with e -> showError e
+    Sys.chdir init_dir ;
+    measurements
+  with e -> showError e ; []
 
 let runJs vultfile =
   try
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateJs vultfile output ;
-    ignore (Sys.command ("node " ^ output ^ ".js")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("node " ^ output ^ ".js") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let runZig vultfile =
   try
@@ -232,10 +333,14 @@ let runZig vultfile =
     (* Compilation failures are reported as a warning and skipped instead of aborting the whole
        benchmark run. *)
     let compile = Printf.sprintf "zig build-exe -O ReleaseFast %s.zig" output in
-    if Sys.command compile <> 0 then Printf.eprintf "Warning: Zig compilation failed for %s\n%!" output
-    else ignore (Sys.command ("./" ^ output)) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements =
+      if Sys.command compile = 0 then runBenchmark ("./" ^ output)
+      else (
+        Printf.eprintf "Warning: Zig compilation failed for %s\n%!" output ;
+        [] )
+    in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let generateJsBun (filename : string) (output : string) : unit =
   let args =
@@ -255,45 +360,46 @@ let runBun vultfile =
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateJsBun vultfile output ;
-    ignore (Sys.command ("bun " ^ output ^ ".js")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("bun " ^ output ^ ".js") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let runLua vultfile =
   try
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateLua vultfile output ;
-    ignore (Sys.command ("luajit -O3 " ^ output ^ ".lua")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("luajit -O3 " ^ output ^ ".lua") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let runStandardLua vultfile =
   try
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateLua vultfile output ;
-    ignore (Sys.command ("lua " ^ output ^ ".lua")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("lua " ^ output ^ ".lua") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let runJulia vultfile =
   try
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateJulia vultfile output ;
-    ignore (Sys.command ("julia -O3 " ^ output ^ ".jl")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("julia -O3 " ^ output ^ ".jl") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
+(* The JIT is only used by the versions of Python that were compiled with it *)
 let runPython vultfile =
   try
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generatePython vultfile output ;
-    ignore (Sys.command ("python3 " ^ output ^ ".py")) ;
-    Sys.chdir init_dir
-  with e -> showError e
+    let measurements = runBenchmark ("PYTHON_JIT=1 python3 -O " ^ output ^ ".py") in
+    Sys.chdir init_dir ; measurements
+  with e -> showError e ; []
 
 let runJava vultfile =
   try
@@ -314,32 +420,40 @@ let runJava vultfile =
     ignore (Sys.command "mkdir -p vult") ;
     (* Compile both Java files *)
     let compile_cmd = "javac " ^ proper_main_file ^ " " ^ proper_perf_file in
-    if Sys.command compile_cmd <> 0 then (
-      (* If compilation fails, print a warning but don't fail the whole test *)
-      Printf.eprintf "Warning: Java compilation failed for %s\n%!" module_name ;
-      Printf.printf "%s\tJava\tCompilation Failed\n%!" module_name )
-    else (
-      (* Move class files to package directory *)
-      ignore (Sys.command "mv *.class vult/") ;
-      (* Run the performance test *)
-      let run_cmd = "java -cp . vult." ^ module_name ^ "Perf" in
-      ignore (Sys.command run_cmd) ) ;
+    let measurements =
+      if Sys.command compile_cmd <> 0 then (
+        (* If compilation fails, print a warning but don't fail the whole test *)
+        Printf.eprintf "Warning: Java compilation failed for %s\n%!" module_name ;
+        Printf.printf "%s\tJava\tCompilation Failed\n%!" module_name ;
+        [] )
+      else (
+        (* Move class files to package directory *)
+        ignore (Sys.command "mv *.class vult/") ;
+        (* Run the performance test *)
+        let run_cmd = "java -cp . vult." ^ module_name ^ "Perf" in
+        runBenchmark run_cmd )
+    in
     (* Clean up *)
-    ( try Sys.remove proper_main_file with _ -> () ) ;
+    (try Sys.remove proper_main_file with _ -> ()) ;
     (try Sys.remove proper_perf_file with _ -> ()) ;
     ignore (Sys.command "rm -rf vult/") ;
-    Sys.chdir init_dir
-  with e -> showError e
+    Sys.chdir init_dir ;
+    measurements
+  with e -> showError e ; []
 
 let runInterpreter vultfile =
   try
     let module_name = Pparser.Parse.moduleName vultfile in
+    let samples = Generators.T_performance.warmup + (44100 * int_of_float Generators.T_performance.time) in
+    (* The interpreter has no compilation to wait for, so the warm-up samples are part of the measurement *)
+    let main =
+      Printf.sprintf
+        "fun main() : real { val acc = 0.0; iter(i, %i) { acc = acc + %s.process(real(i %% 1024) / 1024.0); } return \
+         acc; }"
+        samples module_name
+    in
     let args =
-      { default_arguments with
-        files=
-          [Code ("Perf.vult", "fun main() { iter(i, 5 * 44100) { " ^ module_name ^ ".process(0.0); } }"); File vultfile]
-      ; eval= Some "Perf.main"
-      ; includes }
+      {default_arguments with files= [Code ("Perf.vult", main); File vultfile]; eval= Some "Perf.main"; includes}
     in
     let parsed, _ = Driver.Loader.loadFiles args args.files in
     let env, stmts = Core.Typechecking.typecheck_and_elaborate args parsed in
@@ -349,14 +463,16 @@ let runInterpreter vultfile =
     let t1 = Sys.time () in
     let _result = Core.Interpreter.evaluateMainExpression args env iprog "Perf.main()" in
     let t2 = Sys.time () in
-    print_endline (Printf.sprintf "%s\tEval\t%f ms/s" module_name ((t2 -. t1) /. 5.0 *. 1000.0))
+    let time = (t2 -. t1) *. 1000.0 *. 44100.0 /. float_of_int samples in
+    Printf.printf "%s\tEval\t%.3f ms/s\n%!" module_name time ;
+    [{program= module_name; language= "Eval"; time}]
   with Util.Error.Errors errors ->
     let error_strings = Util.Error.reportErrors errors in
     prerr_endline error_strings ; exit 1
 
 let main () =
   let benchmarks =
-    [ (["g++"], fun f -> runC Float f ; runC Fixed f)
+    [ (["g++"], fun f -> runC Float f @ runC Fixed f)
     ; (["lua"], runStandardLua)
     ; (["luajit"], runLua)
     ; (["node"], runJs)
@@ -374,11 +490,11 @@ let main () =
         missing = [] )
       benchmarks
   in
-  CCList.iter
-    (fun f ->
-      CCList.iter (fun (_, run) -> run f) available ;
-      runInterpreter f )
-    files
+  let measureFile f =
+    let compiled = CCList.flat_map (fun (_, run) -> run f) available in
+    compiled @ runInterpreter f
+  in
+  showSummary (CCList.flat_map measureFile files)
 ;;
 
 main ()
