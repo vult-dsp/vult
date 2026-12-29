@@ -256,11 +256,11 @@ function ConstSpecialization_setMatrix2_array_of_real_size_4_real_int_0_int_1(m,
 end
 
 function ConstSpecialization_setMatrix2_array_of_real_size_4_real_dyn_int_int(m, row, col, value)
-   @inbounds m[(row + (col * 2)) + 1] = value
+   @inbounds m[(row + (col << Int32(1))) + 1] = value
 end
 
 function ConstSpecialization_getMatrix2_array_of_real_size_4_dyn_int_int(m, row, col)
-   return @inbounds m[(row + (col * 2)) + 1]
+   return @inbounds m[(row + (col << Int32(1))) + 1]
 end
 
 function ConstSpecialization_test_matrix_mutation(m, x)

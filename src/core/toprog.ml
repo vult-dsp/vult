@@ -204,6 +204,17 @@ let operator op =
 
 let uoperator op = match op with "-" -> UOpNeg | "not" -> UOpNot | _ -> failwith "unknown uoperator"
 
+(* Only the lowest five bits of the number of positions are used. The languages do different things with the
+   counts out of range, and in C++ they are undefined. *)
+let shiftCount (count : exp) : exp =
+  match count.e with
+  | EInt n ->
+      {count with e= EInt (n land 31)}
+  | EOp (OpBand, _, {e= EInt n; _}) when n >= 0 && n < 32 ->
+      count
+  | _ ->
+      {count with e= EOp (OpBand, count, {count with e= EInt 31})}
+
 let rec exp (env : env) (state : state) (e : Typed.exp) : state * Prog.exp =
   let loc = e.loc in
   let state, t = type_ env state e.t in
@@ -258,6 +269,7 @@ let rec exp (env : env) (state : state) (e : Typed.exp) : state * Prog.exp =
       let state, e1 = exp env state e1 in
       let state, e2 = exp env state e2 in
       let op = operator op in
+      let e2 = match op with OpLsh | OpRsh -> shiftCount e2 | _ -> e2 in
       (state, {e= EOp (op, e1, e2); t; loc})
   | EIf {cond; then_; else_} ->
       let state, cond = exp env state cond in

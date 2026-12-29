@@ -1136,10 +1136,10 @@ module Simplify = struct
     (* not (b) -> b' *)
     | {e= EUnOp (UOpNot, ({e= EBool b; _} as e1)); _} ->
         (reapply state, {e1 with e= EBool (not b)})
-    (* e1 / e2 -> e1 * (1.0 / e2) *)
+    (* e1 / e2 -> e1 * (1.0 / e2). The inverse of zero is not valid in fixed-point. *)
     | {e= EOp (OpDiv, e1, ({e= EReal n; _} as e2)); _} ->
         (reapply state, {e with e= EOp (OpMul, e1, {e2 with e= EReal (1.0 /. n)})})
-    | {e= EOp (OpDiv, e1, ({e= EFixed n; _} as e2)); _} ->
+    | {e= EOp (OpDiv, e1, ({e= EFixed n; _} as e2)); _} when n <> 0.0 ->
         (reapply state, {e with e= EOp (OpMul, e1, {e2 with e= EFixed (1.0 /. n)})})
     (* k1 * (k2 + e) -> k1 * k2 + k1 * e *)
     | { e=

@@ -213,32 +213,11 @@ let rec print_exp e =
       let e = print_exp e in
       let op = uoperator op in
       {%pla|(<#op#><#e#>)|}
-  | EOp (op, e1, e2) -> (
+  | EOp (op, e1, e2) ->
       let se1 = print_exp e1 in
       let se2 = print_exp e2 in
-      match op with
-      (* Handle bit shifts for integers *)
-      | OpLsh -> (
-        match e2.e with
-        | EInt n when n >= 0 && n <= 63 ->
-            (* Small shifts: convert to multiplication for clarity *)
-            let multiplier = 1 lsl n in
-            {%pla|(<#se1#> * <#multiplier#i>)|}
-        | _ ->
-            (* Variable shifts *)
-            {%pla|(<#se1#> << <#se2#>)|} )
-      | OpRsh -> (
-        match e2.e with
-        | EInt n when n >= 0 && n <= 63 ->
-            (* Small shifts: use div for integer division *)
-            let divisor = 1 lsl n in
-            {%pla|div(<#se1#>, <#divisor#i>)|}
-        | _ ->
-            (* Variable shifts *)
-            {%pla|(<#se1#> >> <#se2#>)|} )
-      | _ ->
-          let op = operator op in
-          {%pla|(<#se1#> <#op#> <#se2#>)|} )
+      let op = operator op in
+      {%pla|(<#se1#> <#op#> <#se2#>)|}
   | EIf {cond; then_; else_} when isValueOrIf then_ && isValueOrIf else_ ->
       let cond = print_exp cond in
       let then_ = print_exp then_ in

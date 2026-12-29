@@ -2088,7 +2088,7 @@ let declaration (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * to
   else
     match Env.attempt env (fun env -> top_stmt iargs env s) with
     | env, Some stmts ->
-        (env, stmts)
+        (Env.addWarnings env (Mistakes.checkDeclaration env s), stmts)
     | env, None ->
         unknown env
 
@@ -2279,5 +2279,6 @@ let typecheck_and_elaborate (iargs : Args.args) (parsed : Parse.parsed_file list
   (* Checked again to include the specializations of the generic functions *)
   let env = Env.addWarnings env (Lint.checkIndices env.subst elaborated) in
   let env = Env.addWarnings env (Util.Profile.time "Typechecking: ranges" (fun () -> Ranges.check elaborated)) in
+  let env = Env.addWarnings env (Mistakes.checkProgram elaborated) in
   let types = createTypes env in
   (env, types @ elaborated)

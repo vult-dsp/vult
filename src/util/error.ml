@@ -37,6 +37,16 @@ type code =
   | MemoryReset
   | IndexOutOfRange
   | MissingReturn
+  | DivisionByZero
+  | ShiftCount
+  | IncompleteMatch
+  | RepeatedCase
+  | Unreachable
+  | EndlessLoop
+  | EndlessRecursion
+  | IntegerDivision
+  | NoEffect
+  | MemoryUse
   | Other
 
 (** The replacement of a piece of code that corrects a problem *)
@@ -81,6 +91,26 @@ let codeName (code : code) : string =
       "index-out-of-range"
   | MissingReturn ->
       "missing-return"
+  | DivisionByZero ->
+      "division-by-zero"
+  | ShiftCount ->
+      "shift-count"
+  | IncompleteMatch ->
+      "incomplete-match"
+  | RepeatedCase ->
+      "repeated-case"
+  | Unreachable ->
+      "unreachable"
+  | EndlessLoop ->
+      "endless-loop"
+  | EndlessRecursion ->
+      "endless-recursion"
+  | IntegerDivision ->
+      "integer-division"
+  | NoEffect ->
+      "no-effect"
+  | MemoryUse ->
+      "memory-use"
   | Other ->
       "other"
 

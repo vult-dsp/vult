@@ -123,7 +123,7 @@ let parser_files =
   ; "new_type_spec.vult"
   ; "unbound.vult" ]
 
-let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"]
+let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"]
 
 let errors_files =
   [ "error1.vult"

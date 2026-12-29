@@ -1,0 +1,50 @@
+enum mode { Low, High, Band }
+type voice { val gain : real; val pan : real; }
+
+// Matches that forget a value or repeat a case
+fun forgotten(m : mode) : int { val r = 0; match (m) { Low -> r = 1; High -> r = 2; } return r; }
+fun chosen(m : mode) : int { val r = 0; match (m) { Low -> r = 1; } return r; }
+fun defaulted(m : mode) : int { val r = 0; match (m) { Low -> r = 1; High -> r = 2; _ -> {} } return r; }
+fun repeated(x : int) : int { match (x) { 1 -> return 1; 0x1 -> return 2; _ -> return 3; 4 -> return 4; } }
+fun pairs(x : int, y : int) : int { match (x, y) { (1, _) -> return 1; (_, 1) -> return 2; (1, _) -> return 3; _ -> return 4; } }
+
+// Statements that are never reached
+fun after(x : int) : int { return x; x = x + 1; return x; }
+fun afterBoth(x : int) : int { if (x > 0) { return 1; } else { return 2; } return 3; }
+fun protected(m : mode) : int { match (m) { Low -> return 1; High -> return 2; Band -> return 3; } return 0; }
+
+// Loops and recursion that do not end
+fun stuck(x : int) : int { val i = 0; while (i < 10) { x = x + 1; } return x; }
+fun advances(x : int) : int { val i = 0; while (i < 10) { x = x + i; i = i + 1; } return x; }
+fun leaves(x : int) : int { val i = 0; while (i < 10) { x = x + 1; if (x > 9) { return x; } } return i; }
+fun counter() : int { mem c; c = c + 1; return c; }
+fun step() : int { mem c; c = c + 1; return 1; }
+and waits() : int { mem c; val n = 0; while (c < 4) { n = n + step(); } return n; }
+fun waitsCall() : int { val n = 0; while (counter() < 4) { n = n + 1; } return n; }
+fun forever(x : int) : int { return forever(x + 1); }
+fun foreverIf(x : int) : int { if (x > 0) { x = foreverIf(x - 1); } else { return 1 + foreverIf(x); } return x; }
+fun ends(x : int) : int { if (x > 0) { return ends(x - 1); } return x; }
+fun endsLazy(x : int) : bool { return x > 0 && endsLazy(x - 1); }
+
+// Assignments and results without effect
+fun same(v : voice, x : real) { x = x; v.gain = v.gain; v.gain = v.pan; _ = x; }
+fun double(x : real) : real { return x * 2.0; }
+fun unused(x : real) { double(x); _ = double(x); counter(); }
+
+// Memory that is never written
+fun constantMemory(x : real) : real { mem s; return x + s; }
+fun smoothed(x : real) : real { mem s; s = s + (x - s) * 0.5; return s; }
+fun written(x : real) : real { mem level; level = x; return x; }
+fun saved(x : real) : real { mem s @[save]; return x + s; }
+fun fill(v : voice) { v.gain = 1.0; }
+fun filled() : real { mem v : voice; fill(v); return v.gain; }
+
+// Integer divisions
+fun third(x : int) : real { return real(x / 3) + real(x) / 3.0; }
+
+// Divisions by zero and shifts
+fun zero(x : int, y : real) : real { val d = 0; return real((x / d) + (x % 0)) + y / 0.0; }
+fun notZero(x : int) : int { val d = 0; if (x > 3) { d = x; } return 10 / d; }
+fun guarded(x : int, d : int) : int { if (d == 0) { return 0; } return x / d; }
+fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) + (x >> 0); }
+fun shiftUnknown(x : int, n : int) : int { return x << n; }

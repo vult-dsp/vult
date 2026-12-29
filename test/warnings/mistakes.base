@@ -1,0 +1,94 @@
+5:50: This match does nothing when the value is 'Band'. Add a case for it, or '_ -> {}' if there is nothing to do.
+// Matches that forget a value or repeat a case
+fun forgotten(m : mode) : int { val r = 0; match (m) { Low -> r = 1; High -> r = 2; } return r; }
+                                                  ^
+
+8:57: This case is never used: a previous one accepts the same values.
+fun defaulted(m : mode) : int { val r = 0; match (m) { Low -> r = 1; High -> r = 2; _ -> {} } return r; }
+fun repeated(x : int) : int { match (x) { 1 -> return 1; 0x1 -> return 2; _ -> return 3; 4 -> return 4; } }
+                                                         ^^^
+
+8:89: This case is never used: a previous one accepts the same values.
+fun defaulted(m : mode) : int { val r = 0; match (m) { Low -> r = 1; High -> r = 2; _ -> {} } return r; }
+fun repeated(x : int) : int { match (x) { 1 -> return 1; 0x1 -> return 2; _ -> return 3; 4 -> return 4; } }
+                                                                                         ^
+
+9:91: This case is never used: a previous one accepts the same values.
+fun repeated(x : int) : int { match (x) { 1 -> return 1; 0x1 -> return 2; _ -> return 3; 4 -> return 4; } }
+fun pairs(x : int, y : int) : int { match (x, y) { (1, _) -> return 1; (_, 1) -> return 2; (1, _) -> return 3; _ -> return 4; } }
+                                                                                           ^
+
+12:37: This code is never reached.
+// Statements that are never reached
+fun after(x : int) : int { return x; x = x + 1; return x; }
+                                     ^^^^^^^^^^
+
+13:75: This code is never reached.
+fun after(x : int) : int { return x; x = x + 1; return x; }
+fun afterBoth(x : int) : int { if (x > 0) { return 1; } else { return 2; } return 3; }
+                                                                           ^^^^^^^^^
+
+17:45: The loop does not change this condition, so it never ends once it starts.
+// Loops and recursion that do not end
+fun stuck(x : int) : int { val i = 0; while (i < 10) { x = x + 1; } return x; }
+                                             ^^^^^^
+
+24:4: The function 'forever' always calls itself, so it never ends.
+fun waitsCall() : int { val n = 0; while (counter() < 4) { n = n + 1; } return n; }
+fun forever(x : int) : int { return forever(x + 1); }
+    ^^^^^^^
+
+25:4: The function 'foreverIf' always calls itself, so it never ends.
+fun forever(x : int) : int { return forever(x + 1); }
+fun foreverIf(x : int) : int { if (x > 0) { x = foreverIf(x - 1); } else { return 1 + foreverIf(x); } return x; }
+    ^^^^^^^^^
+
+30:32: This assigns a variable to itself, which has no effect.
+// Assignments and results without effect
+fun same(v : voice, x : real) { x = x; v.gain = v.gain; v.gain = v.pan; _ = x; }
+                                ^^^^^^
+
+30:39: This assigns a variable to itself, which has no effect.
+// Assignments and results without effect
+fun same(v : voice, x : real) { x = x; v.gain = v.gain; v.gain = v.pan; _ = x; }
+                                       ^^^^^^^^^^^^^^^^
+
+32:23: The result is not used and computing it has no other effect.
+fun double(x : real) : real { return x * 2.0; }
+fun unused(x : real) { double(x); _ = double(x); counter(); }
+                       ^^^^^^
+
+35:42: The memory variable 's' is never written, so it always has its initial value.
+// Memory that is never written
+fun constantMemory(x : real) : real { mem s; return x + s; }
+                                          ^
+
+43:40: This division is between integers, so the decimals are lost before 'real'. Convert the operands instead of the result.
+// Integer divisions
+fun third(x : int) : real { return real(x / 3) + real(x) / 3.0; }
+                                        ^^^^^
+
+46:65: This division is always by zero.
+// Divisions by zero and shifts
+fun zero(x : int, y : real) : real { val d = 0; return real((x / d) + (x % 0)) + y / 0.0; }
+                                                                 ^
+
+46:75: This division is always by zero.
+// Divisions by zero and shifts
+fun zero(x : int, y : real) : real { val d = 0; return real((x / d) + (x % 0)) + y / 0.0; }
+                                                                           ^
+
+46:85: This division is always by zero.
+// Divisions by zero and shifts
+fun zero(x : int, y : real) : real { val d = 0; return real((x / d) + (x % 0)) + y / 0.0; }
+                                                                                     ^^^
+
+49:53: The number of positions is 32, but it has to be between 0 and 31. Only its lowest five bits are used.
+fun guarded(x : int, d : int) : int { if (d == 0) { return 0; } return x / d; }
+fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) + (x >> 0); }
+                                                     ^
+
+49:64: The number of positions is -1, but it has to be between 0 and 31. Only its lowest five bits are used.
+fun guarded(x : int, d : int) : int { if (d == 0) { return 0; } return x / d; }
+fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) + (x >> 0); }
+                                                                ^

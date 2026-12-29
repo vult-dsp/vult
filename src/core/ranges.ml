@@ -22,11 +22,12 @@
    THE SOFTWARE.
 *)
 
-(* Finds the indices that are always out of the range of their array.
+(* Finds the indices that are always out of the range of their array, the divisions that are always by zero and
+   the shifts whose number of positions is always out of range.
 
    The body of each function is followed with an interval for every local integer variable: the values it
-   can have at that point. The conditions of 'if' and 'while' narrow the intervals. An index is only
-   reported when none of its possible values is valid, so the code fails if it is ever reached.
+   can have at that point. The conditions of 'if' and 'while' narrow the intervals. A value is only
+   reported when none of its possible values is valid, so the code is wrong if it is ever reached.
 
    A loop whose condition is known is followed iteration by iteration, which gives the exact value of its
    counter. When the condition is not known, or after too many steps, the loop is replaced by intervals
@@ -286,6 +287,29 @@ let checkIndex (variables : variables) (array_t : type_) (index : exp) (state : 
         in
         {state with warnings= Error.makeWarning IndexOutOfRange msg index.loc :: state.warnings}
 
+let isZero (variables : variables) (e : exp) : bool =
+  match e.e with EReal n | EFixed n -> n = 0.0 | _ -> isInt e.t && eval variables e = {low= 0; high= 0}
+
+let checkOperands (variables : variables) (op : string) (e2 : exp) (state : state) : state =
+  let isReported (warning : Error.warning) = Loc.isSameLoc warning.loc e2.loc in
+  let report code msg =
+    if CCList.exists isReported state.warnings then state
+    else {state with warnings= Error.makeWarning code msg e2.loc :: state.warnings}
+  in
+  match op with
+  | ("/" | "%") when isZero variables e2 ->
+      report DivisionByZero "This division is always by zero."
+  | "<<" | ">>" ->
+      let ({low; high} as value) = eval variables e2 in
+      if high >= 0 && low < 32 then state
+      else
+        report ShiftCount
+          (Printf.sprintf
+             "The number of positions %s, but it has to be between 0 and 31. Only its lowest five bits are used."
+             (describe value) )
+  | _ ->
+      state
+
 let rec checkExp (variables : variables) (state : state) (e : exp) : state =
   let checkIf cond value state e =
     match assume variables cond value with Some variables -> checkExp variables state e | None -> state
@@ -299,7 +323,15 @@ let rec checkExp (variables : variables) (state : state) (e : exp) : state =
       let state = checkIf cond true (checkExp variables state cond) then_ in
       checkIf cond false state else_
   | _ ->
-      let state = match e.e with EIndex {e; index} -> checkIndex variables e.t index state | _ -> state in
+      let state =
+        match e.e with
+        | EIndex {e; index} ->
+            checkIndex variables e.t index state
+        | EOp (op, _, e2) ->
+            checkOperands variables op e2 state
+        | _ ->
+            state
+      in
       fst (foldMapExpChildren (fun state e -> (checkExp variables state e, e)) state e)
 
 let rec checkLexp (variables : variables) (state : state) (l : lexp) : state =
@@ -439,12 +471,26 @@ and allIterations (context : context) (state : state) (cond : exp) (body : stmt)
 
 (* {1 Programs} *)
 
-(* Whether the function has any index that is not a literal, as most functions do not *)
-let hasComputedIndex (body : stmt) : bool =
+(* Whether the function has something to check, as most functions do not: an index that is not a literal, or an
+   operand that is not a valid literal *)
+let needsCheck (body : stmt) : bool =
   let isComputed (index : exp) = match index.e with EInt _ | EUnOp ("-", {e= EInt _; _}) -> false | _ -> true in
   let rec exp found (e : exp) =
     if found then (found, e)
-    else match e.e with EIndex {index; _} when isComputed index -> (true, e) | _ -> foldMapExpChildren exp found e
+    else
+      match e.e with
+      | EIndex {index; _} when isComputed index ->
+          (true, e)
+      | EOp (("/" | "%"), _, {e= EReal n | EFixed n; _}) when n = 0.0 ->
+          (true, e)
+      | EOp (("/" | "%"), _, ({e= d; _} as e2)) when isInt e2.t && (isComputed e2 || d = EInt 0) ->
+          (true, e)
+      | EOp (("<<" | ">>"), _, {e= EInt n; _}) when n >= 0 && n < 32 ->
+          foldMapExpChildren exp found e
+      | EOp (("<<" | ">>"), _, _) ->
+          (true, e)
+      | _ ->
+          foldMapExpChildren exp found e
   in
   let rec lexp found (l : lexp) =
     if found then (found, l)
@@ -461,7 +507,7 @@ let hasComputedIndex (body : stmt) : bool =
 let rec checkFunction (context : context) (warnings : Error.warning list) ((def, body) : function_def * stmt) :
     Error.warning list =
   let warnings =
-    if hasComputedIndex body then
+    if needsCheck body then
       let integers = CCList.filter (fun (arg : arg) -> isInt arg.t) def.args in
       let variables =
         CCList.fold_left (fun variables (arg : arg) -> Map.add arg.name any variables) Map.empty integers
@@ -471,7 +517,7 @@ let rec checkFunction (context : context) (warnings : Error.warning list) ((def,
   in
   Option.fold ~none:warnings ~some:(checkFunction context warnings) def.next
 
-(** The indices that are always out of range. The types of the program must be resolved. *)
+(** The values that are always out of range. The types of the program must be resolved. *)
 let check (stmts : top_stmt list) : Error.warning list =
   let externals =
     CCList.filter_map

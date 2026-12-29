@@ -22,7 +22,7 @@
    THE SOFTWARE.
 *)
 
-(* Finds the indices that are always out of the range of their array *)
+(* Finds the indices, divisors and shift counts that are always out of range *)
 
 val check : Typed.top_stmt list -> Util.Error.warning list
 (** The warnings of the program, the last one first. The types of the program must be resolved. *)

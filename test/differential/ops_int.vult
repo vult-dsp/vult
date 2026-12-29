@@ -13,6 +13,11 @@ fun bit_and(a:int, b:int) : int return a & b;
 fun bit_or(a:int, b:int) : int return a | b;
 fun shift_left(a:int, _b:int) : int return a << 3;
 fun shift_right(a:int, _b:int) : int return a >> 2;
+// Only the lowest five bits of the number of positions are used
+fun shift_left_by(a:int, b:int) : int return a << b;
+fun shift_right_by(a:int, b:int) : int return a >> b;
+fun shift_far(a:int, _b:int) : int return (a << 33) + (a >> 35) + (a << -31);
+fun shift_masked(a:int, b:int) : int return (a << (b & 7)) + (a >> (b & 63));
 fun minimum(a:int, b:int) : int return min(a, b);
 fun maximum(a:int, b:int) : int return max(a, b);
 fun clipped(a:int, b:int) : int return clip(a, -5, 5) + 100 * clip(b, 0, 3);

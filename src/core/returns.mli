@@ -29,3 +29,21 @@ val contains : Pparser.Syntax.stmt -> bool
 
 val check : Env.env -> Typed.type_ -> Pparser.Syntax.stmt -> Util.Loc.t -> unit
 (** Reports a function that returns a value of the given type, but not in all its paths *)
+
+val isTrue : Pparser.Syntax.exp -> bool
+(** Whether the condition is the literal 'true' *)
+
+val isGuaranteed : Env.env -> Pparser.Syntax.stmt -> bool
+(** Whether every path of the statement ends in a return. A loop can run zero times, unless its condition is
+    'true'. *)
+
+val isExhaustive : Env.env -> Pparser.Syntax.pattern list -> bool
+(** Whether every value is accepted by some of the patterns *)
+
+val withoutGroups : Pparser.Syntax.pattern -> Pparser.Syntax.pattern_d
+
+val enumValue : Pparser.Syntax.pattern -> Pparser.Syntax.path option
+(** The value of an enumeration that the pattern matches *)
+
+val enumerationsWith : Env.env -> Pparser.Syntax.path -> string list list
+(** The names of the values of each enumeration that has the value *)

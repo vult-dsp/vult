@@ -30,6 +30,7 @@
   Recovery
   Lint
   Returns
+  Mistakes
   Verify
   Ranges)
  (libraries util pparser pla)
