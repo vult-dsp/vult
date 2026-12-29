@@ -36,7 +36,7 @@ local exp = math.exp
 local floor = math.floor
 
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
 function ifExpressionValue(cond,then_,else_) if cond then return then_ else return else_ end end
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 

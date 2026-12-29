@@ -31,10 +31,10 @@ end
 
 -- Math functions
 local floor = math.floor
-local modf = math.modf
 
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
+local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
@@ -352,7 +352,7 @@ function Rescomb_delay(_ctx, x, cv)
    if (r_index < 0.0) then
       r_index = (r_index + r_size)
    end
-   local t1 = truncMod((modf(floor(r_index))), 675)
+   local t1 = truncMod((trunc(floor(r_index))), 675)
    local t2 = truncMod(int_wrap((1 + t1)), 675)
    local decimal = (r_index + (-(t1)))
    local x1 = _ctx.buffer[(t1) + 1]

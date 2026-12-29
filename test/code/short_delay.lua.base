@@ -31,10 +31,10 @@ end
 
 -- Math functions
 local floor = math.floor
-local modf = math.modf
 
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
+local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf
 function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
@@ -133,7 +133,7 @@ function Short_delay_do(_ctx, x, time_in, feedback_in)
    local time = ((time_in) > (1.0) and (1.0) or ((time_in) < (0.0) and (0.0) or (time_in)))
    local feedback = ((feedback_in) > (1.0) and (1.0) or ((feedback_in) < (0.0) and (0.0) or (feedback_in)))
    local index_r = (22050.0 * time)
-   local index_i = (modf(index_r))
+   local index_i = (trunc(index_r))
    local delta = int_wrap(((-index_i) + _ctx.write_pos))
    local read_pos = 0
    if (delta < 0) then

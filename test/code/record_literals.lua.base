@@ -3,11 +3,8 @@
 local isLuaJIT = type(jit) == "table" and jit.version
 
 
--- Math functions
-local modf = math.modf
-
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
 local function copy(x)
     if type(x) == "cdata" then
         local ffi = require("ffi")
@@ -19,6 +16,7 @@ local function copy(x)
     for k, v in pairs(x) do r[k] = copy(v) end
     return r
 end
+local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf
 
 function Record_literals_point_alloc()
    local _ctx = {};
@@ -65,6 +63,6 @@ function Record_literals_main()
    local d = { first = { x = 5.0, y = 0.0 }, second = copy(a) }
    local e = Record_literals_make(10, 20)
    local total = (Record_literals_norm(a) + (c.z + (d.first.x + d.second.y)))
-   return int_wrap(((1000 * (modf(total))) + (b.x + (b.y + (e.x + e.y)))))
+   return int_wrap(((1000 * (trunc(total))) + (b.x + (b.y + (e.x + e.y)))))
 end
 

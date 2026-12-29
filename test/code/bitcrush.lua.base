@@ -5,10 +5,10 @@ local isLuaJIT = type(jit) == "table" and jit.version
 
 -- Math functions
 local floor = math.floor
-local modf = math.modf
 
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
+local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf
 local function clipValue(x, low, high) if x > high then return high elseif x < low then return low else return x end end
 
 Bitcrush_factor_c = {};
@@ -39,7 +39,7 @@ function Bitcrush_process(i, cv)
    else
       do
          local b = Bitcrush_factor(cv)
-         local x = (modf((b * i)))
+         local x = (trunc((b * i)))
          out = ((x) / b)
       end
    end

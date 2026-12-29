@@ -1,10 +1,11 @@
 
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
 
--- Math functions
-local modf = math.modf
 
 -- Core runtime functions
-function int16(x)           local int_part,_ = math.modf(x) return math.max(-32768, math.min(32767, int_part)) end
+local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf
+function int16(x)           return math.max(-32768, math.min(32767, (trunc(x)))) end
 
 function Bool_casts_toInt(b)
    return ((b) and 1 or 0)

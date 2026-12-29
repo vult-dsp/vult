@@ -40,7 +40,11 @@ if isLuaJIT then
     bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
-    function lshift(a, b) return (a * (2 ^ b) + 2147483648) % 4294967296 - 2147483648 end
+    function lshift(a, b)
+        local x = a * (2 ^ b)
+        if x >= -2147483648 and x < 2147483648 then return x + 0 end
+        return (x + 2147483648) % 4294967296 - 2147483648
+    end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
     -- These operators are a syntax error before Lua 5.3
     local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
@@ -51,7 +55,7 @@ end
 
 
 -- Core runtime functions
-local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end
 
 function ConstSpecialization_accumulate_real_real_2_type_alloc()
    local _ctx = {};

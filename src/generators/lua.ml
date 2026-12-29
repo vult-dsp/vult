@@ -83,8 +83,7 @@ end
 let math_builtins : Core.Builtin.t list =
   [Sin; Cos; Abs; Exp; Floor; Ceil; Tan; Tanh; Sinh; Cosh; Sqrt; Log; Asin; Acos; Atan; Min; Max]
 
-(* 'modf' is not a Vult builtin; it is how the 'int' conversion is emitted. *)
-let math_local_functions = CCList.map Core.Builtin.name math_builtins @ ["modf"]
+let math_local_functions = CCList.map Core.Builtin.name math_builtins
 
 let local_math_name path =
   let prefix = "math." in
@@ -109,7 +108,11 @@ if isLuaJIT then
     bxor = bit.bxor
 else
     -- Arithmetic fallback for standard Lua
-    function lshift(a, b) return (a * (2 ^ b) + 2147483648) % 4294967296 - 2147483648 end
+    function lshift(a, b)
+        local x = a * (2 ^ b)
+        if x >= -2147483648 and x < 2147483648 then return x + 0 end
+        return (x + 2147483648) % 4294967296 - 2147483648
+    end
     function rshift(a, b) return math.floor(a / (2 ^ b)) end
     -- These operators are a syntax error before Lua 5.3
     local operator = function(op) return load("return function(a, b) return a " .. op .. " b end")() end
@@ -120,8 +123,10 @@ end
 <#>|}
 
 let core_runtime_functions =
-  [ ( "int_wrap"
-    , {%pla|local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end<#>|}
+  [ (* The values in range are returned as they are: adding 2^31 is not exact when Lua is compiled with
+       32-bit numbers. Adding zero removes the sign of -0.0. *)
+    ( "int_wrap"
+    , {%pla|local int_wrap = isLuaJIT and require("bit").tobit or function(x) if x >= -2147483648 and x < 2147483648 then return x + 0 end return (x + 2147483648) % 4294967296 - 2147483648 end<#>|}
     )
     (* The product of two 32-bit integers is not exact in a double *)
   ; ( "int_mul"
@@ -146,9 +151,12 @@ end<#>|}
     , {%pla|function ifExpression(cond,then_,else_) if cond then return then_() else return else_() end end<#>|} )
   ; ("random", {%pla|function random()           return math.random() end<#>|})
   ; ("irandom", {%pla|function irandom()          return math.floor(math.random() * 2147483648) end<#>|})
-  ; ( "int16"
-    , {%pla|function int16(x)           local int_part,_ = math.modf(x) return math.max(-32768, math.min(32767, int_part)) end<#>|}
+    (* LuaJIT cannot compile math.modf: every call leaves the compiled code. In standard Lua math.floor returns an
+       integer instead of a float, so it keeps math.modf, which returns two values. *)
+  ; ( "trunc"
+    , {%pla|local trunc = isLuaJIT and function(x) if x >= 0 then return math.floor(x) end return math.ceil(x) end or math.modf<#>|}
     )
+  ; ("int16", {%pla|function int16(x)           return math.max(-32768, math.min(32767, (trunc(x)))) end<#>|})
   ; ( "intDiv"
     , {%pla|function intDiv(a, b)       local q = a / b if q < 0 then return 0 - math.floor(-q) end return math.floor(q) end<#>|}
     )
@@ -183,6 +191,7 @@ let runtime (args : Util.Args.args) (stmts : prog) =
       stmts
   in
   let uses_int_wrap = uses "int_wrap" || uses "int_mul" in
+  let uses_trunc = uses "int" || uses "int16" in
   let uses_core name =
     match name with
     | "ifExpressionValue" ->
@@ -191,6 +200,8 @@ let runtime (args : Util.Args.args) (stmts : prog) =
         uses_if_closure
     | "int_wrap" ->
         uses_int_wrap
+    | "trunc" ->
+        uses_trunc
     | "clipValue" ->
         Usage.existsExp Common.isClipCall stmts
     | "initializeArrayWith" ->
@@ -207,7 +218,7 @@ let runtime (args : Util.Args.args) (stmts : prog) =
   in
   let initialize_array = if uses "initializeArray" then initialize_array_runtime else Pla.unit in
   let math_locals =
-    let uses_math name = uses name || uses ("math." ^ name) || (String.equal name "modf" && uses "int") in
+    let uses_math name = uses name || uses ("math." ^ name) in
     let used = CCList.filter uses_math math_local_functions in
     (* Functions dropped by later Lua versions need a fallback, not an alias. *)
     let uses_atan2 = uses_math "atan2" in
@@ -237,7 +248,9 @@ let runtime (args : Util.Args.args) (stmts : prog) =
     if CCList.is_empty fragments then Pla.unit else Pla.join ({%pla|<#>-- Core runtime functions<#>|} :: fragments)
   in
   let performance_template = match args.template with Some "performance" -> true | _ -> false in
-  let needs_luajit_detection = uses "initializeArray" || uses_int_wrap || uses_shifts || performance_template in
+  let needs_luajit_detection =
+    uses "initializeArray" || uses_int_wrap || uses_trunc || uses_shifts || performance_template
+  in
   let detection = if needs_luajit_detection then luajit_detection else Pla.unit in
   {%pla|<#><#detection#><#initialize_array#><#math_locals#><#bit_ops#><#core#><#>|}
 
@@ -373,16 +386,16 @@ let rec print_exp e =
     | None, "pi", [] ->
         {%pla|3.1415926535897932384|}
     | None, ("int" | "int16" | "real"), [({t= {t= TBool; _}; _} as x)] ->
-        (* Lua booleans are not numbers: math.modf rejects them and they do not coerce *)
+        (* Lua booleans are not numbers: trunc rejects them and they do not coerce *)
         let x = print_exp x in
         {%pla|((<#x#>) and 1 or 0)|}
     | None, "real", [x] ->
         let x = print_exp x in
         {%pla|(<#x#>)|}
     | None, "int", [x] ->
-        (* Inline int conversion using math.modf (truncates towards zero) *)
+        (* The parentheses keep only the first result of math.modf *)
         let x = print_exp x in
-        {%pla|(modf(<#x#>))|}
+        {%pla|(trunc(<#x#>))|}
     | None, "pow", [x; y] ->
         let x = print_exp x in
         let y = print_exp y in
