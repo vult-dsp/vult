@@ -1,0 +1,145 @@
+
+// Runtime functions
+this.copy = function(x)          { if (Array.isArray(x)) return x.map(this.copy, this); if (typeof x !== "object") return x; var r = {}; for (var k in x) r[k] = this.copy(x[k]); return r; };
+this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };
+this.Constness_point_alloc = function () {
+   var i_0 = (0|0);
+   var temp_1 = this.initializeArray(0.0, (3|0));
+   var _ctx = {};
+   while ((i_0 < (3|0))) {
+      {
+         temp_1[i_0] = 0.0;
+         i_0 = ((1|0) + i_0);
+      }
+   }
+   _ctx.v = temp_1;
+   _ctx.x = 0.0;
+   return _ctx;
+};
+
+this.Constness_get_type_alloc = function () {
+   var _ctx = {};
+   _ctx.state = this.Constness_point_alloc();
+   return _ctx;
+};
+
+this.Constness_get_copy_type_alloc = function () {
+   return this.Constness_get_type_alloc();
+};
+
+this.Constness_set_type_alloc = function () {
+   return this.Constness_get_type_alloc();
+};
+
+this.Constness_list_count_type_alloc = function () {
+   var _ctx = {};
+   _ctx.points = [];
+   return _ctx;
+};
+
+this.Constness_list_add_type_alloc = function () {
+   return this.Constness_list_count_type_alloc();
+};
+
+this.Constness_process_type_alloc = function () {
+   var _ctx = {};
+   _ctx.l = this.Constness_list_count_type_alloc();
+   _ctx.p = this.Constness_point_alloc();
+   _ctx.q = this.Constness_point_alloc();
+   _ctx.s = this.Constness_get_type_alloc();
+   return _ctx;
+};
+
+this.Constness_read = function (p) {
+   return p.x;
+};
+
+this.Constness_write = function (p) {
+   p.x = 1.0;
+};
+
+this.Constness_write_array = function (p) {
+   this.change_array(p.v);
+};
+
+this.Constness_write_call = function (p) {
+   this.Constness_write(p);
+};
+
+this.Constness_write_selected = function (p, q, c) {
+   var _if_temp_0 = this.Constness_point_alloc();
+   if (c) {
+      _if_temp_0 = this.copy(p);
+   } else {
+      _if_temp_0 = this.copy(q);
+   }
+   this.Constness_write(_if_temp_0);
+};
+
+this.Constness_alias = function (p) {
+   var q = p;
+   var v = p.v;
+   return (v[1] + q.x);
+};
+
+this.Constness_copy_changed = function (p) {
+   var q = this.copy(p);
+   q.x = 2.0;
+   return q.x;
+};
+
+this.Constness_copy_replaced = function (p, r) {
+   var q = this.copy(r);
+   q.x = 1.0;
+   return q.x;
+};
+
+this.Constness_moved = function () {
+   var a = this.Constness_point_alloc();
+   var b = a;
+   var c = b;
+   c.x = 1.0;
+   return c.x;
+};
+
+this.Constness_late = function (p, c) {
+   var q = this.initializeArray(0.0, (3|0));
+   if (c) {
+      q = this.copy(p.v);
+   } else {
+      q[0] = 1.0;
+   }
+   return q[0];
+};
+
+this.Constness_get = function (_ctx) {
+   return _ctx.state.x;
+};
+
+this.Constness_get_copy = function (_ctx) {
+   var s = this.copy(_ctx.state);
+   s.x = 3.0;
+   return s.x;
+};
+
+this.Constness_set = function (_ctx) {
+   this.Constness_write(_ctx.state);
+};
+
+this.Constness_list_count = function (_ctx) {
+   return (_ctx.points.length|0);
+};
+
+this.Constness_list_add = function (_ctx, p) {
+   _ctx.points.push(this.copy(p));
+};
+
+this.Constness_process = function (_ctx, c) {
+   this.Constness_write_array(_ctx.p);
+   this.Constness_write_call(_ctx.p);
+   this.Constness_write_selected(_ctx.p, _ctx.q, c);
+   this.Constness_set(_ctx.s);
+   this.Constness_list_add(_ctx.l, _ctx.p);
+   return (this.Constness_read(_ctx.p) + (this.Constness_alias(_ctx.p) + (this.Constness_copy_changed(_ctx.p) + (this.Constness_copy_replaced(_ctx.p, _ctx.q) + (this.Constness_moved() + (this.Constness_late(_ctx.p, c) + (this.Constness_get(_ctx.s) + (this.Constness_get_copy(_ctx.s) + (this.Constness_list_count(_ctx.l))))))))));
+};
+

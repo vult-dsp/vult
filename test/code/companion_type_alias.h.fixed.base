@@ -36,7 +36,7 @@ static_inline int32_t Companion_type_alias_foo(Companion_type_alias_foo_type& _c
    return _ctx.acc;
 }
 
-static_inline int32_t Companion_type_alias_bar(Companion_type_alias_foo_type& _ctx) {
+static_inline int32_t Companion_type_alias_bar(const Companion_type_alias_foo_type& _ctx) {
    return _ctx.acc;
 }
 

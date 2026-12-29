@@ -1,0 +1,185 @@
+
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Numeric arrays use FFI storage under LuaJIT, tables everywhere else.
+local initializeArray
+if isLuaJIT then
+    local ffi = require("ffi")
+    function initializeArray(v, n)
+        if type(v) == "number" then
+            -- One-based, so element zero is unused. This is cdata, not a
+            -- table: indexing works, '#' and pairs() do not.
+            local a = ffi.new("double[?]", n + 1)
+            for i = 1, n do a[i] = v end
+            return a
+        else
+            local a = {}
+            for i = 1, n do a[i] = v end
+            return a
+        end
+    end
+else
+    function initializeArray(v, n)
+        local a = {}
+        for i = 1, n do a[i] = v end
+        return a
+    end
+end
+
+
+-- Core runtime functions
+local function copy(x)
+    if type(x) == "cdata" then
+        local ffi = require("ffi")
+        local r = ffi.new("double[?]", ffi.sizeof(x) / 8)
+        ffi.copy(r, x, ffi.sizeof(x))
+        return r
+    elseif type(x) ~= "table" then return x end
+    local r = {}
+    for k, v in pairs(x) do r[k] = copy(v) end
+    return r
+end
+
+function Constness_point_alloc()
+   local i_0 = 0
+   local temp_1 = initializeArray(0.0, 3)
+   local _ctx = {};
+   while (i_0 < 3) do
+      do
+         temp_1[i_0 + 1] = 0.0
+         i_0 = (1 + i_0)
+      end
+   end
+   _ctx.v = temp_1
+   _ctx.x = 0.0
+   return _ctx
+end
+
+function Constness_get_type_alloc()
+   local _ctx = {};
+   _ctx.state = Constness_point_alloc()
+   return _ctx
+end
+
+function Constness_get_copy_type_alloc()
+   return Constness_get_type_alloc()
+end
+
+function Constness_set_type_alloc()
+   return Constness_get_type_alloc()
+end
+
+function Constness_list_count_type_alloc()
+   local _ctx = {};
+   _ctx.points = {}
+   return _ctx
+end
+
+function Constness_list_add_type_alloc()
+   return Constness_list_count_type_alloc()
+end
+
+function Constness_process_type_alloc()
+   local _ctx = {};
+   _ctx.l = Constness_list_count_type_alloc()
+   _ctx.p = Constness_point_alloc()
+   _ctx.q = Constness_point_alloc()
+   _ctx.s = Constness_get_type_alloc()
+   return _ctx
+end
+
+function Constness_read(p)
+   return p.x
+end
+
+function Constness_write(p)
+   p.x = 1.0
+end
+
+function Constness_write_array(p)
+   change_array(p.v)
+end
+
+function Constness_write_call(p)
+   Constness_write(p)
+end
+
+function Constness_write_selected(p, q, c)
+   local _if_temp_0 = Constness_point_alloc();
+   if c then
+      _if_temp_0 = copy(p)
+   else
+      _if_temp_0 = copy(q)
+   end
+   Constness_write(_if_temp_0)
+end
+
+function Constness_alias(p)
+   local q = p
+   local v = p.v
+   return (v[2] + q.x)
+end
+
+function Constness_copy_changed(p)
+   local q = copy(p)
+   q.x = 2.0
+   return q.x
+end
+
+function Constness_copy_replaced(p, r)
+   local q = copy(r)
+   q.x = 1.0
+   return q.x
+end
+
+function Constness_moved()
+   local a = Constness_point_alloc();
+   local b = a
+   local c = b
+   c.x = 1.0
+   return c.x
+end
+
+function Constness_late(p, c)
+   local q = initializeArray(0.0, 3)
+   if c then
+      q = copy(p.v)
+   else
+      q[1] = 1.0
+   end
+   return q[1]
+end
+
+function Constness_get(_ctx)
+   return _ctx.state.x
+end
+
+function Constness_get_copy(_ctx)
+   local s = copy(_ctx.state)
+   s.x = 3.0
+   return s.x
+end
+
+function Constness_set(_ctx)
+   Constness_write(_ctx.state)
+end
+
+function Constness_list_count(_ctx)
+   return #_ctx.points
+end
+
+function Constness_list_add(_ctx, p)
+   table.insert(_ctx.points, copy(p))
+end
+
+function Constness_process(_ctx, c)
+   Constness_write_array(_ctx.p)
+   Constness_write_call(_ctx.p)
+   Constness_write_selected(_ctx.p, _ctx.q, c)
+   Constness_set(_ctx.s)
+   Constness_list_add(_ctx.l, _ctx.p)
+   return (Constness_read(_ctx.p) + (Constness_alias(_ctx.p) + (Constness_copy_changed(_ctx.p) + (Constness_copy_replaced(_ctx.p, _ctx.q) + (Constness_moved() + (Constness_late(_ctx.p, c) + (Constness_get(_ctx.s) + (Constness_get_copy(_ctx.s) + (Constness_list_count(_ctx.l))))))))))
+end
+

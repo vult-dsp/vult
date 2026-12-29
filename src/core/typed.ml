@@ -40,7 +40,6 @@ let print_loc (loc : Loc.t) : Pla.t =
 
 (* Whether a value can be modified. During inference every type carries a variable that the
    substitution (see Subst) resolves; the final types carry the resolved value. *)
-type constness = CVar of int | CConst | CMut
 
 (* The variables (TENoReturn, TEUnbound and TEOption) are identified by their number and are bound
    by the substitution kept during inference (see Subst). *)
@@ -53,7 +52,7 @@ type type_d_ =
   | TEComposed of string * type_ list
   | TEFunction of type_ list * type_
 
-and type_ = {tx: type_d_; const: constness; loc: Loc.t}
+and type_ = {tx: type_d_; loc: Loc.t}
 
 type fun_type = type_ list * type_
 
@@ -319,29 +318,25 @@ let mapLexpChildren ~(exp : exp -> exp) ~(lexp : lexp -> lexp) (l : lexp) : lexp
 let mapStmtChildren ~(exp : exp -> exp) ~(lexp : lexp -> lexp) ~(stmt : stmt -> stmt) (s : stmt) : stmt =
   snd (foldMapStmtChildren ~exp:(withUnit exp) ~lexp:(withUnit lexp) ~stmt:(withUnit stmt) () s)
 
-let print_constness (c : constness) =
-  match c with CVar i -> {%pla|const<#i#i> |} | CConst -> Pla.string "const " | CMut -> Pla.string "mut "
-
 let rec print_type_ ?(detailed = false) (t : type_) : Pla.t =
-  let prefix pt = if detailed || print_exp_types then Pla.append (print_constness t.const) pt else pt in
   match t.tx with
   | TENoReturn _ ->
       Pla.string "noreturn"
   | TEUnbound i ->
       if detailed then {%pla|_<#i#i>|} else Pla.string "_"
   | TEId p ->
-      prefix @@ print_path p
+      print_path p
   | TESize n ->
       Pla.int n
   | TEOption (_, alt) ->
-      prefix @@ Pla.parenthesize @@ Pla.map_sep (Pla.string "|") print_type_ alt
+      Pla.parenthesize @@ Pla.map_sep (Pla.string "|") print_type_ alt
   | TEComposed (name, elems) ->
       let elems = Pla.map_sep Pla.commaspace (print_type_ ~detailed) elems in
-      prefix {%pla|<#name#s>(<#elems#>)|}
+      {%pla|<#name#s>(<#elems#>)|}
   | TEFunction (args, ret) ->
       let args = Pla.map_sep Pla.commaspace (print_type_ ~detailed) args in
       let ret = print_type_ ~detailed ret in
-      prefix {%pla|<#args#> -> <#ret#>|}
+      {%pla|<#args#> -> <#ret#>|}
 
 let rec print_exp ?(locs = false) (e : exp) =
   (fun es ->
@@ -604,35 +599,31 @@ let print_top_stmt ?(locs = false) t =
 
 let print_prog ?(locs = false) prog = Pla.map_sep_all Pla.newline (print_top_stmt ~locs) prog
 
-(* The numbers of the next type and constness variables. The substitution of the inference carries
+(* The number of the next type variable. The substitution of the inference carries
    it (see Subst), so the variables of a compilation do not depend on the previous ones. *)
-type supply = {next_var: int; next_const: int}
+type supply = {next_var: int}
 
-let initial_supply : supply = {next_var= 1; next_const= 1}
+let initial_supply : supply = {next_var= 1}
 
 (* A value that needs fresh variables. Running it returns the supply that follows them. *)
 type 'a fresh = supply -> supply * 'a
 
 module C = struct
-  let fresh (s : supply) : supply * int = ({s with next_var= s.next_var + 1}, s.next_var)
-
-  let const (s : supply) : supply * constness = ({s with next_const= s.next_const + 1}, CVar s.next_const)
+  let fresh (s : supply) : supply * int = ({next_var= s.next_var + 1}, s.next_var)
 
   (* Runs the makers in order and collects their results *)
   let all (makers : 'a fresh list) (s : supply) : supply * 'a list =
     CCList.fold_left_map (fun s make -> make s) s makers
 
-  let withConst (loc : Loc.t) (tx : type_d_) (s : supply) : supply * type_ =
-    let s, const = const s in
-    (s, {tx; loc; const})
+  let make (loc : Loc.t) (tx : type_d_) (s : supply) : supply * type_ = (s, {tx; loc})
 
   let withVar (loc : Loc.t) (tx : int -> type_d_) (s : supply) : supply * type_ =
     let s, n = fresh s in
-    withConst loc (tx n) s
+    make loc (tx n) s
 
-  let makeId loc id = withConst loc (TEId {id; n= None; loc})
+  let makeId loc id = make loc (TEId {id; n= None; loc})
 
-  let path_t loc path = withConst loc (TEId path)
+  let path_t loc path = make loc (TEId path)
 
   let unbound loc = withVar loc (fun n -> TEUnbound n)
 
@@ -664,21 +655,21 @@ module C = struct
 
   let num_bool loc = optionOf loc [real ~loc; int ~loc; int16 ~loc; fix16 ~loc; bool ~loc]
 
-  let size ?(loc = Loc.default) n = withConst loc (TESize n)
+  let size ?(loc = Loc.default) n = make loc (TESize n)
 
   (* An array whose size is unknown when [size] is not given *)
   let array ?(loc = Loc.default) ?size (t : type_) (s : supply) : supply * type_ =
     let s, size = match size with Some size -> (s, size) | None -> unbound loc s in
-    withConst loc (TEComposed ("array", [t; size])) s
+    make loc (TEComposed ("array", [t; size])) s
 
-  let tuple ?(loc = Loc.default) l = withConst loc (TEComposed ("tuple", l))
+  let tuple ?(loc = Loc.default) l = make loc (TEComposed ("tuple", l))
 
-  let list ?(loc = Loc.default) t = withConst loc (TEComposed ("list", [t]))
+  let list ?(loc = Loc.default) t = make loc (TEComposed ("list", [t]))
 
   (* Type for indexable collections: arrays and lists *)
   let indexable ?(loc = Loc.default) t (s : supply) : supply * type_ =
     let s, size = unbound loc s in
-    optionOf loc [withConst loc (TEComposed ("array", [t; size])); withConst loc (TEComposed ("list", [t]))] s
+    optionOf loc [make loc (TEComposed ("array", [t; size])); make loc (TEComposed ("list", [t]))] s
 
   let freal_type ?(loc = Loc.default) () = optionOf loc [real ~loc; fix16 ~loc]
 
@@ -795,9 +786,6 @@ module C = struct
 
   let int_real_real_real_unit = signature [int ~loc; real ~loc; real ~loc; real ~loc] (unit ~loc)
 end
-
-(* Whether a resolved type is constant. A constness that was never resolved is constant. *)
-let isTypeConst (t : type_) : bool = match t.const with CConst | CVar _ -> true | CMut -> false
 
 (* ========== Shared Utility Functions ========== *)
 

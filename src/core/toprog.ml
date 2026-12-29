@@ -75,8 +75,8 @@ let getDim (t : Typed.type_) =
 let checkMemberType ((name, (t : type_), _, loc) : string * type_ * Ptags.tags * Loc.t) : unit =
   match t.t with TTuple _ -> Error.raiseError ("The mem variable '" ^ name ^ "' cannot hold a tuple.") loc | _ -> ()
 
-let rec type_ ?(const = false) (env : env) (state : state) (t : Typed.type_) =
-  let const = const || Typed.isTypeConst t in
+let rec type_ (env : env) (state : state) (t : Typed.type_) =
+  let const = false in
   let loc = t.loc in
   match t.tx with
   | T.TENoReturn _ ->
@@ -103,7 +103,7 @@ let rec type_ ?(const = false) (env : env) (state : state) (t : Typed.type_) =
       let full = full_path_key p in
       match Maps.Map.find_opt full state.types with
       | Some t ->
-          (state, {t with const})
+          (state, t)
       | None -> (
         match Env.getType env p with
         | None ->
@@ -121,23 +121,23 @@ let rec type_ ?(const = false) (env : env) (state : state) (t : Typed.type_) =
               |> CCList.sort (fun (n1, _, _, _) (n2, _, _, _) -> String.compare n1 n2)
             in
             let state, members = struct_members env state full members in
-            let t = {t= TStruct {path= ps; members}; loc; const= true} in
+            let t = {t= TStruct {path= ps; members}; loc; const} in
             let types = Maps.Map.add full t state.types in
             ({state with types}, t)
         | Some {descr= Simple; _} ->
             failwith "Type does not have members"
         | Some {descr= Alias (_, alias_of); _} ->
             (* The companion functions share the context of the function they belong to *)
-            type_ ~const env state {t with tx= T.TEId alias_of} ) )
+            type_ env state {t with tx= T.TEId alias_of} ) )
   | T.TEComposed ("array", [t; dim]) ->
-      let state, t = type_ ~const env state t in
+      let state, t = type_ env state t in
       let dim = getDim dim in
       (state, {t= TArray (dim, t); const; loc})
   | T.TEComposed ("tuple", elems) ->
-      let state, elems = list (type_ ~const) env state elems in
+      let state, elems = list type_ env state elems in
       (state, {t= TTuple elems; const; loc})
   | T.TEComposed ("list", [t]) ->
-      let state, t = type_ ~const env state t in
+      let state, t = type_ env state t in
       (state, {t= TList t; const; loc})
   | T.TEComposed (name, _) ->
       Error.raiseError ("Unknown composed type '" ^ name ^ "'.") t.loc
@@ -412,9 +412,17 @@ let rec stmt (env : env) (state : state) (s : Typed.stmt) =
           (state, [{s= StmtBlock subs; loc}]) )
 
 let arg (env : env) (state : state) ({name; t; loc} : Typed.arg) =
-  let const = Typed.isTypeConst t = true in
   let state, t = type_ env state t in
-  (state, {name; t; const; loc})
+  (state, {name; t; const= false; loc})
+
+(* The external functions declare the arguments that they change with the tag @[mutable(name = true)] *)
+let external_arg (tags : tags) (env : env) (state : state) (a : Typed.arg) =
+  let changes (n, (tag : Pparser.Ptags.tag), _) =
+    match tag.g with TagBool value -> String.equal n a.name && value | _ -> false
+  in
+  let declared = Option.value ~default:[] (Pparser.Ptags.getArguments tags "mutable") in
+  let state, a = arg env state a in
+  (state, {a with const= not (CCList.exists changes declared)})
 
 let function_type env state t =
   match t with
@@ -440,7 +448,7 @@ and next_def env state def_opt =
 
 let ext_function_def (env : env) (state : state) (def : Typed.function_def) (linkname : string option) =
   let name = path def.name in
-  let state, args = list arg env state def.args in
+  let state, args = list (external_arg def.tags) env state def.args in
   let state, t = function_type env state def.t in
   let state, next = next_def env state def.next in
   let original_name = Some (Pla.print (Syntax.print_path def.name)) in

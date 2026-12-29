@@ -20,7 +20,7 @@ fun Cancel_terms_calls_type_alloc() : struct Cancel_terms_calls_type {
    return (_ctx : struct Cancel_terms_calls_type);
 }
 
-fun Cancel_terms_call(_ctx : struct Cancel_terms_call_type, x : real) : real {
+fun Cancel_terms_call(_ctx : struct Cancel_terms_call_type, const x : real) : real {
    (_ctx : struct Cancel_terms_call_type).y = ((x : real) + (_ctx : struct Cancel_terms_call_type).y);
    return (_ctx : struct Cancel_terms_call_type).y;
 }
@@ -45,7 +45,7 @@ fun Cancel_terms_everything(const a : real, const b : real) : real {
    return 0.0;
 }
 
-fun Cancel_terms_calls(_ctx : struct Cancel_terms_calls_type, a : real) : real {
+fun Cancel_terms_calls(_ctx : struct Cancel_terms_calls_type, const a : real) : real {
    return ((Cancel_terms_call((_ctx : struct Cancel_terms_calls_type).inst_15a65, (a : real)) : real) + (-(Cancel_terms_call((_ctx : struct Cancel_terms_calls_type).inst_25a65, (a : real)) : real)));
 }
 

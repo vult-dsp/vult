@@ -435,6 +435,7 @@ let all_files =
   ; "../test/compile/multi_return.vult"
   ; "../test/compile/multi_iter.vult"
   ; "../test/compile/array_no_const.vult"
+  ; "../test/compile/constness.vult"
   ; "../test/compile/constant_interpreter.vult"
   ; "../test/compile/record_init.vult"
   ; "../test/compile/bool_casts.vult"
@@ -1280,16 +1281,6 @@ module SubstTest = struct
     assert_bool "the tuples do not unify" (Option.is_none (Subst.unify s t1 t2)) ;
     assert_equal ~printer:(fun s -> s) "_" (printed s v)
 
-  let test_constness _ =
-    let s, a = fresh (Subst.empty ()) (C.real ~loc) in
-    let s, b = fresh s (C.real ~loc) in
-    let s = Subst.setMut s a in
-    match Subst.unify ~bind:true s b a with
-    | Some s ->
-        assert_bool "b is mutable after binding it to a" (not (Subst.isConst s b))
-    | None ->
-        assert_failure "The types should unify"
-
   (* Versions extended from the same substitution are independent of each other *)
   let test_branches_are_independent _ =
     let base, v = fresh (Subst.empty ()) (C.unbound loc) in
@@ -1340,8 +1331,7 @@ module SubstTest = struct
          ; "options_intersect" >:: test_options_intersect
          ; "nested_variable" >:: test_nested_variable
          ; "occurs_check" >:: test_occurs_check
-         ; "failure_does_not_bind" >:: test_failure_does_not_bind
-         ; "constness" >:: test_constness ]
+         ; "failure_does_not_bind" >:: test_failure_does_not_bind ]
 end
 
 module RenderTest = struct

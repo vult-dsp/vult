@@ -62,7 +62,8 @@ module Place : sig
   val overlaps : t -> t -> bool
 end
 
-(** The arguments that each function of the program changes *)
+(** The arguments that each function of the program changes. The external functions declare theirs with
+    the tag [mutable]. *)
 type signatures
 
 val signatures : prog -> signatures
@@ -72,3 +73,6 @@ val foldExpressions : ('a -> exp -> 'a) -> 'a -> stmt -> 'a
 
 val changedPlaces : signatures -> stmt -> Place.t list
 (** The places that the statement assigns or gives to a function that changes them *)
+
+val changedNames : signatures -> stmt -> Util.Maps.Set.t
+(** The variables that the statement changes *)

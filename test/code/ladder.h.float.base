@@ -339,16 +339,16 @@ static_inline float Ladder_process(Ladder_process_type& _ctx, float input, float
    return Ladder_process_heun(_ctx.inst_1a0c3, input, cut, res);
 }
 
-static_inline void Ladder_noteOn(Ladder_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Ladder_noteOn(const Ladder_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Ladder_noteOff(Ladder_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Ladder_noteOff(const Ladder_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Ladder_controlChange(Ladder_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Ladder_controlChange(const Ladder_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Ladder_default(Ladder_process_type& _ctx) {
+static_inline void Ladder_default(const Ladder_process_type& _ctx) {
 }
 
 

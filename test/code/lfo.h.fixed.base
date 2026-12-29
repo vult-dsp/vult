@@ -249,16 +249,16 @@ static_inline fix16_t Lfo_soft(Lfo_soft_type& _ctx, fix16_t x1) {
 
 fix16_t Lfo_process(Lfo_process_type& _ctx, fix16_t cv, fix16_t shape, fix16_t reset);
 
-static_inline void Lfo_noteOn(Lfo_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Lfo_noteOn(const Lfo_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Lfo_noteOff(Lfo_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Lfo_noteOff(const Lfo_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Lfo_controlChange(Lfo_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Lfo_controlChange(const Lfo_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Lfo_default(Lfo_process_type& _ctx) {
+static_inline void Lfo_default(const Lfo_process_type& _ctx) {
 }
 
 

@@ -89,3 +89,35 @@ fun returned_array(a:int, b:int) : int {
    y[1] = y[1] + 1;
    return x[1] * 100 + y[1];
 }
+
+fun change(p:pair) : int {
+   p.a = p.a + 100;
+   return p.a;
+}
+
+fun change_first(x:array(int, 2)) : int {
+   x[0] = x[0] + 100;
+   return x[0];
+}
+
+// An if-expression is a value: the function does not change the one that was selected.
+fun select(p:pair, q:pair, c:bool) : int {
+   return change(if c then p else q);
+}
+
+fun if_argument(a:int, b:int) : int {
+   val p : pair = { a = a, b = b };
+   val q : pair = { a = b, b = a };
+   val before = p;
+   val c = a > b;
+   val r = select(p, q, c) + change(if c then q else p);
+   return r * 100 + before.a + p.a * 10 + q.a;
+}
+
+fun if_nested_argument(a:int, b:int) : int {
+   val x = [a, b];
+   val y = [b, a];
+   val c = a > b;
+   val r = if c then change_first(if b > 1 then x else y) else 0;
+   return r * 100 + x[0] * 10 + y[0];
+}

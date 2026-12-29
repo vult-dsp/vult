@@ -266,16 +266,16 @@ static_inline float Swept_process(Swept_process_type& _ctx, float gate, float st
    return 0.000976f * _ctx.out;
 }
 
-static_inline void Swept_noteOn(Swept_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Swept_noteOn(const Swept_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Swept_noteOff(Swept_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Swept_noteOff(const Swept_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Swept_controlChange(Swept_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Swept_controlChange(const Swept_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Swept_default(Swept_process_type& _ctx) {
+static_inline void Swept_default(const Swept_process_type& _ctx) {
 }
 
 

@@ -595,13 +595,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Tricore_process(Tricore_process_type& _ctx, float cv, float reset, float disable);
 
-static_inline void Tricore_noteOn(Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Tricore_noteOn(const Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Tricore_noteOff(Tricore_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Tricore_noteOff(const Tricore_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Tricore_controlChange(Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Tricore_controlChange(const Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline float Saturate_soft_tanh_table_raw_c0(int32_t index) {
@@ -642,13 +642,13 @@ static_inline void Saturate_soft_default() {
 
 float Svf_process(Svf_process_type& _ctx, float x, float cv, float q, int32_t sel);
 
-static_inline void Svf_noteOn(Svf_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Svf_noteOn(const Svf_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Svf_noteOff(Svf_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Svf_noteOff(const Svf_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Svf_controlChange(Svf_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Svf_controlChange(const Svf_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline float Saturate_tanh_table_raw_c0(int32_t index) {
@@ -697,16 +697,16 @@ static_inline float Lfo_soft(Lfo_soft_type& _ctx, float x1) {
 
 float Lfo_process(Lfo_process_type& _ctx, float cv, float shape, float reset);
 
-static_inline void Lfo_noteOn(Lfo_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Lfo_noteOn(const Lfo_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Lfo_noteOff(Lfo_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Lfo_noteOff(const Lfo_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Lfo_controlChange(Lfo_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Lfo_controlChange(const Lfo_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Lfo_default(Lfo_process_type& _ctx) {
+static_inline void Lfo_default(const Lfo_process_type& _ctx) {
 }
 
 static_inline float Tables_nsine_raw_c0(int32_t index) {
@@ -731,13 +731,13 @@ static_inline float Tables_nsine(float x) {
 
 float Phase_process(Phase_process_type& _ctx, float cv, float reset);
 
-static_inline void Phase_noteOn(Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phase_noteOn(const Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phase_noteOff(Phase_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phase_noteOff(const Phase_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phase_controlChange(Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phase_controlChange(const Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 float Blit_pulse_train(Blit_pulse_train_type& _ctx, float cv, float phase);
@@ -748,16 +748,16 @@ static_inline float Blit_process(Blit_process_type& _ctx, float cv, float pw, fl
    return Blit_osc_blit(_ctx.inst_1268b, cv, pw, wave);
 }
 
-static_inline void Blit_noteOn(Blit_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Blit_noteOn(const Blit_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Blit_noteOff(Blit_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Blit_noteOff(const Blit_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Blit_controlChange(Blit_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Blit_controlChange(const Blit_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Blit_default(Blit_process_type& _ctx) {
+static_inline void Blit_default(const Blit_process_type& _ctx) {
 }
 
 float Adsr_do(Adsr_do_type& _ctx, float gate, float a, float d, float s, float r);
@@ -766,10 +766,10 @@ static_inline float Adsr_process(Adsr_process_type& _ctx, float gate) {
    return Adsr_do(_ctx.inst_1a025, gate, _ctx.knob1, _ctx.knob2, _ctx.knob3, _ctx.knob4);
 }
 
-static_inline void Adsr_noteOn(Adsr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Adsr_noteOn(const Adsr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Adsr_noteOff(Adsr_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Adsr_noteOff(const Adsr_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Adsr_controlChange(Adsr_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);
@@ -783,15 +783,15 @@ static_inline void Adsr_default(Adsr_process_type& _ctx) {
 
 float Voice_4_process(Voice_4_process_type& _ctx, float cv, float _vel, float gate);
 
-static_inline void Voice_4_noteOn(Voice_4_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Voice_4_noteOn(const Voice_4_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Voice_4_noteOff(Voice_4_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Voice_4_noteOff(const Voice_4_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Voice_4_controlChange(Voice_4_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);
 
-static_inline void Voice_4_default(Voice_4_process_type& _ctx) {
+static_inline void Voice_4_default(const Voice_4_process_type& _ctx) {
 }
 
 

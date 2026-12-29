@@ -182,7 +182,7 @@ int32_t Delay_mono_noteOn(Delay_mono_noteOn_type& _ctx, int32_t n);
 
 int32_t Delay_mono_noteOff(Delay_mono_noteOn_type& _ctx, int32_t n);
 
-static_inline bool Delay_mono_isGateOn(Delay_mono_noteOn_type& _ctx) {
+static_inline bool Delay_mono_isGateOn(const Delay_mono_noteOn_type& _ctx) {
    return _ctx.count > 0;
 }
 

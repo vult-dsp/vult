@@ -34,12 +34,12 @@ fun Local_optimization_cse(const x : real) : real {
    return ((a : real) + (b : real));
 }
 
-fun Local_optimization_effects(_ctx : struct Local_optimization_effects_type, x : real) : real {
+fun Local_optimization_effects(_ctx : struct Local_optimization_effects_type, const x : real) : real {
    (_ctx : struct Local_optimization_effects_type).state = ((x : real) + (_ctx : struct Local_optimization_effects_type).state);
    return (_ctx : struct Local_optimization_effects_type).state;
 }
 
-fun Local_optimization_keep_effects(_ctx : struct Local_optimization_keep_effects_type, x : real) : real {
+fun Local_optimization_keep_effects(_ctx : struct Local_optimization_keep_effects_type, const x : real) : real {
    return ((Local_optimization_effects((_ctx : struct Local_optimization_keep_effects_type).inst_13b67, (x : real)) : real) + (Local_optimization_effects((_ctx : struct Local_optimization_keep_effects_type).inst_23b67, (x : real)) : real));
 }
 

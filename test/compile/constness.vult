@@ -1,0 +1,47 @@
+// The arguments and references that are not changed are constant in C++. The code does not compile when
+// one that is changed, or that shares its storage with one that is changed, is marked.
+external change_array(a:array(real, 3)) : unit "change_array" @[mutable(a = true)];
+
+type point { val x : real; val v : array(real, 3); }
+
+fun read(p:point) : real { return p.x; }
+fun write(p:point) { p.x = 1.0; }
+fun write_array(p:point) { change_array(p.v); }
+fun write_call(p:point) { write(p); }
+fun write_selected(p:point, q:point, c:bool) { write(if c then p else q); }
+
+// A reference to the argument
+fun alias(p:point) : real { val q = p; val v = p.v; return q.x + v[1]; }
+
+// The copy is changed but not the argument
+fun copy_changed(p:point) : real { val q = p; q.x = 2.0; return q.x; }
+fun copy_replaced(p:point, r:point) : real { val q = p; q = r; q.x = 1.0; return q.x; }
+
+// The storage of 'a' is given to 'c', which is changed
+fun moved() : real { val a : point; val b = a; val c = b; c.x = 1.0; return c.x; }
+
+// The variable gets its value in a branch
+fun late(p:point, c:bool) : real {
+   val q : array(real, 3);
+   if (c) { q = p.v; } else { q[0] = 1.0; }
+   return q[0];
+}
+
+fun get() : real { mem state : point; return state.x; }
+and get_copy() : real { val s = state; s.x = 3.0; return s.x; }
+and set() { write(state); }
+
+fun list_count() : int { mem points : list(point); return list_size(points); }
+and list_add(p:point) { list_append(points, p); }
+
+fun process(c:bool) : real {
+   mem p : point;
+   mem q : point;
+   write_array(p);
+   write_call(p);
+   write_selected(p, q, c);
+   s:set();
+   l:list_add(p);
+   return read(p) + alias(p) + copy_changed(p) + copy_replaced(p, q) + moved() + late(p, c) + s:get() + s:get_copy()
+      + real(l:list_count());
+}

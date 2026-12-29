@@ -376,7 +376,7 @@ type specialized_param =
 module type TYPECHECKER = sig
   val unify : env -> type_ -> type_ -> env option
 
-  val unifyRaise : ?bind:bool -> env -> Loc.t -> type_ -> type_ -> env
+  val unifyRaise : env -> Loc.t -> type_ -> type_ -> env
 
   val function_def_opt : Args.args -> env -> Syntax.function_def option -> env * (function_def * stmt) option
 
@@ -385,8 +385,6 @@ module type TYPECHECKER = sig
   val insertContextArgument : env -> function_def -> env * function_def
 
   val registerMultiReturnMem : env -> path -> type_ list * type_ -> Loc.t -> env
-
-  val propagateVariability : env -> Loc.t -> arg list option -> exp list -> env
 end
 
 module Make (T : TYPECHECKER) = struct
@@ -762,14 +760,6 @@ module Make (T : TYPECHECKER) = struct
             (* A generic function without a declared return type leaves the type of the call open
                until the specialization infers it *)
             let env = unifyRaise env loc e.t (snd specialized_def.t) in
-            let specialized_non_ctx_args =
-              match specialized_def.args with
-              | {name; _} :: rest when String.equal name context_name ->
-                  rest
-              | args ->
-                  args
-            in
-            let env = propagateVariability env loc (Some specialized_non_ctx_args) processed_args in
             let env, state, final_args =
               match in_progress with
               | Some signature -> (
@@ -813,20 +803,6 @@ module Make (T : TYPECHECKER) = struct
             (env, state, {e= ECall {instance= None; path= specialized_def.name; args= final_args}; t= e.t; loc}) )
     | ECall {instance; path; args} ->
         let env, state, processed_args = process_exp_list iargs env state args in
-        let env =
-          match Env.tryLookFunctionCall env path with
-          | env, Some f ->
-              let func_non_ctx_args =
-                match f.args with
-                | Some ({name; _} :: rest) when String.equal name context_name ->
-                    Some rest
-                | args ->
-                    args
-              in
-              propagateVariability env loc func_non_ctx_args processed_args
-          | env, None ->
-              env
-        in
         let func_path_str = pathString path in
         let env, state, final_args =
           match StrMap.find_opt func_path_str state.functions_needing_context with

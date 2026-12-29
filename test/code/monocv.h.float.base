@@ -286,7 +286,7 @@ int32_t Monocv_mono_noteOn(Monocv_mono_noteOn_type& _ctx, int32_t n);
 
 int32_t Monocv_mono_noteOff(Monocv_mono_noteOn_type& _ctx, int32_t n);
 
-static_inline bool Monocv_mono_isGateOn(Monocv_mono_noteOn_type& _ctx) {
+static_inline bool Monocv_mono_isGateOn(const Monocv_mono_noteOn_type& _ctx) {
    return _ctx.count > 0;
 }
 
@@ -300,10 +300,10 @@ static_inline void Monocv_noteOff(Monocv_process_type& _ctx, int32_t note, int32
    }
 }
 
-static_inline void Monocv_controlChange(Monocv_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Monocv_controlChange(const Monocv_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Monocv_default(Monocv_process_type& _ctx) {
+static_inline void Monocv_default(const Monocv_process_type& _ctx) {
 }
 
 

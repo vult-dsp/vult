@@ -20,6 +20,7 @@
   Interpreter
   Constants
   Copies
+  Constness
   Effects
   Tablecheck
   Suggest

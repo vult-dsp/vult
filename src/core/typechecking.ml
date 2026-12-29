@@ -55,15 +55,9 @@ let isKnownType (env : env) (t : type_) : bool =
 
 let printType (env : env) (t : type_) : Pla.t = Subst.printType env.subst t
 
-let isConst (env : env) (t : type_) : bool = Subst.isConst env.subst t
-
-let setTypeMut (env : env) (t : type_) : env = {env with subst= Subst.setMut env.subst t}
-
-let unifyConstness (env : env) (t1 : type_) (t2 : type_) : env = {env with subst= Subst.unifyConstness env.subst t1 t2}
-
 (* Unifies the types, returning None when they do not unify *)
-let unify ?(bind = false) (env : env) (t1 : type_) (t2 : type_) : env option =
-  Option.map (fun subst -> {env with subst}) (Subst.unify ~bind env.subst t1 t2)
+let unify (env : env) (t1 : type_) (t2 : type_) : env option =
+  Option.map (fun subst -> {env with subst}) (Subst.unify env.subst t1 t2)
 
 let pathString = Typed.pathString
 
@@ -76,11 +70,11 @@ type unify_failure =
 
 (* Returns the index and types of the first pair of elements that do not unify, unifying the
    elements before it. *)
-let findTupleElementMismatch ~bind (env : env) (expected : type_ list) (got : type_ list) : env * unify_failure =
+let findTupleElementMismatch (env : env) (expected : type_ list) (got : type_ list) : env * unify_failure =
   let rec loop env index expected got =
     match (expected, got) with
     | e :: expected, g :: got -> (
-      match unify ~bind env e g with
+      match unify env e g with
       | Some env ->
           loop env (index + 1) expected got
       | None ->
@@ -93,13 +87,13 @@ let findTupleElementMismatch ~bind (env : env) (expected : type_ list) (got : ty
 (* Called after [unify] failed. Re-unifying the elements only fails at the element that caused the
    original failure. Returns the environment where the elements before it are unified, which is
    used to print the types. *)
-let diagnoseUnifyFailure ~bind (env : env) (expected : type_) (got : type_) : env * unify_failure =
+let diagnoseUnifyFailure (env : env) (expected : type_) (got : type_) : env * unify_failure =
   match ((resolve env expected).tx, (resolve env got).tx) with
   | TEComposed ("tuple", e1), TEComposed ("tuple", e2) ->
       let expected_n = CCList.length e1 in
       let got_n = CCList.length e2 in
       if expected_n <> got_n then (env, TupleSizeMismatch {expected= expected_n; got= got_n})
-      else findTupleElementMismatch ~bind env e1 e2
+      else findTupleElementMismatch env e1 e2
   | _ ->
       (env, TypeMismatch)
 
@@ -116,12 +110,9 @@ let noRecordTypeMessage (members : string list) : string =
 
 (* Uses the member [m] of a value whose type is not known yet. The type of the value is guessed
    among the record types that have the member. Returns the type of the member. *)
-let useGuessedMember (env : env) ~(read : bool) (value : type_) (value_loc : Loc.t) (m : string) (loc : Loc.t) :
-    env * type_ =
-  (* The member of a value that is written shares its constness, like the members of known records *)
+let useGuessedMember (env : env) (value : type_) (value_loc : Loc.t) (m : string) (loc : Loc.t) : env * type_ =
   let env, t = Env.fresh env (C.unbound loc) in
-  let t = if read then t else {t with const= value.const} in
-  let use : Subst.member_use = {name= m; t; owner= value; read} in
+  let use : Subst.member_use = {name= m; t} in
   match Env.recordCandidates env (fun members -> Option.is_some (Env.Map.find m members)) with
   | [] ->
       Error.raiseError ("No record type has a member named '" ^ m ^ "'.") loc
@@ -195,9 +186,8 @@ let originNotes (env : env) (expected : type_) (loc : Loc.t) : Error.note list =
 (* Unifies [t1] (the expected type) with [t2] (the type found at [loc]), raising an error if they
    do not match. When [t2] belongs to a tuple literal, [elem_locs] holds the locations of its
    elements, which are used to point at the offending element. *)
-let unifyRaise ?(bind = false) ?(elem_locs = []) ?(hint = noHint) (env : env) (loc : Loc.t) (t1 : type_) (t2 : type_) :
-    env =
-  match Subst.unifyResult ~bind env.subst t1 t2 with
+let unifyRaise ?(elem_locs = []) ?(hint = noHint) (env : env) (loc : Loc.t) (t1 : type_) (t2 : type_) : env =
+  match Subst.unifyResult env.subst t1 t2 with
   | Ok subst ->
       {env with subst}
   | Error (NoCommonAlternative {message; loc}) ->
@@ -205,7 +195,7 @@ let unifyRaise ?(bind = false) ?(elem_locs = []) ?(hint = noHint) (env : env) (l
   | Error (NoRecordType members) ->
       Error.raiseError (noRecordTypeMessage members) loc
   | Error Mismatch -> (
-    match diagnoseUnifyFailure ~bind env t1 t2 with
+    match diagnoseUnifyFailure env t1 t2 with
     | env, TypeMismatch ->
         let message = typeMismatchMessage env t1 t2 in
         let advice = hint env ~expected:t1 ~got:t2 in
@@ -244,9 +234,9 @@ let unifyFreshRaise (env : env) (loc : Loc.t) (make : type_ fresh) (t2 : type_) 
 
 (* Like [unifyRaise] but takes the expression itself, so that tuple literals can report the
    location of the element that does not match. *)
-let unifyExpRaise ?(bind = false) (env : env) (expected : type_) (e : exp) : env =
+let unifyExpRaise (env : env) (expected : type_) (e : exp) : env =
   let elem_locs = match e.e with ETuple elems -> CCList.map (fun (e : exp) -> e.loc) elems | _ -> [] in
-  unifyRaise ~bind ~elem_locs ~hint:(conversionHint e) env e.loc expected e.t
+  unifyRaise ~elem_locs ~hint:(conversionHint e) env e.loc expected e.t
 
 (* Like [unifyExpRaise] with an expected type that is created with fresh variables *)
 let unifyFreshExpRaise (env : env) (make : type_ fresh) (e : exp) : env =
@@ -297,7 +287,7 @@ let rec type_in_m_with_generic_mapping (env : env) (generic_type_map : (string *
       raiseMissingArraySize loc
   | {t= STComposed (name, l); loc} ->
       let env, l = CCList.fold_left_map (fun env t -> type_in_m_with_generic_mapping env generic_type_map t) env l in
-      Env.fresh env (C.withConst loc (TEComposed (name, l)))
+      Env.fresh env (C.make loc (TEComposed (name, l)))
 
 (* Helper to create a mapping from generic parameter names to unbound types *)
 let createGenericTypeMapping (env : env) (generic_params : string list) (loc : Loc.t) : env * (string * type_) list =
@@ -395,32 +385,6 @@ let applyFunction ?(hint : mismatch_hint option) (env : env) loc (args_t_in : ty
   in
   loop env 0 args_t_in args_in
 
-let rec markExpMutable (env : env) (exp : exp) loc : env =
-  match exp.e with
-  | EId name when String.equal name context_name -> (
-    match Env.contextArgument (Env.getCurrentFunction env) with Some {arg_t; _} -> setTypeMut env arg_t | None -> env )
-  | EId name -> (
-    match Env.lookVar env name loc with var -> setTypeMut env var.t | exception Error.Errors _ -> env )
-  | EMember (e, _) ->
-      markExpMutable env e loc
-  | EIndex {e; _} ->
-      markExpMutable env e loc
-  | _ ->
-      env
-
-let propagateVariability (env : env) loc (args : Typed.arg list option) (exp_args : exp list) : env =
-  match args with
-  | None ->
-      env
-  | Some args ->
-      (* Only propagate if the lists have the same length to avoid iter2 failures.
-       Length mismatches can happen with external functions or context arguments. *)
-      if CCList.length args = CCList.length exp_args then
-        CCList.fold_left2
-          (fun env (arg : arg) (exp : exp) -> if isConst env arg.t then env else markExpMutable env exp loc)
-          env args exp_args
-      else env
-
 (* A parameter of a generic call whose argument is typechecked in a second pass *)
 type pending_generic_param = PendingArg of arg * Syntax.exp | ReadyParam of Typed.call_param
 
@@ -481,11 +445,9 @@ let rec addContextArg (env : env) instance (f : Env.f) args loc =
       let fpath = callee.context_path in
       let ctx_t = caller.arg_t in
       let fctx_t = callee.arg_t in
-      let is_ctx_mutable = not (isConst env fctx_t) in
       match (Syntax.compare_path cpath fpath, instance) with
       | 0, None ->
           let e = {e= EId context_name; t= fctx_t; loc} in
-          let env = if is_ctx_mutable then markExpMutable env e loc else env in
           (env, e :: args)
       | 0, Some _ ->
           let msg =
@@ -508,13 +470,11 @@ let rec addContextArg (env : env) instance (f : Env.f) args loc =
           let env, name = generateName env in
           let env = Env.addVar env name fctx_t Env.LocalInst loc in
           let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t= fctx_t} in
-          let env = if is_ctx_mutable then markExpMutable env e loc else env in
           (env, e :: args)
       (* intance without subscripts *)
       | _, Some (name, None) ->
           let env = Env.addVar env name fctx_t Env.LocalInst loc in
           let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t= fctx_t} in
-          let env = if is_ctx_mutable then markExpMutable env e loc else env in
           (env, e :: args)
       (* array of instances *)
       | _, Some (name, Some index) ->
@@ -524,7 +484,6 @@ let rec addContextArg (env : env) instance (f : Env.f) args loc =
           let env = Env.addVar env name t Env.LocalInst loc in
           let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t} in
           let e = {e= EIndex {e; index}; loc; t= fctx_t} in
-          let env = if is_ctx_mutable then markExpMutable env e loc else env in
           (env, e :: args) )
 
 and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
@@ -546,7 +505,6 @@ and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
         let env, args = exp_list ~context env args in
         let args_t, ret = f.t in
         let env, t = applyFunction env eloc args_t ret args in
-        let env = propagateVariability env loc f.args args in
         let env, args = addContextArg env instance f args loc in
         (env, {e= ECall {instance= None; path= f.path; args}; t; loc})
     | env, None -> (
@@ -702,7 +660,7 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
           if context.in_generic_arg then
             (* In template argument context, allow function references *)
             let args_t, ret = f.t in
-            let env, t = Env.fresh env (C.withConst loc (TEFunction (args_t, ret))) in
+            let env, t = Env.fresh env (C.make loc (TEFunction (args_t, ret))) in
             (env, {e= EId name; t; loc}) (* Return function reference *)
           else
             (* In regular context, functions must be called with parentheses *)
@@ -728,8 +686,6 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
       (* Allow indexing on arrays and lists *)
       let env = unifyFreshRaise env e.loc (C.indexable t) e.t in
       let env = unifyFreshExpRaise env (C.int ~loc:Loc.default) index in
-      (* if the type is a builtin (a value) do not unify the constness *)
-      let env = if (not context.in_constant) && not (Env.isBuiltinType env t) then unifyConstness env t e.t else env in
       (env, {e= EIndex {e; index}; t; loc})
   | {e= SEArray []; loc} ->
       Error.raiseError "Empty array literal '[]' is not supported. Specify array elements or use array type declaration"
@@ -868,11 +824,6 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
             | None ->
                 Error.raiseError ("The field '" ^ m ^ "' is not part of the type '" ^ pathString path ^ "'") loc
             | Some {t; _} ->
-                let env, t = Env.refreshConstness env t in
-                (* if the type is a builtin (a value) do not unify the constness *)
-                let env =
-                  if (not context.in_constant) && not (Env.isBuiltinType env t) then unifyConstness env t e1.t else env
-                in
                 (env, {e= EMember (e1, m); t; loc}) )
           | _ ->
               let t = Pla.print (printType env e1.t) in
@@ -881,7 +832,7 @@ and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
                 ("The expression '" ^ e ^ "' of type '" ^ t ^ "' does not have a member '" ^ m ^ "'.")
                 loc )
         | TEUnbound _ when not context.in_constant ->
-            let env, t = useGuessedMember env ~read:true e1.t e1.loc m loc in
+            let env, t = useGuessedMember env e1.t e1.loc m loc in
             (env, {e= EMember (e1, m); t; loc})
         | _ ->
             let t = Pla.print (printType env e1.t) in
@@ -997,7 +948,7 @@ and anonymousRecord ~(context : Env.expr_context) (env : env) (elems : (Syntax.p
     |> CCList.sort String.compare |> CCList.equal String.equal names
   in
   let env, t = Env.fresh env (C.unbound loc) in
-  let uses = CCList.map (fun (name, (v : exp)) : Subst.member_use -> {name; t= v.t; owner= t; read= false}) elems in
+  let uses = CCList.map (fun (name, (v : exp)) : Subst.member_use -> {name; t= v.t}) elems in
   match Env.recordCandidates env hasExactly with
   | [] ->
       Error.raiseError ("No record type has exactly the members " ^ quotedNames names ^ ".") loc
@@ -1020,7 +971,7 @@ and exp_list ?(context = normal_context) (env : env) (l : Syntax.exp list) : env
   in
   (env, CCList.rev rev_l)
 
-and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
+and lexp (env : env) (e : Syntax.lexp) : env * lexp =
   match e with
   | {l= SLWild; loc} ->
       let env, t = Env.fresh env (C.noreturn loc) in
@@ -1028,7 +979,6 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
   | {l= SLId name; loc} ->
       let var = Env.lookVar env name loc in
       let t = var.t in
-      let env = if const then env else setTypeMut env t in
       let env, e =
         match var.kind with
         | Val ->
@@ -1042,12 +992,12 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
       in
       (env, e)
   | {l= SLGroup e; _} ->
-      lexp ~const env e
+      lexp env e
   | {l= SLTuple elems; loc} ->
       let env, elems =
         CCList.fold_left
           (fun (env, acc) e ->
-            let env, e = lexp ~const env e in
+            let env, e = lexp env e in
             (env, e :: acc) )
           (env, []) (CCList.rev elems)
       in
@@ -1056,7 +1006,7 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
       (env, {l= LTuple elems; t; loc})
   | {l= SLIndex {e; index}; loc} ->
       let env = countPartialWrite env e in
-      let env, e = lexp ~const env e in
+      let env, e = lexp env e in
       let env, index = exp env index in
       let env, t = Env.fresh env (C.unbound loc) in
       let env = unifyFreshExpRaise env (C.int ~loc) index in
@@ -1064,7 +1014,7 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
       (env, {l= LIndex {e; index}; t; loc})
   | {l= SLMember (e, m); loc} -> (
       let env = countPartialWrite env e in
-      let env, e = lexp ~const env e in
+      let env, e = lexp env e in
       match (resolve env e.t).tx with
       | TEId path -> (
         match Env.lookType env path loc with
@@ -1073,9 +1023,6 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
           | None ->
               Error.raiseError ("The field '" ^ m ^ "' is not part of the type '" ^ pathString path ^ "'") loc
           | Some {t; _} ->
-              let env, t = Env.refreshConstness env t in
-              (* if the type is a builtin (a value) do not unify the constness *)
-              let t = if not (Env.isBuiltinType env t) then {t with const= e.t.const} else t in
               (env, {l= LMember (e, m); t; loc}) )
         | _ ->
             let t = Pla.print (printType env e.t) in
@@ -1083,7 +1030,7 @@ and lexp ?(const = false) (env : env) (e : Syntax.lexp) : env * lexp =
             Error.raiseError ("The expression '" ^ e ^ "' of type '" ^ t ^ "' does not have a member '" ^ m ^ "'.") loc
         )
       | TEUnbound _ ->
-          let env, t = useGuessedMember env ~read:false e.t e.loc m loc in
+          let env, t = useGuessedMember env e.t e.loc m loc in
           (env, {l= LMember (e, m); t; loc})
       | _ ->
           let t = Pla.print (printType env e.t) in
@@ -1130,7 +1077,7 @@ and dexp (env : env) (e : Syntax.dexp) (kind : Env.local_kind) : env * dexp =
   | {d= SDTyped (e, t); _} ->
       let env, e = dexp env e kind in
       let env, t = type_in_f env t in
-      let env = unifyRaise ~bind:true env e.loc t e.t in
+      let env = unifyRaise env e.loc t e.t in
       (env, e)
   | {d= SDId (name, dims); loc} ->
       let env, t = Env.fresh env (declaredType loc dims) in
@@ -1277,7 +1224,7 @@ let rec stmt_with_type_substitution (env : env) (type_substitution_map : (string
     | {Syntax.d= Syntax.SDTyped (e, t); _} ->
         let env, e = dexp_with_substitution env e kind in
         let env, t = type_in_m_with_substitution env type_substitution_map t in
-        let env = unifyRaise ~bind:true env e.loc t e.t in
+        let env = unifyRaise env e.loc t e.t in
         (env, e)
     | {Syntax.d= Syntax.SDId (name, dims); loc} ->
         let env, t = Env.fresh env (declaredType loc dims) in
@@ -1332,7 +1279,7 @@ and type_in_m_with_substitution (env : env) (type_substitution_map : (string * t
       raiseMissingArraySize loc
   | {t= STComposed (name, l); loc} ->
       let env, l = CCList.fold_left_map (fun env t -> type_in_m_with_substitution env type_substitution_map t) env l in
-      Env.fresh env (C.withConst loc (TEComposed (name, l)))
+      Env.fresh env (C.make loc (TEComposed (name, l)))
 
 (* Generic-aware version of stmt for processing generic function bodies *)
 and stmt_with_generics (env : env) (generic_params : string list) (return : type_) (s : Syntax.stmt) : env * stmt list =
@@ -1356,7 +1303,7 @@ and stmt_with_generics (env : env) (generic_params : string list) (return : type
     | {Syntax.d= Syntax.SDTyped (e, t); _} ->
         let env, e = dexp_generic env e kind in
         let env, t = type_in_m_with_generics env generic_params t in
-        let env = unifyRaise ~bind:true env e.loc t e.t in
+        let env = unifyRaise env e.loc t e.t in
         (env, e)
     | {Syntax.d= Syntax.SDId (name, dims); loc} ->
         let env, t = Env.fresh env (declaredType loc dims) in
@@ -1443,10 +1390,10 @@ and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
   | {s= SStmtVal (lhs, Some rhs); loc} ->
       let env, dlhs = dexp_func env lhs LocalVal in
       let env = markInitialized env dlhs in
-      let env, lhs = lexp ~const:true env (dexp_to_lexp lhs) in
+      let env, lhs = lexp env (dexp_to_lexp lhs) in
       let env, rhs = exp env rhs in
-      let env = unifyRaise ~bind:true env lhs.loc dlhs.t lhs.t in
-      let env = unifyExpRaise ~bind:true env dlhs.t rhs in
+      let env = unifyRaise env lhs.loc dlhs.t lhs.t in
+      let env = unifyExpRaise env dlhs.t rhs in
       (env, [{s= StmtVal dlhs; loc}; {s= StmtBind (lhs, rhs); loc}])
   | {s= SStmtMem (lhs, None, tags); loc} ->
       let env, lhs = dexp_func env lhs (LocalMem tags) in
@@ -1455,7 +1402,7 @@ and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
       let env, dlhs = dexp_func env lhs (LocalMem tags) in
       let env, lhs = lexp env (dexp_to_lexp lhs) in
       let env, rhs = exp env rhs in
-      let env = unifyExpRaise ~bind:true env lhs.t rhs in
+      let env = unifyExpRaise env lhs.t rhs in
       (env, [{s= StmtMem (dlhs, tags); loc}; {s= StmtBind (lhs, rhs); loc}])
   (* The remaining statements have no declaration of their own, so they are handled exactly like
      in [stmt], recursing through [stmt_generic] so that any nested declaration keeps using the
@@ -1463,7 +1410,7 @@ and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
   | {s= SStmtBind (lhs, rhs); loc} ->
       let env, lhs = lexp env lhs in
       let env, rhs = exp env rhs in
-      let env = unifyExpRaise ~bind:true env lhs.t rhs in
+      let env = unifyExpRaise env lhs.t rhs in
       (env, [{s= StmtBind (lhs, rhs); loc}])
   | {s= SStmtReturn e; loc} ->
       let env, e = exp env e in
@@ -1751,27 +1698,9 @@ and function_def_opt (iargs : Args.args) (env : env) def_opt =
         | env, None ->
             (unknown env, None) )
 
-(* Marks the arguments listed in the tag @[mutable] as mutable or constant *)
-let applyMutableTag (env : env) (args : Typed.arg list) (tags : Typed.tag list) : env =
-  match Ptags.getArguments tags "mutable" with
-  | None ->
-      env
-  | Some [] ->
-      env
-  | Some vars ->
-      CCList.fold_left
-        (fun env (arg : arg) ->
-          match CCList.find_opt (fun (n, _, _) -> String.compare n arg.name = 0) vars with
-          | Some (_, {g= TagBool mut; _}, _) ->
-              {env with subst= Subst.setConst env.subst arg.t (not mut)}
-          | _ ->
-              env )
-        env args
-
 let ext_function (iargs : Args.args) (env : env) (def : Syntax.ext_def) : env * function_def =
   let env, ret = getOptType env def.loc def.t in
   let env, args = convertArguments env def.args in
-  let env = applyMutableTag env args def.tags in
   let env, path, t = Env.enterFunction env def.name args ret def.loc in
   let env = Env.exitFunction env in
   let next = addGeneratedFunctions def.tags def.name None in
@@ -1791,8 +1720,6 @@ let getContextArgument (env : env) (path : path) loc : env * arg option =
       in
       match Env.contextArgument f with
       | Some {arg_t; _} ->
-          let members = Env.contextMembers env context in
-          let env = Env.Map.fold (fun _ (var : var) env -> unifyConstness env arg_t var.t) env members in
           (env, Some {name= context_name; t= arg_t; loc})
       | None ->
           (env, None) )
@@ -1831,38 +1758,26 @@ type chain_function =
    chain declares its state gets no context argument: the context is empty at that point. Once
    the chain has a context, these calls receive the caller's context, like the calls checked
    afterwards. Such a call is recognized by having one argument less than the function. *)
-let rec contextForChainCallsInExp (env : env) (chain : chain_function list) (caller_ctx_t : type_) (e : exp) : env * exp
-    =
-  let env, e = foldMapExpChildren (fun env e -> contextForChainCallsInExp env chain caller_ctx_t e) env e in
+let rec contextForChainCallsInExp (chain : chain_function list) (e : exp) : exp =
+  let e = mapExpChildren (contextForChainCallsInExp chain) e in
   match e.e with
   | ECall {instance; path; args} -> (
       let is_callee (f : chain_function) = Syntax.compare_path f.chain_path path = 0 in
       match CCList.find_opt is_callee chain with
       | Some callee when CCList.length args = callee.chain_arity ->
-          (* The callee was checked before the state existed, so it normally does not write the
-             context; the mutability is still propagated like in [addContextArg] *)
-          let env = if isConst env callee.chain_ctx_t then env else setTypeMut env caller_ctx_t in
           let ctx_e = {e= EId context_name; t= callee.chain_ctx_t; loc= e.loc} in
-          (env, {e with e= ECall {instance; path; args= ctx_e :: args}})
+          {e with e= ECall {instance; path; args= ctx_e :: args}}
       | Some _ | None ->
-          (env, e) )
+          e )
   | _ ->
-      (env, e)
+      e
 
-let rec contextForChainCallsInLexp (env : env) (chain : chain_function list) (caller_ctx_t : type_) (l : lexp) :
-    env * lexp =
-  foldMapLexpChildren
-    ~exp:(fun env e -> contextForChainCallsInExp env chain caller_ctx_t e)
-    ~lexp:(fun env l -> contextForChainCallsInLexp env chain caller_ctx_t l)
-    env l
+let rec contextForChainCallsInLexp (chain : chain_function list) (l : lexp) : lexp =
+  mapLexpChildren ~exp:(contextForChainCallsInExp chain) ~lexp:(contextForChainCallsInLexp chain) l
 
-let rec contextForChainCallsInStmt (env : env) (chain : chain_function list) (caller_ctx_t : type_) (s : stmt) :
-    env * stmt =
-  foldMapStmtChildren
-    ~exp:(fun env e -> contextForChainCallsInExp env chain caller_ctx_t e)
-    ~lexp:(fun env l -> contextForChainCallsInLexp env chain caller_ctx_t l)
-    ~stmt:(fun env s -> contextForChainCallsInStmt env chain caller_ctx_t s)
-    env s
+let rec contextForChainCallsInStmt (chain : chain_function list) (s : stmt) : stmt =
+  mapStmtChildren ~exp:(contextForChainCallsInExp chain) ~lexp:(contextForChainCallsInLexp chain)
+    ~stmt:(contextForChainCallsInStmt chain) s
 
 (* The context argument of a function that has one *)
 let contextArgType (def : function_def) : type_ option =
@@ -1870,7 +1785,7 @@ let contextArgType (def : function_def) : type_ option =
 
 (* Passes the context to the calls within a function chain that were checked before the chain
    declared its state (see [contextForChainCallsInExp]) *)
-let addContextToChainCalls (env : env) ((def, body) : function_def * stmt) : env * (function_def * stmt) =
+let addContextToChainCalls ((def, body) : function_def * stmt) : function_def * stmt =
   let rec chainOf (def : function_def) =
     let rest = match def.next with Some (next, _) -> chainOf next | None -> [] in
     match contextArgType def with
@@ -1880,25 +1795,11 @@ let addContextToChainCalls (env : env) ((def, body) : function_def * stmt) : env
         rest
   in
   let chain = chainOf def in
-  let rec fix env (def, body) =
-    let env, body =
-      match contextArgType def with
-      | Some caller_ctx_t ->
-          contextForChainCallsInStmt env chain caller_ctx_t body
-      | None ->
-          (env, body)
-    in
-    let env, next =
-      match def.next with
-      | Some next ->
-          let env, next = fix env next in
-          (env, Some next)
-      | None ->
-          (env, None)
-    in
-    (env, ({def with next}, body))
+  let rec fix (def, body) =
+    let body = if Option.is_some (contextArgType def) then contextForChainCallsInStmt chain body else body in
+    ({def with next= Option.map fix def.next}, body)
   in
-  if CCList.is_empty chain then (env, (def, body)) else fix env (def, body)
+  if CCList.is_empty chain then (def, body) else fix (def, body)
 
 (* A constant declaration only names one value, so the parenthesized and annotated forms are
    unwrapped to reach the identifier that gives the constant its name and dimensions. *)
@@ -1922,7 +1823,7 @@ let rec top_dexp (env : env) (d : Syntax.dexp) =
   | {d= SDTyped (e, t); _} ->
       let env, e = top_dexp env e in
       let env, t = type_in_m env t in
-      let env = unifyRaise ~bind:true env e.loc t e.t in
+      let env = unifyRaise env e.loc t e.t in
       (env, e)
   | {d= SDWild; loc} ->
       Error.raiseError "A constant needs a name." loc
@@ -2140,7 +2041,7 @@ let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * t
       if Env.isIncomplete env then (Env.exitContext env, [])
       else
         let env, def = insertContextArgument env def in
-        let env, (def, body) = addContextToChainCalls env (def, body) in
+        let def, body = addContextToChainCalls (def, body) in
         let env = Env.exitContext env in
         (env, [{top= TopFunction (def, body); loc= def.loc}])
   | {top= STopExternal (def, link_name); _} ->
@@ -2295,7 +2196,7 @@ let resolveRecordGuesses (env : env) : env =
 module Elab = Elaboration.Make (struct
   let unify env t1 t2 = unify env t1 t2
 
-  let unifyRaise ?bind env loc t1 t2 = unifyRaise ?bind env loc t1 t2
+  let unifyRaise env loc t1 t2 = unifyRaise env loc t1 t2
 
   let function_def_opt = function_def_opt
 
@@ -2304,8 +2205,6 @@ module Elab = Elaboration.Make (struct
   let stmt_with_type_substitution = stmt_with_type_substitution
 
   let insertContextArgument = insertContextArgument
-
-  let propagateVariability = propagateVariability
 end)
 
 (* Typechecks and elaborates a single file against an already-elaborated environment.

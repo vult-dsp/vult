@@ -305,10 +305,10 @@ static_inline void Polycv_noteOff(Polycv_process_type& _ctx, int32_t note, int32
    }
 }
 
-static_inline void Polycv_controlChange(Polycv_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Polycv_controlChange(const Polycv_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Polycv_default(Polycv_process_type& _ctx) {
+static_inline void Polycv_default(const Polycv_process_type& _ctx) {
 }
 
 

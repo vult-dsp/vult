@@ -323,13 +323,13 @@ static_inline void Saturate_soft_default() {
 
 float Svf_process(Svf_process_type& _ctx, float x, float cv, float q, int32_t sel);
 
-static_inline void Svf_noteOn(Svf_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Svf_noteOn(const Svf_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Svf_noteOff(Svf_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Svf_noteOff(const Svf_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Svf_controlChange(Svf_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Svf_controlChange(const Svf_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

@@ -318,9 +318,6 @@ let builtin_types =
         ; generated= false } ) )
   |> Map.of_list
 
-let isBuiltinType (env : env) (t : Typed.type_) : bool =
-  match (Subst.walk env.subst t).tx with TEId {id; n= None; _} -> Map.find id builtin_types <> None | _ -> false
-
 let makeFunctionForBuiltin name t : f =
   { path= {id= name; n= None; loc= Loc.default}
   ; t
@@ -343,11 +340,6 @@ let copyType ((env, mapping) : env * Subst.copy_mapping) (t : Typed.type_) : (en
 let copyTypes (state : env * Subst.copy_mapping) (types : Typed.type_ list) :
     (env * Subst.copy_mapping) * Typed.type_ list =
   CCList.fold_left_map copyType state types
-
-(* A copy of the type that does not share the constness of the original *)
-let refreshConstness (env : env) (t : Typed.type_) : env * Typed.type_ =
-  let subst, t = Subst.refreshConstness env.subst t in
-  ({env with subst}, t)
 
 (* A fresh copy of the type of a builtin function *)
 let instantiateBuiltin (env : env) (name : string) : env * f option =
@@ -768,7 +760,6 @@ let checkConstantExists (env : env) (name : string) : bool =
   match Map.find name m.constants with None -> false | Some _ -> true
 
 let addReturnVar (env : env) (name : string) (t : Typed.type_) loc : env =
-  let env = {env with subst= Subst.setMut env.subst t} in
   match getCurrentContext env with
   | Some context -> (
       let members = contextMembers env context in
@@ -1516,8 +1507,7 @@ let recordCandidates (env : env) (accepts : var Map.t -> bool) : Subst.candidate
     | Record members when (not t.generated) && accepts members ->
         let members =
           Map.fold
-            (fun name (var : var) acc ->
-              ({member= name; member_t= var.t; value_type= isBuiltinType env var.t} : Subst.record_member) :: acc )
+            (fun name (var : var) acc -> ({member= name; member_t= var.t} : Subst.record_member) :: acc)
             [] members
         in
         Some {candidate_path= t.path; members}

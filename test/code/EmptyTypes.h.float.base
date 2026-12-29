@@ -29,7 +29,7 @@ static_inline void EmptyTypes_setScreen_type_init(EmptyTypes_setScreen_type& _ct
    EmptyTypes_foo_type_init(_ctx);
 }
 
-static_inline void EmptyTypes_foo(EmptyTypes_foo_type& _ctx) {
+static_inline void EmptyTypes_foo(const EmptyTypes_foo_type& _ctx) {
    setSomething(_ctx.settings);
    drawSomething(_ctx.screen);
 }

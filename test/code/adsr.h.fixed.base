@@ -245,10 +245,10 @@ static_inline fix16_t Adsr_process(Adsr_process_type& _ctx, fix16_t gate) {
    return Adsr_do(_ctx.inst_1a025, gate, _ctx.knob1, _ctx.knob2, _ctx.knob3, _ctx.knob4);
 }
 
-static_inline void Adsr_noteOn(Adsr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Adsr_noteOn(const Adsr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Adsr_noteOff(Adsr_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Adsr_noteOff(const Adsr_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Adsr_controlChange(Adsr_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);

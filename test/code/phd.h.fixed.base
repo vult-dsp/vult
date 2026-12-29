@@ -270,13 +270,13 @@ static_inline fix16_t Util_cvTokHz(fix16_t cv) {
 
 fix16_t Phase_process(Phase_process_type& _ctx, fix16_t cv, fix16_t reset);
 
-static_inline void Phase_noteOn(Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phase_noteOn(const Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phase_noteOff(Phase_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phase_noteOff(const Phase_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phase_controlChange(Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phase_controlChange(const Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline fix16_t Tables_nsine_raw_c0(int32_t index) {
@@ -296,16 +296,16 @@ static_inline fix16_t Tables_nsine(fix16_t x) {
 
 fix16_t Phd_process(Phd_process_type& _ctx, fix16_t cv, fix16_t detune);
 
-static_inline void Phd_noteOn(Phd_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phd_noteOn(const Phd_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phd_noteOff(Phd_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phd_noteOff(const Phd_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phd_controlChange(Phd_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phd_controlChange(const Phd_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Phd_default(Phd_process_type& _ctx) {
+static_inline void Phd_default(const Phd_process_type& _ctx) {
 }
 
 

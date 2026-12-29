@@ -343,13 +343,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Phase_process(Phase_process_type& _ctx, float cv, float reset);
 
-static_inline void Phase_noteOn(Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phase_noteOn(const Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phase_noteOff(Phase_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phase_noteOff(const Phase_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phase_controlChange(Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phase_controlChange(const Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline float Tables_nsine_raw_c0(int32_t index) {
@@ -380,16 +380,16 @@ static_inline float Blit_process(Blit_process_type& _ctx, float cv, float pw, fl
    return Blit_osc_blit(_ctx.inst_1268b, cv, pw, wave);
 }
 
-static_inline void Blit_noteOn(Blit_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Blit_noteOn(const Blit_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Blit_noteOff(Blit_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Blit_noteOff(const Blit_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Blit_controlChange(Blit_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Blit_controlChange(const Blit_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Blit_default(Blit_process_type& _ctx) {
+static_inline void Blit_default(const Blit_process_type& _ctx) {
 }
 
 

@@ -1,0 +1,184 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+mutable struct Constness_point
+       v::Vector{Float32}
+       x::Float32
+end
+
+# Default constructor for Constness_point
+function Constness_point()
+    return Constness_point(fill(Float32(0.0), 3), Float32(0.0))
+end
+
+mutable struct Constness_get_type
+       state::Constness_point
+end
+
+# Default constructor for Constness_get_type
+function Constness_get_type()
+    return Constness_get_type(Constness_point())
+end
+
+mutable struct Constness_list_count_type
+       points::Any
+end
+
+# Default constructor for Constness_list_count_type
+function Constness_list_count_type()
+    return Constness_list_count_type(Any[])
+end
+
+mutable struct Constness_process_type
+       l::Constness_list_count_type
+       p::Constness_point
+       q::Constness_point
+       s::Constness_get_type
+end
+
+# Default constructor for Constness_process_type
+function Constness_process_type()
+    return Constness_process_type(Constness_list_count_type(), Constness_point(), Constness_point(), Constness_get_type())
+end
+
+function Constness_point_alloc()
+   i_0 = Int32(0)
+   temp_1 = fill(Float32(0.0), Int32(3))
+   _ctx = Constness_point()
+   while (i_0 < Int32(3))
+      begin
+         @inbounds temp_1[i_0 + 1] = Float32(0.0)
+         i_0 = (Int32(1) + i_0)
+      end
+   end
+   _ctx.v = temp_1
+   _ctx.x = Float32(0.0)
+   return _ctx
+end
+
+function Constness_get_type_alloc()
+   _ctx = Constness_get_type()
+   _ctx.state = Constness_point_alloc()
+   return _ctx
+end
+
+function Constness_get_copy_type_alloc()
+   return Constness_get_type_alloc()
+end
+
+function Constness_set_type_alloc()
+   return Constness_get_type_alloc()
+end
+
+function Constness_list_count_type_alloc()
+   _ctx = Constness_list_count_type()
+   _ctx.points = Any[]
+   return _ctx
+end
+
+function Constness_list_add_type_alloc()
+   return Constness_list_count_type_alloc()
+end
+
+function Constness_process_type_alloc()
+   _ctx = Constness_process_type()
+   _ctx.l = Constness_list_count_type_alloc()
+   _ctx.p = Constness_point_alloc()
+   _ctx.q = Constness_point_alloc()
+   _ctx.s = Constness_get_type_alloc()
+   return _ctx
+end
+
+function Constness_read(p)
+   return p.x
+end
+
+function Constness_write(p)
+   p.x = Float32(1.0)
+end
+
+function Constness_write_array(p)
+   change_array(p.v)
+end
+
+function Constness_write_call(p)
+   Constness_write(p)
+end
+
+function Constness_write_selected(p, q, c)
+   _if_temp_0 = Constness_point_alloc()
+   if c
+      _if_temp_0 = deepcopy(p)
+   else
+      _if_temp_0 = deepcopy(q)
+   end
+   Constness_write(_if_temp_0)
+end
+
+function Constness_alias(p)
+   q = p
+   v = p.v
+   return (@inbounds v[2] + q.x)
+end
+
+function Constness_copy_changed(p)
+   q = deepcopy(p)
+   q.x = Float32(2.0)
+   return q.x
+end
+
+function Constness_copy_replaced(p, r)
+   q = deepcopy(r)
+   q.x = Float32(1.0)
+   return q.x
+end
+
+function Constness_moved()
+   a = Constness_point_alloc()
+   b = a
+   c = b
+   c.x = Float32(1.0)
+   return c.x
+end
+
+function Constness_late(p, c)
+   q = fill(Float32(0.0), Int32(3))
+   if c
+      q = deepcopy(p.v)
+   else
+      @inbounds q[1] = Float32(1.0)
+   end
+   return @inbounds q[1]
+end
+
+function Constness_get(_ctx)
+   return _ctx.state.x
+end
+
+function Constness_get_copy(_ctx)
+   s = deepcopy(_ctx.state)
+   s.x = Float32(3.0)
+   return s.x
+end
+
+function Constness_set(_ctx)
+   Constness_write(_ctx.state)
+end
+
+function Constness_list_count(_ctx)
+   return Int32(length(_ctx.points))
+end
+
+function Constness_list_add(_ctx, p)
+   push!(_ctx.points, deepcopy(p))
+end
+
+function Constness_process(_ctx, c)
+   Constness_write_array(_ctx.p)
+   Constness_write_call(_ctx.p)
+   Constness_write_selected(_ctx.p, _ctx.q, c)
+   Constness_set(_ctx.s)
+   Constness_list_add(_ctx.l, _ctx.p)
+   return (Constness_read(_ctx.p) + (Constness_alias(_ctx.p) + (Constness_copy_changed(_ctx.p) + (Constness_copy_replaced(_ctx.p, _ctx.q) + (Constness_moved() + (Constness_late(_ctx.p, c) + (Constness_get(_ctx.s) + (Constness_get_copy(_ctx.s) + Float32(Constness_list_count(_ctx.l))))))))))
+end
+

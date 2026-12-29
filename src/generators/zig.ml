@@ -36,7 +36,7 @@ type state =
   { args: Util.Args.args
   ; ref_params: Set.t (* parameters of the current function passed by pointer *)
   ; mutated: Set.t (* names changed in the current function or by the functions it calls (need [var]) *)
-  ; changed_args: bool list Util.Maps.Map.t (* arguments that each function changes *)
+  ; signatures: Core.Effects.signatures
   ; void_funcs: Set.t (* names of functions returning void; their calls need no [_ =] discard *) }
 
 (* The small runtime prelude. The names defined here must match the ones produced by
@@ -468,37 +468,6 @@ let rec print_lexp (state : state) (e : lexp) =
 
 let print_dexp (e : dexp) = match e.d with DId (id, _) -> Pla.string id
 
-(* Root variable name of an assignment target *)
-let rec lexp_root (l : lexp) =
-  match l.l with
-  | LId n ->
-      Some n
-  | LMember (l, _) ->
-      lexp_root l
-  | LIndex {e; _} ->
-      lexp_root e
-  | LWild | LTuple _ ->
-      None
-
-(* Collect the set of names that are reassigned (roots of bind targets) in a statement *)
-let rec collect_mutated acc (s : stmt) =
-  match s.s with
-  | StmtBind (l, _) -> (
-    match lexp_root l with Some n -> Set.add n acc | None -> acc )
-  | StmtIf (_, then_, Some else_) ->
-      collect_mutated (collect_mutated acc then_) else_
-  | StmtIf (_, then_, None) ->
-      collect_mutated acc then_
-  | StmtWhile (_, body) ->
-      collect_mutated acc body
-  | StmtBlock l ->
-      CCList.fold_left collect_mutated acc l
-  | StmtSwitch (_, cases, default) -> (
-      let acc = CCList.fold_left (fun a (_, b) -> collect_mutated a b) acc cases in
-      match default with Some d -> collect_mutated acc d | None -> acc )
-  | StmtDecl _ | StmtReturn _ ->
-      acc
-
 (* Collect names whose whole binding is directly reassigned (target is exactly [LId n]). Vult allows
    reassigning value parameters, but Zig parameters are immutable, so such parameters must be shadowed
    by a mutable local. *)
@@ -588,34 +557,6 @@ let rec collect_used acc (s : stmt) =
       match default with Some d -> collect_used acc d | None -> acc )
 
 let is_aggregate (t : type_) : bool = Core.Effects.isAggregate t
-
-let rec exp_root (e : exp) : string option =
-  match e.e with EId n -> Some n | EMember (e, _) | ETMember (e, _) | EIndex {e; _} -> exp_root e | _ -> None
-
-(* Names that are changed by a function: the ones that are assigned, and the ones passed to a
-   function that changes that argument *)
-let changed_names ?(names = Set.empty) (changed_args : bool list Util.Maps.Map.t) (body : stmt) : Set.t =
-  let on_exp env state (e : exp) =
-    ignore env ;
-    match e.e with
-    | ECall {path; args} -> (
-      match Util.Maps.Map.find_opt path changed_args with
-      | Some changed when CCList.compare_lengths changed args = 0 ->
-          let isPointer (arg : exp) = match arg.t.t with TStruct _ | TArray _ -> true | _ -> false in
-          let add acc is_changed arg =
-            match exp_root arg with Some n when is_changed && isPointer arg -> Set.add n acc | _ -> acc
-          in
-          let names = CCList.fold_left2 add (Core.Mapper.getData state) changed args in
-          (Core.Mapper.setData state names, e)
-      | _ ->
-          (state, e) )
-    | _ ->
-        (state, e)
-  in
-  let mapper = {Core.Mapper.identity with exp= Core.Mapper.make on_exp} in
-  let state = Core.Mapper.defaultState (collect_mutated names body) in
-  let state, _ = Core.Mapper.stmt mapper () state body in
-  Core.Mapper.getData state
 
 (* Sets every element of an array. The elements that are arrays are filled in place. *)
 let rec print_fill (state : state) (array : string) (def : exp) =
@@ -726,7 +667,7 @@ and print_stmts (state : state) (stmts : stmt list) : Pla.t =
           None
     in
     let printed = match discarded with Some n -> text :: {%pla|_ = <#n#s>;|} :: printed | None -> text :: printed in
-    (collect_used used s, changed_names ~names:changed state.changed_args s, printed)
+    (collect_used used s, Set.union changed (Core.Effects.changedNames state.signatures s), printed)
   in
   let _, _, printed = CCList.fold_right print stmts (Set.empty, Set.empty, []) in
   Pla.map_sep_all Pla.newline (fun text -> text) printed
@@ -736,26 +677,8 @@ and print_block (state : state) (body : stmt) =
   let stmts = print_stmts state stmts in
   {%pla|{<#stmts#+>}|}
 
-(* The arguments changed by every function. A function can call others that are found to change their
-   arguments later, so it is repeated until nothing changes. *)
-let rec changedArguments (known : bool list Util.Maps.Map.t) (stmts : top_stmt list) : bool list Util.Maps.Map.t =
-  let updated =
-    CCList.fold_left
-      (fun acc (t : top_stmt) ->
-        match t.top with
-        | TopFunction (def, body) ->
-            let names = changed_names acc body in
-            Util.Maps.Map.add def.name (CCList.map (fun (p : param) -> Set.mem p.name names) def.args) acc
-        | TopExternal (def, _) ->
-            Util.Maps.Map.add def.name (CCList.map (fun _ -> true) def.args) acc
-        | TopType _ | TopAlias _ | TopConstant _ ->
-            acc )
-      known stmts
-  in
-  if Util.Maps.Map.equal (CCList.equal Bool.equal) known updated then known else changedArguments updated stmts
-
 let print_param_named (state : state) (name : string) (p : param) =
-  let pointer = if Set.mem p.name state.mutated then "*" else "*const " in
+  let pointer = if p.const then "*const " else "*" in
   match p.t.t with
   | TStruct {path; _} ->
       {%pla|<#name#s>: <#pointer#s><#path#s>|}
@@ -775,7 +698,7 @@ let print_top_stmt (state : state) (t : top_stmt) =
           (fun acc (p : param) -> match p.t.t with TStruct _ | TArray _ -> Set.add p.name acc | _ -> acc)
           Set.empty def.args
       in
-      let state = {state with ref_params; mutated= changed_names state.changed_args body} in
+      let state = {state with ref_params; mutated= Core.Effects.changedNames state.signatures body} in
       let direct = collect_direct_assigned Set.empty body in
       let used = collect_used Set.empty body in
       let name = def.name in
@@ -865,7 +788,7 @@ let generate (args : Util.Args.args) (stmts : top_stmt list) =
     { args
     ; ref_params= Set.empty
     ; mutated= Set.empty
-    ; changed_args= changedArguments Util.Maps.Map.empty stmts
+    ; signatures= Core.Effects.signatures stmts
     ; void_funcs= voidFunctions stmts }
   in
   let file = Common.setExt ".zig" args.output in

@@ -262,13 +262,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Phase_process(Phase_process_type& _ctx, float cv, float reset);
 
-static_inline void Phase_noteOn(Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phase_noteOn(const Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phase_noteOff(Phase_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phase_noteOff(const Phase_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phase_controlChange(Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phase_controlChange(const Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

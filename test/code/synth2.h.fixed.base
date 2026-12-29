@@ -248,7 +248,7 @@ int32_t Synth2_mono_noteOn(Synth2_mono_noteOn_type& _ctx, int32_t n);
 
 int32_t Synth2_mono_noteOff(Synth2_mono_noteOn_type& _ctx, int32_t n);
 
-static_inline bool Synth2_mono_isGateOn(Synth2_mono_noteOn_type& _ctx) {
+static_inline bool Synth2_mono_isGateOn(const Synth2_mono_noteOn_type& _ctx) {
    return _ctx.count > 0;
 }
 

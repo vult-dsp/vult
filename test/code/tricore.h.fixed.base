@@ -236,13 +236,13 @@ static_inline fix16_t Util_cvTokHz(fix16_t cv) {
 
 fix16_t Tricore_process(Tricore_process_type& _ctx, fix16_t cv, fix16_t reset, fix16_t disable);
 
-static_inline void Tricore_noteOn(Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Tricore_noteOn(const Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Tricore_noteOff(Tricore_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Tricore_noteOff(const Tricore_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Tricore_controlChange(Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Tricore_controlChange(const Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

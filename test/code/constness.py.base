@@ -1,0 +1,166 @@
+
+# Runtime functions
+
+def copy(x):
+    if isinstance(x, list):
+        return [copy(v) for v in x]
+    if not hasattr(x, '__slots__'):
+        return x
+    r = x.__class__.__new__(x.__class__)
+    for k in x.__slots__:
+        setattr(r, k, copy(getattr(x, k)))
+    return r
+
+def initializeArray(v, size):
+    return [v for _ in range(size)]
+
+class Constness_point:
+    __slots__ = ['v', 'x']
+    def __init__(self, v=None, x=0.0):
+        self.v = [0.0] * 3 if v is None else v
+        self.x = x
+
+class Constness_get_type:
+    __slots__ = ['state']
+    def __init__(self, state=None):
+        self.state = Constness_point() if state is None else state
+
+class Constness_list_count_type:
+    __slots__ = ['points']
+    def __init__(self, points=None):
+        self.points = [] if points is None else points
+
+class Constness_process_type:
+    __slots__ = ['l', 'p', 'q', 's']
+    def __init__(self, l=None, p=None, q=None, s=None):
+        self.l = Constness_list_count_type() if l is None else l
+        self.p = Constness_point() if p is None else p
+        self.q = Constness_point() if q is None else q
+        self.s = Constness_get_type() if s is None else s
+
+def Constness_point_alloc():
+   i_0 = 0
+   temp_1 = initializeArray(0.0, 3)
+   _ctx = Constness_point()
+   while (i_0 < 3):
+      temp_1[i_0] = 0.0
+      i_0 = (1 + i_0)
+
+   _ctx.v = temp_1
+   _ctx.x = 0.0
+   return _ctx
+
+
+def Constness_get_type_alloc():
+   _ctx = Constness_get_type()
+   _ctx.state = Constness_point_alloc()
+   return _ctx
+
+
+def Constness_get_copy_type_alloc():
+   return Constness_get_type_alloc()
+
+def Constness_set_type_alloc():
+   return Constness_get_type_alloc()
+
+def Constness_list_count_type_alloc():
+   _ctx = Constness_list_count_type()
+   _ctx.points = []
+   return _ctx
+
+
+def Constness_list_add_type_alloc():
+   return Constness_list_count_type_alloc()
+
+def Constness_process_type_alloc():
+   _ctx = Constness_process_type()
+   _ctx.l = Constness_list_count_type_alloc()
+   _ctx.p = Constness_point_alloc()
+   _ctx.q = Constness_point_alloc()
+   _ctx.s = Constness_get_type_alloc()
+   return _ctx
+
+
+def Constness_read(p):
+   return p.x
+
+def Constness_write(p):
+   p.x = 1.0
+
+def Constness_write_array(p):
+   _ = change_array(p.v)
+
+def Constness_write_call(p):
+   _ = Constness_write(p)
+
+def Constness_write_selected(p, q, c):
+   _if_temp_0 = Constness_point()
+   if c:
+      _if_temp_0 = copy(p)
+   else:
+      _if_temp_0 = copy(q)
+   _ = Constness_write(_if_temp_0)
+
+
+def Constness_alias(p):
+   q = p
+   v = p.v
+   return (v[1] + q.x)
+
+
+def Constness_copy_changed(p):
+   q = copy(p)
+   q.x = 2.0
+   return q.x
+
+
+def Constness_copy_replaced(p, r):
+   q = copy(r)
+   q.x = 1.0
+   return q.x
+
+
+def Constness_moved():
+   a = Constness_point()
+   b = a
+   c = b
+   c.x = 1.0
+   return c.x
+
+
+def Constness_late(p, c):
+   q = initializeArray(0.0, 3)
+   if c:
+      q = copy(p.v)
+   else:
+      q[0] = 1.0
+   return q[0]
+
+
+def Constness_get(_ctx):
+   return _ctx.state.x
+
+def Constness_get_copy(_ctx):
+   s = copy(_ctx.state)
+   s.x = 3.0
+   return s.x
+
+
+def Constness_set(_ctx):
+   _ = Constness_write(_ctx.state)
+
+def Constness_list_count(_ctx):
+   return len(_ctx.points)
+
+def Constness_list_add(_ctx, p):
+   _ = _ctx.points.append(copy(p))
+
+def Constness_process(_ctx, c):
+   _ = Constness_write_array(_ctx.p)
+   _ = Constness_write_call(_ctx.p)
+   _ = Constness_write_selected(_ctx.p, _ctx.q, c)
+   _ = Constness_set(_ctx.s)
+   _ = Constness_list_add(_ctx.l, _ctx.p)
+   return (Constness_read(_ctx.p) + (Constness_alias(_ctx.p) + (Constness_copy_changed(_ctx.p) + (Constness_copy_replaced(_ctx.p, _ctx.q) + (Constness_moved() + (Constness_late(_ctx.p, c) + (Constness_get(_ctx.s) + (Constness_get_copy(_ctx.s) + float(Constness_list_count(_ctx.l))))))))))
+
+

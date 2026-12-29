@@ -93,7 +93,7 @@ static_inline void Phasedist_noteOn(Phasedist_process_type& _ctx, int32_t note, 
    _ctx.pitch = int_to_float(note);
 }
 
-static_inline void Phasedist_noteOff(Phasedist_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phasedist_noteOff(const Phasedist_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 static_inline void Phasedist_controlChange(Phasedist_process_type& _ctx, int32_t control, int32_t value, int32_t _channel) {

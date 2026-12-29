@@ -77,16 +77,16 @@ static_inline float Wav_file_process(Wav_file_process_type& _ctx, float cv) {
    return Wav_file_osc_wave(_ctx.inst_19a53, cv);
 }
 
-static_inline void Wav_file_noteOn(Wav_file_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Wav_file_noteOn(const Wav_file_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Wav_file_noteOff(Wav_file_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Wav_file_noteOff(const Wav_file_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Wav_file_controlChange(Wav_file_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Wav_file_controlChange(const Wav_file_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Wav_file_default(Wav_file_process_type& _ctx) {
+static_inline void Wav_file_default(const Wav_file_process_type& _ctx) {
 }
 
 

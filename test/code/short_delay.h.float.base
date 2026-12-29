@@ -108,16 +108,16 @@ static_inline float Short_delay_process(Short_delay_process_type& _ctx, float x,
    return Short_delay_do(_ctx.inst_2ba3b, x, Short_delay_soft(_ctx.inst_1593b, time), feedback);
 }
 
-static_inline void Short_delay_noteOn(Short_delay_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Short_delay_noteOn(const Short_delay_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Short_delay_noteOff(Short_delay_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Short_delay_noteOff(const Short_delay_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Short_delay_controlChange(Short_delay_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Short_delay_controlChange(const Short_delay_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Short_delay_default(Short_delay_process_type& _ctx) {
+static_inline void Short_delay_default(const Short_delay_process_type& _ctx) {
 }
 
 

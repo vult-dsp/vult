@@ -46,7 +46,7 @@ static_inline float Pd_osc0_process(Pd_osc0_process_type& _ctx) {
    return sinf(6.283185f * _ctx.phase);
 }
 
-static_inline void Pd_osc0_setFreq(Pd_osc0_process_type& _ctx, float freq) {
+static_inline void Pd_osc0_setFreq(const Pd_osc0_process_type& _ctx, float freq) {
 }
 
 

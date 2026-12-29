@@ -276,10 +276,10 @@ void Ahr_do(Ahr_do_type& _ctx, float gate, float a, float h, float r);
 
 void Ahr_process(Ahr_process_type& _ctx, float gate);
 
-static_inline void Ahr_noteOn(Ahr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Ahr_noteOn(const Ahr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Ahr_noteOff(Ahr_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Ahr_noteOff(const Ahr_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Ahr_controlChange(Ahr_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);

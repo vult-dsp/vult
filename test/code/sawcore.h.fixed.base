@@ -247,13 +247,13 @@ void Sawcore_ptr_w2(Sawcore_ptr_w2_type& _ctx, fix16_t phase, fix16_t rate);
 
 fix16_t Sawcore_process(Sawcore_process_type& _ctx, fix16_t cv, fix16_t reset);
 
-static_inline void Sawcore_noteOn(Sawcore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Sawcore_noteOn(const Sawcore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Sawcore_noteOff(Sawcore_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Sawcore_noteOff(const Sawcore_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Sawcore_controlChange(Sawcore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Sawcore_controlChange(const Sawcore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

@@ -266,13 +266,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Saw_r_process(Saw_r_process_type& _ctx, float cv);
 
-static_inline void Saw_r_noteOn(Saw_r_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Saw_r_noteOn(const Saw_r_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Saw_r_noteOff(Saw_r_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Saw_r_noteOff(const Saw_r_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Saw_r_controlChange(Saw_r_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Saw_r_controlChange(const Saw_r_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

@@ -266,13 +266,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Saw_eptr_process(Saw_eptr_process_type& _ctx, float cv);
 
-static_inline void Saw_eptr_noteOn(Saw_eptr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Saw_eptr_noteOn(const Saw_eptr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Saw_eptr_noteOff(Saw_eptr_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Saw_eptr_noteOff(const Saw_eptr_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Saw_eptr_controlChange(Saw_eptr_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Saw_eptr_controlChange(const Saw_eptr_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

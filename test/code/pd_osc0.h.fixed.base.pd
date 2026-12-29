@@ -50,7 +50,7 @@ static_inline fix16_t Pd_osc0_process(Pd_osc0_process_type& _ctx) {
    return fix_sin(fix_mul(0x6487e /* 6.283185 */, _ctx.phase));
 }
 
-static_inline void Pd_osc0_setFreq(Pd_osc0_process_type& _ctx, fix16_t freq) {
+static_inline void Pd_osc0_setFreq(const Pd_osc0_process_type& _ctx, fix16_t freq) {
 }
 
 

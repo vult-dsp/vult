@@ -297,16 +297,16 @@ fix16_t Noise_pinker(Noise_pinker_type& _ctx, fix16_t x);
 
 fix16_t Noise_process(Noise_process_type& _ctx, fix16_t color);
 
-static_inline void Noise_noteOn(Noise_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Noise_noteOn(const Noise_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Noise_noteOff(Noise_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Noise_noteOff(const Noise_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Noise_controlChange(Noise_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Noise_controlChange(const Noise_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Noise_default(Noise_process_type& _ctx) {
+static_inline void Noise_default(const Noise_process_type& _ctx) {
 }
 
 static_inline bool Util_edge(Util_edge_type& _ctx, bool x) {
@@ -423,13 +423,13 @@ static_inline fix16_t Util_cvTokHz(fix16_t cv) {
 
 fix16_t Tricore_process(Tricore_process_type& _ctx, fix16_t cv, fix16_t reset, fix16_t disable);
 
-static_inline void Tricore_noteOn(Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Tricore_noteOn(const Tricore_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Tricore_noteOff(Tricore_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Tricore_noteOff(const Tricore_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Tricore_controlChange(Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Tricore_controlChange(const Tricore_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline fix16_t Swept_process(Swept_process_type& _ctx, fix16_t gate, fix16_t start, fix16_t end, fix16_t rate) {
@@ -441,16 +441,16 @@ static_inline fix16_t Swept_process(Swept_process_type& _ctx, fix16_t gate, fix1
    return (_ctx.out >> 10);
 }
 
-static_inline void Swept_noteOn(Swept_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Swept_noteOn(const Swept_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Swept_noteOff(Swept_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Swept_noteOff(const Swept_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Swept_controlChange(Swept_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Swept_controlChange(const Swept_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Swept_default(Swept_process_type& _ctx) {
+static_inline void Swept_default(const Swept_process_type& _ctx) {
 }
 
 static_inline fix16_t Saturate_tanh_table_raw_c0(int32_t index) {
@@ -488,10 +488,10 @@ void Ahr_do(Ahr_do_type& _ctx, fix16_t gate, fix16_t a, fix16_t h, fix16_t r);
 
 void Ahr_process(Ahr_process_type& _ctx, fix16_t gate);
 
-static_inline void Ahr_noteOn(Ahr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Ahr_noteOn(const Ahr_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Ahr_noteOff(Ahr_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Ahr_noteOff(const Ahr_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Ahr_controlChange(Ahr_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);
@@ -508,15 +508,15 @@ static_inline fix16_t Kick_process(Kick_process_type& _ctx, fix16_t gate) {
    return Kick_do(_ctx.inst_16352, gate, _ctx.odecay, _ctx.pitch, _ctx.swept, _ctx.noise);
 }
 
-static_inline void Kick_noteOn(Kick_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Kick_noteOn(const Kick_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Kick_noteOff(Kick_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Kick_noteOff(const Kick_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 void Kick_controlChange(Kick_process_type& _ctx, int32_t control, int32_t value, int32_t _channel);
 
-static_inline void Kick_default(Kick_process_type& _ctx) {
+static_inline void Kick_default(const Kick_process_type& _ctx) {
 }
 
 

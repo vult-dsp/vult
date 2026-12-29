@@ -208,6 +208,29 @@ module IfExpressions = struct
     | _ ->
         false
 
+  let bindToTemp env state (e : exp) =
+    let {t; loc; _} : exp = e in
+    let state, tick = getTick env state in
+    let temp = "_if_temp_" ^ string_of_int tick in
+    let decl_stmt = {s= StmtDecl ({d= DId (temp, None); t; loc}, None); loc} in
+    let bind_stmt = {s= StmtBind ({l= LId temp; t; loc}, e); loc} in
+    (reapply (Mapper.pushStmts state [decl_stmt; bind_stmt]), {e= EId temp; t; loc})
+
+  (* The arguments are passed by reference but an if-expression is a value: without a variable of its
+     own, the function would change the value that was selected *)
+  let rec bindArgument env state (arg : exp) =
+    match arg.e with
+    | EIf _ when Effects.isAggregate arg.t ->
+        bindToTemp env state arg
+    | EMember (e, name) when Effects.isAggregate arg.t ->
+        let state, e' = bindArgument env state e in
+        (state, if e' == e then arg else {arg with e= EMember (e', name)})
+    | EIndex {e; index} when Effects.isAggregate arg.t ->
+        let state, e' = bindArgument env state e in
+        (state, if e' == e then arg else {arg with e= EIndex {e= e'; index}})
+    | _ ->
+        (state, arg)
+
   let stmt_env =
     Mapper.makeEnv
     @@ fun env (s : stmt) ->
@@ -264,14 +287,11 @@ module IfExpressions = struct
     | {e= EIf _; _} when isSimpleIf e ->
         (state, e)
     (* Bind if-expressions to a variable in function context *)
-    | {e= EIf _; t; loc} when (not env.in_if_exp) && (not env.bound_if) && env.in_function ->
-        let state, tick = getTick env state in
-        let temp = "_if_temp_" ^ string_of_int tick in
-        let temp_e = {e= EId temp; t; loc} in
-        let decl_stmt = {s= StmtDecl ({d= DId (temp, None); t; loc}, None); loc} in
-        let bind_stmt = {s= StmtBind ({l= LId temp; t; loc}, e); loc} in
-        let state = Mapper.pushStmts state [decl_stmt; bind_stmt] in
-        (reapply state, temp_e)
+    | {e= EIf _; _} when (not env.in_if_exp) && (not env.bound_if) && env.in_function ->
+        bindToTemp env state e
+    | {e= ECall {path; args}; _} when (not env.in_if_exp) && env.in_function && not (Builtin.is_pure_name path) ->
+        let state, args' = CCList.fold_left_map (bindArgument env) state args in
+        (state, if CCList.for_all2 ( == ) args args' then e else {e with e= ECall {path; args= args'}})
     | _ ->
         (state, e)
 
@@ -2007,7 +2027,8 @@ let stages (args : Util.Args.args) : (string * (prog -> prog)) list =
   ; ("apply2", applyPasses args)
   ; ("sort", Sort.run args)
   ; ("dce", DeadCodeElimination.run args)
-  ; ("copies", Copies.run) ]
+  ; ("copies", Copies.run)
+  ; ("const", Constness.run) ]
 
 let run ?(observe = fun _ _ -> ()) (args : Util.Args.args) (prog : prog) : prog =
   let rec loop prog stages =

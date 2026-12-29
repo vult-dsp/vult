@@ -104,10 +104,10 @@ static_inline void Gates_noteOff(Gates_process_type& _ctx, int32_t note, int32_t
    }
 }
 
-static_inline void Gates_controlChange(Gates_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Gates_controlChange(const Gates_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Gates_default(Gates_process_type& _ctx) {
+static_inline void Gates_default(const Gates_process_type& _ctx) {
 }
 
 

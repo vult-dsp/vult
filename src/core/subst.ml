@@ -27,10 +27,7 @@
    environment. Once the whole program has been elaborated, [zonkProgram] replaces every variable
    by its binding so that the following phases only see resolved types.
 
-   There are two kinds of variables:
-   - type variables (TEUnbound, TENoReturn and TEOption) bound to types
-   - constness variables (CVar) that are constant unless they are made mutable or are linked to
-     another constness.
+   The variables are the types TEUnbound, TENoReturn and TEOption.
 
    An unbound variable can also have a record guess: when the members of a value are used before
    its type is known, the variable keeps the record types that have those members. Every use and
@@ -40,17 +37,14 @@ open Util
 open Typed
 module IntMap = Map.Make (Int)
 
-type const_binding = ConstLink of constness | ConstMut
-
-(* A member of a record type: its name, its type and whether it is a value type (a builtin type) *)
-type record_member = {member: string; member_t: type_; value_type: bool}
+(* A member of a record type *)
+type record_member = {member: string; member_t: type_}
 
 (* A type that a guessed value can have: a record type with its members, or an enumeration *)
 type candidate = {candidate_path: path; members: record_member list}
 
-(* A member used on a value whose type is guessed: [t] is the type of the expression that uses it
-   and [owner] the type of the value. When the member is read, its constness follows the owner. *)
-type member_use = {name: string; t: type_; owner: type_; read: bool}
+(* A member used on a value whose type is guessed, with the type of the expression that uses it *)
+type member_use = {name: string; t: type_}
 
 (* Whether the candidates of a guess are records, whose members are used, or enumerations that share
    the name of a value *)
@@ -62,15 +56,9 @@ type type_guess = {kind: guess_kind; candidates: candidate list; uses: member_us
 (* The bindings are indexed by the number of the variable. Persistent arrays keep extending and
    reading the newest substitution in constant time. [guessed] holds the variables that got a
    record guess, to resolve them at the end of the inference. [supply] numbers the new variables. *)
-type t =
-  { types: type_ Parray.t
-  ; consts: const_binding Parray.t
-  ; guesses: type_guess Parray.t
-  ; guessed: int list
-  ; supply: supply }
+type t = {types: type_ Parray.t; guesses: type_guess Parray.t; guessed: int list; supply: supply}
 
-let empty () : t =
-  {types= Parray.empty (); consts= Parray.empty (); guesses= Parray.empty (); guessed= []; supply= initial_supply}
+let empty () : t = {types= Parray.empty (); guesses= Parray.empty (); guessed= []; supply= initial_supply}
 
 (* Creates a value with fresh variables *)
 let fresh (s : t) (make : 'a fresh) : t * 'a =
@@ -88,95 +76,7 @@ let boundTo (s : t) (t : type_) : type_ option =
 (* Follows the bindings until reaching a type that is not a bound variable *)
 let rec walk (s : t) (t : type_) : type_ = match boundTo s t with Some bound -> walk s bound | None -> t
 
-(* ========== Constness ========== *)
-
-(* The end of a chain of constness links: a variable that is not linked or a fixed value *)
-let rec constRoot (s : t) (c : constness) : constness =
-  match c with
-  | CVar i -> (
-    match Parray.get s.consts i with Some (ConstLink c) -> constRoot s c | Some ConstMut | None -> c )
-  | CConst | CMut ->
-      c
-
-(* Whether the root of a constness chain is mutable *)
-let isMutRoot (s : t) (root : constness) : bool =
-  match root with
-  | CVar i -> (
-    match Parray.get s.consts i with Some ConstMut -> true | Some (ConstLink _) | None -> false )
-  | CMut ->
-      true
-  | CConst ->
-      false
-
-let isConstValue (s : t) (c : constness) : bool = not (isMutRoot s (constRoot s c))
-
-let isConst (s : t) (t : type_) : bool = isConstValue s t.const
-
-(* Makes the type constant or mutable. Fixed constness values cannot change. *)
-let setConst (s : t) (t : type_) (const : bool) : t =
-  match constRoot s t.const with
-  | CVar i ->
-      let consts = Parray.set s.consts i (if const then None else Some ConstMut) in
-      {s with consts}
-  | CConst | CMut ->
-      s
-
-let setMut (s : t) (t : type_) : t = setConst s t false
-
-(* Makes both values share their constness. A mutable value stays mutable. *)
-let unifyConstnessValue (s : t) (c1 : constness) (c2 : constness) : t =
-  let link i root = {s with consts= Parray.set s.consts i (Some (ConstLink root))} in
-  let root1 = constRoot s c1 in
-  let root2 = constRoot s c2 in
-  match (root1, root2) with
-  | CVar i, CVar j when i = j ->
-      s
-  | CVar i, _ when not (isMutRoot s root1) ->
-      link i root2
-  | _, CVar j when not (isMutRoot s root2) ->
-      link j root1
-  | (CVar _ | CConst | CMut), (CVar _ | CConst | CMut) ->
-      s
-
-(* Shares the constness of the first type, and of every type it is bound to, with the second *)
-let rec unifyConstness (s : t) (t1 : type_) (t2 : type_) : t =
-  let s = unifyConstnessValue s t1.const t2.const in
-  match (boundTo s t1, boundTo s t2) with
-  | Some t1, _ ->
-      unifyConstness s t1 t2
-  | None, Some t2 ->
-      unifyConstness s t1 t2
-  | None, None ->
-      s
-
-(* A copy of the type that does not share the constness of the original *)
-let rec refreshConstness (s : t) (t : type_) : t * type_ =
-  let t = walk s t in
-  let s, tx =
-    match t.tx with
-    | TEOption (_, options) ->
-        let s, options = CCList.fold_left_map refreshConstness s options in
-        let s, n = fresh s C.fresh in
-        (s, TEOption (n, options))
-    | TEComposed (name, subs) ->
-        let s, subs = CCList.fold_left_map refreshConstness s subs in
-        (s, TEComposed (name, subs))
-    | (TENoReturn _ | TEUnbound _ | TEId _ | TESize _ | TEFunction _) as tx ->
-        (s, tx)
-  in
-  let s, const = fresh s C.const in
-  (s, {t with tx; const})
-
 (* ========== Resolution ========== *)
-
-(* The constness without links. A variable that is neither linked nor mutable is kept: it is
-   constant. *)
-let resolveConst (s : t) (c : constness) : constness =
-  match c with
-  | CConst | CMut ->
-      c
-  | CVar i -> (
-    match Parray.get s.consts i with None -> c | Some _ -> if isConstValue s c then CConst else CMut )
 
 (* Maps the list, returning the same list when [f] returns every element unchanged *)
 let rec mapSharing (f : 'a -> 'a) (l : 'a list) : 'a list =
@@ -188,13 +88,12 @@ let rec mapSharing (f : 'a -> 'a) (l : 'a list) : 'a list =
       let t' = mapSharing f t in
       if h' == h && t' == t then l else h' :: t'
 
-(* Replaces every bound variable in the type by its binding and resolves the constness. The parts of
+(* Replaces every bound variable in the type by its binding. The parts of
    the type that do not change are returned as they are. *)
 let rec zonk (s : t) (t : type_) : type_ =
-  let const = resolveConst s t.const in
   match boundTo s t with
   | Some bound ->
-      {(zonk s bound) with const}
+      zonk s bound
   | None ->
       let tx =
         match t.tx with
@@ -211,7 +110,7 @@ let rec zonk (s : t) (t : type_) : type_ =
         | TENoReturn _ | TEUnbound _ | TEId _ | TESize _ ->
             t.tx
       in
-      if tx == t.tx && const == t.const then t else {t with tx; const}
+      if tx == t.tx then t else {t with tx}
 
 let printType (s : t) (t : type_) : Pla.t = print_type_ (zonk s t)
 
@@ -258,13 +157,8 @@ let usedMembers (guess : type_guess) : string list =
   CCList.sort_uniq ~cmp:String.compare (CCList.map (fun (use : member_use) -> use.name) guess.uses)
 
 (* Unifies the types. Returns the extended substitution or why they do not unify. Unification never
-   raises errors, so it can be used to try alternatives and backtrack. When [bind] is set, the types
-   also share their constness. *)
-let rec unifyResult ?(bind = false) (s : t) (t1 : type_) (t2 : type_) : (t, unify_error) result =
-  let s = if bind then unifyConstnessValue s t1.const t2.const else s in
-  unifyTypes s t1 t2
-
-and unifyTypes (s : t) (t1 : type_) (t2 : type_) : (t, unify_error) result =
+   raises errors, so it can be used to try alternatives and backtrack. *)
+let rec unifyResult (s : t) (t1 : type_) (t2 : type_) : (t, unify_error) result =
   let t1 = walk s t1 in
   let t2 = walk s t2 in
   if t1 == t2 || sameVar t1 t2 then Ok s
@@ -276,7 +170,7 @@ and unifyTypes (s : t) (t1 : type_) (t2 : type_) : (t, unify_error) result =
         if n1 = n2 then Ok s else Error Mismatch
     | TEFunction (args1, ret1), TEFunction (args2, ret2) ->
         let* s = unifyList s args1 args2 in
-        unifyTypes s ret1 ret2
+        unifyResult s ret1 ret2
     | TEFunction _, _ | _, TEFunction _ ->
         Error Mismatch
     | TEComposed (n1, e1), TEComposed (n2, e2) when String.equal n1 n2 ->
@@ -305,7 +199,7 @@ and unifyList (s : t) (l1 : type_ list) (l2 : type_ list) : (t, unify_error) res
   | [], [] ->
       Ok s
   | h1 :: t1, h2 :: t2 ->
-      let* s = unifyTypes s h1 h2 in
+      let* s = unifyResult s h1 h2 in
       unifyList s t1 t2
   | [], _ :: _ | _ :: _, [] ->
       Error Mismatch
@@ -326,7 +220,7 @@ and pushTypeToSet (s : t) (set : (type_ * int) list) (elem : type_) : t * (type_
       | TEComposed (n1, e1), TEComposed (n2, e2) when String.equal n1 n2 && CCList.length e1 <> CCList.length e2 ->
           pushToRest ()
       | _ -> (
-        match unifyTypes s h elem with Ok s -> (s, (h, count + 1) :: rest) | Error _ -> pushToRest () ) )
+        match unifyResult s h elem with Ok s -> (s, (h, count + 1) :: rest) | Error _ -> pushToRest () ) )
 
 (* The alternatives that two options have in common *)
 and constrainOption (s : t) (loc : Loc.t) (l1 : type_ list) (l2 : type_ list) : (type_ * t, unify_error) result =
@@ -355,7 +249,7 @@ and pickOption (s : t) (option : type_) (i : int) (alternatives : type_ list) (t
   | [] ->
       Error Mismatch
   | h :: rest -> (
-    match unifyTypes s h t with Ok s -> bindVar s option i t | Error _ -> pickOption s option i rest t )
+    match unifyResult s h t with Ok s -> bindVar s option i t | Error _ -> pickOption s option i rest t )
 
 (* Binds the variable [var] (whose number is [i]) to the type. A type without location takes the
    location of the variable. When the variable has a record guess, the type must be one of the
@@ -390,9 +284,7 @@ and useMembers (s : t) (candidate : candidate) (uses : member_use list) : (t, un
     | None ->
         Error Mismatch
     | Some m ->
-        let s, member_t = refreshConstness s m.member_t in
-        let* s = unifyTypes s use.t member_t in
-        if use.read && not m.value_type then Ok (unifyConstness s use.t use.owner) else Ok s
+        unifyResult s use.t m.member_t
   in
   CCList.fold_left (fun s use -> Result.bind s (fun s -> useMember s use)) (Ok s) uses
 
@@ -435,7 +327,7 @@ and unifySameMembers (s : t) (uses : member_use list) : (t, unify_error) result 
       Ok s
   | use :: rest ->
       let same = CCList.filter (fun (other : member_use) -> String.equal other.name use.name) rest in
-      let unifyWith s (other : member_use) = Result.bind s (fun s -> unifyTypes s use.t other.t) in
+      let unifyWith s (other : member_use) = Result.bind s (fun s -> unifyResult s use.t other.t) in
       let* s = CCList.fold_left unifyWith (Ok s) same in
       unifySameMembers s rest
 
@@ -496,7 +388,7 @@ let resolveGuesses (s : t) : t * guess_failure list =
   loop {s with guessed= CCList.sort_uniq ~cmp:compare s.guessed}
 
 (* Unifies the types, returning None when they do not unify *)
-let unify ?(bind = false) (s : t) (t1 : type_) (t2 : type_) : t option = Result.to_option (unifyResult ~bind s t1 t2)
+let unify (s : t) (t1 : type_) (t2 : type_) : t option = Result.to_option (unifyResult s t1 t2)
 
 (* ========== Generic instantiation ========== *)
 
@@ -526,21 +418,21 @@ let rec copyType ((s, mapping) : t * copy_mapping) (t : type_) : (t * copy_mappi
   | TENoReturn _ ->
       copy (C.noreturn t.loc)
   | TEId path ->
-      copy (C.withConst t.loc (TEId path))
+      copy (C.make t.loc (TEId path))
   | TESize n ->
-      copy (C.withConst t.loc (TESize n))
+      copy (C.make t.loc (TESize n))
   | TEOption (_, options) ->
       let (s, mapping), options = copyTypes (s, mapping) options in
       let s, copy = fresh s (C.option t.loc options) in
       ((s, mapping), copy)
   | TEComposed (name, elems) ->
       let (s, mapping), elems = copyTypes (s, mapping) elems in
-      let s, copy = fresh s (C.withConst t.loc (TEComposed (name, elems))) in
+      let s, copy = fresh s (C.make t.loc (TEComposed (name, elems))) in
       ((s, mapping), copy)
   | TEFunction (args, ret) ->
       let state, args = copyTypes (s, mapping) args in
       let (s, mapping), ret = copyType state ret in
-      let s, copy = fresh s (C.withConst t.loc (TEFunction (args, ret))) in
+      let s, copy = fresh s (C.make t.loc (TEFunction (args, ret))) in
       ((s, mapping), copy)
 
 and copyTypes (state : t * copy_mapping) (types : type_ list) : (t * copy_mapping) * type_ list =

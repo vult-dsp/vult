@@ -53,16 +53,16 @@ float Noise_pinker(Noise_pinker_type& _ctx, float x);
 
 float Noise_process(Noise_process_type& _ctx, float color);
 
-static_inline void Noise_noteOn(Noise_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Noise_noteOn(const Noise_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Noise_noteOff(Noise_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Noise_noteOff(const Noise_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Noise_controlChange(Noise_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Noise_controlChange(const Noise_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Noise_default(Noise_process_type& _ctx) {
+static_inline void Noise_default(const Noise_process_type& _ctx) {
 }
 
 

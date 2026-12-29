@@ -296,16 +296,16 @@ static_inline fix16_t Rescomb_process(Rescomb_process_type& _ctx, fix16_t in, fi
    return Rescomb_do(_ctx.inst_100b6, in, cv, tone, res);
 }
 
-static_inline void Rescomb_noteOn(Rescomb_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Rescomb_noteOn(const Rescomb_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Rescomb_noteOff(Rescomb_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Rescomb_noteOff(const Rescomb_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Rescomb_controlChange(Rescomb_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Rescomb_controlChange(const Rescomb_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Rescomb_default(Rescomb_process_type& _ctx) {
+static_inline void Rescomb_default(const Rescomb_process_type& _ctx) {
 }
 
 

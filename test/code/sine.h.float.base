@@ -298,13 +298,13 @@ static_inline float Util_cvTokHz(float cv) {
 
 float Phase_process(Phase_process_type& _ctx, float cv, float reset);
 
-static_inline void Phase_noteOn(Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Phase_noteOn(const Phase_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Phase_noteOff(Phase_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Phase_noteOff(const Phase_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Phase_controlChange(Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Phase_controlChange(const Phase_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 static_inline float Tables_nsine_raw_c0(int32_t index) {
@@ -329,16 +329,16 @@ static_inline float Tables_nsine(float x) {
 
 float Sine_process(Sine_process_type& _ctx, float cv, float reset);
 
-static_inline void Sine_noteOn(Sine_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Sine_noteOn(const Sine_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Sine_noteOff(Sine_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Sine_noteOff(const Sine_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Sine_controlChange(Sine_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Sine_controlChange(const Sine_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
-static_inline void Sine_default(Sine_process_type& _ctx) {
+static_inline void Sine_default(const Sine_process_type& _ctx) {
 }
 
 

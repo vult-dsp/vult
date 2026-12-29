@@ -56,10 +56,10 @@ static_inline float Volume_process(Volume_process_type& _ctx, float input) {
    return input * Volume_smooth(_ctx.inst_1d7d3, _ctx.volume);
 }
 
-static_inline void Volume_noteOn(Volume_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Volume_noteOn(const Volume_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Volume_noteOff(Volume_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Volume_noteOff(const Volume_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
 static_inline void Volume_controlChange(Volume_process_type& _ctx, int32_t control, int32_t value, int32_t _channel) {

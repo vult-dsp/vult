@@ -42,20 +42,20 @@ static_inline int32_t List_test_testListSize(const List_test_testListSize_type& 
    return static_cast<int32_t>(_ctx.items.size());
 }
 
-static_inline int32_t List_test_testListAppend(const List_test_testListAppend_type& _ctx) {
+static_inline int32_t List_test_testListAppend(List_test_testListAppend_type& _ctx) {
    _ctx.items.push_back(10);
    _ctx.items.push_back(20);
    _ctx.items.push_back(30);
    return static_cast<int32_t>(_ctx.items.size());
 }
 
-static_inline int32_t List_test_testListAccess(const List_test_testListAccess_type& _ctx) {
+static_inline int32_t List_test_testListAccess(List_test_testListAccess_type& _ctx) {
    _ctx.items.push_back(100);
    _ctx.items.push_back(200);
    return _ctx.items[static_cast<uint32_t>(1)];
 }
 
-static_inline int32_t List_test_testListClear(const List_test_testListClear_type& _ctx) {
+static_inline int32_t List_test_testListClear(List_test_testListClear_type& _ctx) {
    _ctx.items.push_back(1);
    _ctx.items.push_back(2);
    _ctx.items.clear();

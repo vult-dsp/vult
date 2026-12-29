@@ -236,13 +236,13 @@ static_inline fix16_t Util_cvTokHz(fix16_t cv) {
 
 fix16_t Saw_ptr1_process(Saw_ptr1_process_type& _ctx, fix16_t cv);
 
-static_inline void Saw_ptr1_noteOn(Saw_ptr1_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
+static_inline void Saw_ptr1_noteOn(const Saw_ptr1_process_type& _ctx, int32_t note, int32_t velocity, int32_t channel) {
 }
 
-static_inline void Saw_ptr1_noteOff(Saw_ptr1_process_type& _ctx, int32_t note, int32_t channel) {
+static_inline void Saw_ptr1_noteOff(const Saw_ptr1_process_type& _ctx, int32_t note, int32_t channel) {
 }
 
-static_inline void Saw_ptr1_controlChange(Saw_ptr1_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
+static_inline void Saw_ptr1_controlChange(const Saw_ptr1_process_type& _ctx, int32_t control, int32_t value, int32_t channel) {
 }
 
 

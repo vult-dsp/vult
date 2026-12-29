@@ -254,11 +254,13 @@ let changesArgument (signatures : signatures) (path : string) (count : int) : bo
   match Map.find_opt path signatures with
   | Some changed when CCList.length changed = count ->
       changed
-  | _ ->
-      let changes =
-        not (Builtin.is_pure_name path || Builtin.is_discardable_name path || String.equal path copy_name)
-      in
-      CCList.init count (fun _ -> changes)
+  | _ -> (
+    match Builtin.of_name path with
+    (* The builtins that change something are the ones of the lists, which receive the list first *)
+    | Some _ ->
+        CCList.init count (fun i -> i = 0 && not (Builtin.is_discardable_name path))
+    | None ->
+        CCList.init count (fun _ -> not (String.equal path copy_name)) )
 
 (* Applies [f] to the expressions of a statement and of the ones nested in it *)
 let foldExpressions (f : 'a -> exp -> 'a) (acc : 'a) (s : stmt) : 'a =
@@ -283,6 +285,10 @@ let changedPlaces (signatures : signatures) (s : stmt) : Place.t list =
           acc )
     assigned s
 
+(** The variables that the statement changes *)
+let changedNames (signatures : signatures) (s : stmt) : Set.t =
+  CCList.fold_left (fun names (p : Place.t) -> Set.add p.root names) Set.empty (changedPlaces signatures s)
+
 (* A function can call others that are found to change their arguments later, so it is repeated until
    nothing changes. *)
 let rec getSignatures (known : signatures) (prog : prog) : signatures =
@@ -291,12 +297,10 @@ let rec getSignatures (known : signatures) (prog : prog) : signatures =
       (fun acc (t : top_stmt) ->
         match t.top with
         | TopFunction (def, body) ->
-            let roots =
-              CCList.fold_left (fun acc (p : Place.t) -> Set.add p.root acc) Set.empty (changedPlaces acc body)
-            in
-            Map.add def.name (CCList.map (fun (p : param) -> Set.mem p.name roots) def.args) acc
+            let names = changedNames acc body in
+            Map.add def.name (CCList.map (fun (p : param) -> Set.mem p.name names) def.args) acc
         | TopExternal (def, _) ->
-            Map.add def.name (CCList.map (fun _ -> true) def.args) acc
+            Map.add def.name (CCList.map (fun (p : param) -> not p.const) def.args) acc
         | TopType _ | TopAlias _ | TopConstant _ ->
             acc )
       known prog
