@@ -1,0 +1,10 @@
+// The last cases compare another variable, so they are the default case of the switch
+fun select(state:int, key:int, x:real) {
+  mem v;
+  if (state == 0) { v = x; }
+  else if (state == 1) { v = x + 1.0; }
+  else if (state == 2) { v = v * x; }
+  else if (key == 3) { v = 0.5; }
+  else { v = v + x; }
+  return v;
+}

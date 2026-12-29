@@ -253,7 +253,8 @@ let errors_files =
   ; "error128.vult"
   ; "error129.vult"
   ; "error130.vult"
-  ; "error131.vult" ]
+  ; "error131.vult"
+  ; "error132.vult" ]
 
 let template_files =
   [ "sf_f.vult"
@@ -432,6 +433,8 @@ let all_files =
   ; "../test/compile/array_return.vult"
   ; "../test/compile/array_instance.vult"
   ; "../test/compile/array_dimension.vult"
+  ; "../test/compile/array_sizes.vult"
+  ; "../test/compile/switch_default.vult"
   ; "../test/compile/multi_return.vult"
   ; "../test/compile/multi_iter.vult"
   ; "../test/compile/array_no_const.vult"

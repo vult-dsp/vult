@@ -1,0 +1,130 @@
+
+-- LuaJIT detection
+local isLuaJIT = type(jit) == "table" and jit.version
+
+
+-- Numeric arrays use FFI storage under LuaJIT, tables everywhere else.
+local initializeArray
+if isLuaJIT then
+    local ffi = require("ffi")
+    function initializeArray(v, n)
+        if type(v) == "number" then
+            -- One-based, so element zero is unused. This is cdata, not a
+            -- table: indexing works, '#' and pairs() do not.
+            local a = ffi.new("double[?]", n + 1)
+            for i = 1, n do a[i] = v end
+            return a
+        else
+            local a = {}
+            for i = 1, n do a[i] = v end
+            return a
+        end
+    end
+else
+    function initializeArray(v, n)
+        local a = {}
+        for i = 1, n do a[i] = v end
+        return a
+    end
+end
+
+
+-- Core runtime functions
+local int_wrap = isLuaJIT and require("bit").tobit or function(x) return (x + 2147483648) % 4294967296 - 2147483648 end
+function truncMod(a, b)     local r = a % b if r ~= 0 and (a < 0) ~= (r < 0) then return r - b end return r end
+
+function Array_sizes_line_real_array_of_real_size_3_type_alloc()
+   local _ctx = {};
+   _ctx.pos = 0
+   return _ctx
+end
+
+function Array_sizes_process_type_alloc()
+   local i_0 = 0
+   local temp_1 = initializeArray(0.0, 3)
+   local _ctx = {};
+   while (i_0 < 3) do
+      do
+         temp_1[i_0 + 1] = 0.0
+         i_0 = (1 + i_0)
+      end
+   end
+   _ctx.a = temp_1
+   local i_2 = 0
+   local temp_3 = initializeArray(0.0, 5)
+   while (i_2 < 5) do
+      do
+         temp_3[i_2 + 1] = 0.0
+         i_2 = (1 + i_2)
+      end
+   end
+   _ctx.b = temp_3
+   local i_4 = 0
+   local temp_5 = initializeArray(0.0, 7)
+   while (i_4 < 7) do
+      do
+         temp_5[i_4 + 1] = 0.0
+         i_4 = (1 + i_4)
+      end
+   end
+   _ctx.c = temp_5
+   _ctx.l = Array_sizes_line_real_array_of_real_size_3_type_alloc()
+   return _ctx
+end
+
+function Array_sizes_tap_real_array_of_real_size_3_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_5_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_a60962e0_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_5_a60962e0_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_3(_ctx, x, buffer)
+   local y = buffer[(_ctx.pos) + 1]
+   buffer[_ctx.pos + 1] = x
+   _ctx.pos = truncMod(int_wrap((1 + _ctx.pos)), 3)
+   return y
+end
+
+function Array_sizes_tap_real_array_of_real_size_3(_ctx, d, buffer)
+   return buffer[(truncMod(int_wrap((3 + ((-d) + _ctx.pos))), 3)) + 1]
+end
+
+function Array_sizes_line_real_array_of_real_size_5(_ctx, x, buffer)
+   local y = buffer[(_ctx.pos) + 1]
+   buffer[_ctx.pos + 1] = x
+   _ctx.pos = truncMod(int_wrap((1 + _ctx.pos)), 5)
+   return y
+end
+
+function Array_sizes_tap_real_array_of_real_size_5(_ctx, d, buffer)
+   return buffer[(truncMod(int_wrap((5 + ((-d) + _ctx.pos))), 5)) + 1]
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx, d, buffer)
+   return buffer[(truncMod(int_wrap((7 + ((-d) + _ctx.pos))), 7)) + 1]
+end
+
+function Array_sizes_process(_ctx, x, short)
+   local y = 0.0
+   if short then
+      y = Array_sizes_line_real_array_of_real_size_3(_ctx.l, x, _ctx.a)
+   else
+      y = Array_sizes_line_real_array_of_real_size_5(_ctx.l, x, _ctx.b)
+   end
+   return (y + (Array_sizes_tap_real_array_of_real_size_3(_ctx.l, 1, _ctx.a) + (Array_sizes_tap_real_array_of_real_size_5(_ctx.l, 1, _ctx.b) + Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx.l, 2, _ctx.c))))
+end
+

@@ -1,0 +1,27 @@
+this.Switch_default_select_type_alloc = function () {
+   var _ctx = {};
+   _ctx.v = 0.0;
+   return _ctx;
+};
+
+this.Switch_default_select = function (_ctx, state, key, x) {
+   if ((state == (0|0))) {
+      _ctx.v = x;
+   } else {
+      if ((state == (1|0))) {
+         _ctx.v = (1.0 + x);
+      } else {
+         if ((state == (2|0))) {
+            _ctx.v = (x * _ctx.v);
+         } else {
+            if ((key == (3|0))) {
+               _ctx.v = 0.5;
+            } else {
+               _ctx.v = (x + _ctx.v);
+            }
+         }
+      }
+   }
+   return _ctx.v;
+};
+

@@ -953,6 +953,18 @@ let createContextForFunction (env : env) name loc : env =
 let createContextForFunctionWithIndex (env : env) name loc (type_index : int) : env =
   createContextWithIndex env name loc type_index
 
+(* Enters the context of another function to check one that may have the same memory. The context starts
+   empty. *)
+let enterEmptyContext (env : env) (path : path) : env =
+  let context : context = {path} in
+  let env = setContextMembers env context Map.empty in
+  {env with location= InContext (currentModuleName env, Some {context; members= Map.empty})}
+
+(* The members of two contexts together *)
+let mergeContextMembers (env : env) (path : path) (members : var Map.t) : env =
+  let context : context = {path} in
+  setContextMembers env context (Map.fold Map.add (storedContextMembers env context) members)
+
 let addAliasToContext (env : env) name loc : env =
   match getCurrentContext env with
   | Some context when not (Map.is_empty (contextMembers env context)) -> (

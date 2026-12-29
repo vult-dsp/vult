@@ -1,0 +1,98 @@
+
+// Runtime functions
+this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };
+this.Array_sizes_line_real_array_of_real_size_3_type_alloc = function () {
+   var _ctx = {};
+   _ctx.pos = (0|0);
+   return _ctx;
+};
+
+this.Array_sizes_process_type_alloc = function () {
+   var i_0 = (0|0);
+   var temp_1 = this.initializeArray(0.0, (3|0));
+   var _ctx = {};
+   while ((i_0 < (3|0))) {
+      {
+         temp_1[i_0] = 0.0;
+         i_0 = ((1|0) + i_0);
+      }
+   }
+   _ctx.a = temp_1;
+   var i_2 = (0|0);
+   var temp_3 = this.initializeArray(0.0, (5|0));
+   while ((i_2 < (5|0))) {
+      {
+         temp_3[i_2] = 0.0;
+         i_2 = ((1|0) + i_2);
+      }
+   }
+   _ctx.b = temp_3;
+   var i_4 = (0|0);
+   var temp_5 = this.initializeArray(0.0, (7|0));
+   while ((i_4 < (7|0))) {
+      {
+         temp_5[i_4] = 0.0;
+         i_4 = ((1|0) + i_4);
+      }
+   }
+   _ctx.c = temp_5;
+   _ctx.l = this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+   return _ctx;
+};
+
+this.Array_sizes_tap_real_array_of_real_size_3_type_alloc = function () {
+   return this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+};
+
+this.Array_sizes_tap_real_array_of_real_size_5_type_alloc = function () {
+   return this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+};
+
+this.Array_sizes_line_real_array_of_real_size_5_type_alloc = function () {
+   return this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+};
+
+this.Array_sizes_tap_real_array_of_real_size_5_a60962e0_type_alloc = function () {
+   return this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+};
+
+this.Array_sizes_line_real_array_of_real_size_5_a60962e0_type_alloc = function () {
+   return this.Array_sizes_line_real_array_of_real_size_3_type_alloc();
+};
+
+this.Array_sizes_line_real_array_of_real_size_3 = function (_ctx, x, buffer) {
+   var y = buffer[_ctx.pos];
+   buffer[_ctx.pos] = x;
+   _ctx.pos = ((((1|0) + _ctx.pos)|0) % (3|0));
+   return y;
+};
+
+this.Array_sizes_tap_real_array_of_real_size_3 = function (_ctx, d, buffer) {
+   return buffer[((((3|0) + ((-d) + _ctx.pos))|0) % (3|0))];
+};
+
+this.Array_sizes_line_real_array_of_real_size_5 = function (_ctx, x, buffer) {
+   var y = buffer[_ctx.pos];
+   buffer[_ctx.pos] = x;
+   _ctx.pos = ((((1|0) + _ctx.pos)|0) % (5|0));
+   return y;
+};
+
+this.Array_sizes_tap_real_array_of_real_size_5 = function (_ctx, d, buffer) {
+   return buffer[((((5|0) + ((-d) + _ctx.pos))|0) % (5|0))];
+};
+
+this.Array_sizes_tap_real_array_of_real_size_5_a60962e0 = function (_ctx, d, buffer) {
+   return buffer[((((7|0) + ((-d) + _ctx.pos))|0) % (7|0))];
+};
+
+this.Array_sizes_process = function (_ctx, x, short_) {
+   var y = 0.0;
+   if (short_) {
+      y = this.Array_sizes_line_real_array_of_real_size_3(_ctx.l, x, _ctx.a);
+   } else {
+      y = this.Array_sizes_line_real_array_of_real_size_5(_ctx.l, x, _ctx.b);
+   }
+   return (y + (this.Array_sizes_tap_real_array_of_real_size_3(_ctx.l, (1|0), _ctx.a) + (this.Array_sizes_tap_real_array_of_real_size_5(_ctx.l, (1|0), _ctx.b) + this.Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx.l, (2|0), _ctx.c))));
+};
+

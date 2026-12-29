@@ -469,6 +469,8 @@ let operators =
   ; program ~skip:float_only "ops_float.vult" (onReals ReturnsReal ["ceiling"; "inverse"; "arctan"; "logarithm"])
   ; program ~skip:float_only "ops_pow.vult" (onReals ReturnsReal ["power"])
   ; program "state.vult" (onInts ["counters"; "arrays"; "swap"])
+  ; program "array_sizes.vult"
+      (onInts ["companion_first"; "two_sizes"; "only_companions"; "nested_sizes"; "returned_tuple"])
   ; program "records.vult" (onInts ["records"])
   ; program "copies.vult"
       (onInts

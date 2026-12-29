@@ -1,0 +1,39 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+mutable struct Switch_default_select_type
+       v::Float32
+end
+
+# Default constructor for Switch_default_select_type
+function Switch_default_select_type()
+    return Switch_default_select_type(Float32(0.0))
+end
+
+function Switch_default_select_type_alloc()
+   _ctx = Switch_default_select_type()
+   _ctx.v = Float32(0.0)
+   return _ctx
+end
+
+function Switch_default_select(_ctx, state, key, x)
+   if (state == Int32(0))
+      _ctx.v = x
+   else
+      if (state == Int32(1))
+         _ctx.v = (Float32(1.0) + x)
+      else
+         if (state == Int32(2))
+            _ctx.v = (x * _ctx.v)
+         else
+            if (key == Int32(3))
+               _ctx.v = Float32(0.5)
+            else
+               _ctx.v = (x + _ctx.v)
+            end
+         end
+      end
+   end
+   return _ctx.v
+end
+

@@ -1,0 +1,19 @@
+// An instance used with arrays of different sizes has one context type
+fun line(x:real, buffer:array(real)) {
+  mem pos;
+  val y = buffer[pos];
+  buffer[pos] = x;
+  pos = (pos + 1) % size(buffer);
+  return y;
+}
+and tap(d:int, buffer:array(real)) {
+  return buffer[(pos + size(buffer) - d) % size(buffer)];
+}
+
+fun process(x:real, short:bool) {
+  mem a : array(real, 3);
+  mem b : array(real, 5);
+  mem c : array(real, 7);
+  val y = if short then l:line(x, a) else l:line(x, b);
+  return y + l:tap(1, a) + l:tap(1, b) + l:tap(2, c);
+}

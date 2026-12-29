@@ -1,0 +1,29 @@
+
+
+function Switch_default_select_type_alloc()
+   local _ctx = {};
+   _ctx.v = 0.0
+   return _ctx
+end
+
+function Switch_default_select(_ctx, state, key, x)
+   if (state == 0) then
+      _ctx.v = x
+   else
+      if (state == 1) then
+         _ctx.v = (1.0 + x)
+      else
+         if (state == 2) then
+            _ctx.v = (x * _ctx.v)
+         else
+            if (key == 3) then
+               _ctx.v = 0.5
+            else
+               _ctx.v = (x + _ctx.v)
+            end
+         end
+      end
+   end
+   return _ctx.v
+end
+

@@ -78,6 +78,24 @@ let callSiteKey (env : env) (loc : Loc.t) : string =
 
 let typeToMangledName = Typed.typeToMangledName
 
+(* The generic parameter for the size of the n-th array argument without size. The '#' cannot appear in an
+   identifier, so the names do not collide with the ones in the code. *)
+let array_size_param_prefix = "size#"
+
+let arraySizeParamName (n : int) : string = array_size_param_prefix ^ string_of_int n
+
+let isGenericOnArraySizes (generic_func : Typed.generic_function) : bool =
+  CCList.exists (fun (name, _) -> CCString.prefix ~pre:array_size_param_prefix name) generic_func.type_param_map
+
+let rec withoutArraySizes (t : Typed.type_) : Typed.type_ =
+  match t.tx with
+  | TEComposed ("array", elem :: _) ->
+      {t with tx= TEComposed ("array", [withoutArraySizes elem])}
+  | TEComposed (name, l) ->
+      {t with tx= TEComposed (name, CCList.map withoutArraySizes l)}
+  | TEId _ | TESize _ | TEUnbound _ | TENoReturn _ | TEOption _ | TEFunction _ ->
+      t
+
 let rec hasUnknownArraySize (t : Typed.type_) : bool =
   match t.tx with
   | TEComposed ("array", [elem; {tx= TESize _; _}]) ->
@@ -242,12 +260,30 @@ module StrMap = Util.Maps.Map
 type reused_specialization =
   {owner_module: string (* The module of the generic function *); generic_name: string; def: Typed.function_def}
 
+(* A specialization created by this elaboration *)
+type created_specialization =
+  { owner: string (* The module of the generic function *)
+  ; generic: string
+  ; spec_def: Typed.function_def
+  ; spec_body: Typed.stmt
+  ; spec_params: Typed.call_param list (* The parameters of the call that created it *)
+  ; spec_signature: string
+  ; emitted: emitted_functions }
+
+(* A copy made to use the companions with other array sizes repeats the function, so only the companions
+   are emitted *)
+and emitted_functions = FunctionAndCompanions | OnlyCompanions
+
+(* The context of the specializations of a function that only differ in the size of the arrays they take *)
+type array_context =
+  | SharedContext of {path: path; members: Env.var Env.Map.t (* Without the returned values *)}
+  | ContextPerSize  (** The memory depends on the size of the arrays *)
+
 (* State for tracking instantiated generic functions during post-processing. It is threaded
    through the elaboration together with the environment. *)
 type instantiation_state =
   { instantiated: (Typed.function_def * Typed.stmt) StrMap.t (* Structural signature -> specialization *)
-  ; pending_functions: (string * string * Typed.function_def * Typed.stmt) list
-        (* Specializations to emit: module, generic name, definition and body. The newest first. *)
+  ; pending_functions: created_specialization list (* Specializations to emit. The newest first. *)
   ; functions_needing_context: Typed.type_ StrMap.t
   ; in_progress: bool StrMap.t
         (* Signatures currently being instantiated (for recursive generics). The flag records
@@ -270,6 +306,9 @@ type instantiation_state =
   ; anonymous_instances: (int * string) list StrMap.t
         (* Auto-generated instances, keyed by context and callee, with the tick that created
            them. Anonymous companion calls bind to the most recent one. *)
+  ; array_contexts: array_context StrMap.t
+        (* The contexts of the functions that take arrays of any size, by their structural
+           signature without the sizes *)
   }
 
 let create_instantiation_state (reuse_env_specializations : bool) : instantiation_state =
@@ -282,7 +321,39 @@ let create_instantiation_state (reuse_env_specializations : bool) : instantiatio
   ; name_signatures= StrMap.empty
   ; pending_generic_calls= []
   ; reused_specializations= []
-  ; anonymous_instances= StrMap.empty }
+  ; anonymous_instances= StrMap.empty
+  ; array_contexts= StrMap.empty }
+
+(* A specialization of a generic function and its copy of a companion *)
+type candidate = Typed.function_def * (Typed.function_def * Typed.stmt)
+
+(* There is always at least one *)
+type candidates = candidate * candidate list
+
+let withoutContext (args : Typed.arg list) : Typed.arg list =
+  match args with {name; _} :: rest when String.equal name context_name -> rest | args -> args
+
+(* The name of the function that created the context, for the names of its instances. All the
+   specializations that share a context get the same one. *)
+let contextOwner (env : env) (def : Typed.function_def) : string =
+  match ctxTypeNameOf env def with
+  | Some type_name ->
+      Option.value (CCString.chop_suffix ~suf:"_type" type_name) ~default:type_name
+  | None ->
+      pathString def.name
+
+(* The members of a context without the ones that store the values returned by the function and its
+   companions, which are named after each specialization *)
+let ownContextMembers (env : env) (path : path) (def : Typed.function_def) : Env.var Env.Map.t =
+  let rec prefixes (def : Typed.function_def) =
+    let next = match def.next with Some (next, _) -> prefixes next | None -> [] in
+    (pathString def.name ^ "_ret_") :: next
+  in
+  let returned = prefixes def in
+  let keep name value members =
+    if CCList.exists (fun pre -> CCString.prefix ~pre name) returned then members else Env.Map.add name value members
+  in
+  Env.Map.fold keep Env.Map.empty (Env.storedContextMembers env {path})
 
 (* Key of the auto-generated instances of [callee] stored in the current context *)
 let anonymousInstanceKey (env : env) (callee : string) : string =
@@ -294,7 +365,7 @@ let findAnonymousInstance (env : env) (state : instantiation_state) (spec_def : 
     (int * string) option =
   let current_tick = Env.currentFunctionTick env in
   let instances =
-    StrMap.get_or (anonymousInstanceKey env (pathString spec_def.name)) state.anonymous_instances ~default:[]
+    StrMap.get_or (anonymousInstanceKey env (contextOwner env spec_def)) state.anonymous_instances ~default:[]
   in
   let visible = CCList.filter (fun (n, name) -> n <= current_tick && checkMemExists env name) instances in
   CCList.fold_left
@@ -398,14 +469,28 @@ module Make (T : TYPECHECKER) = struct
 
   (* ========== Generic Function Instantiation ========== *)
 
+  (* Whether two contexts have the same members *)
+  let unifyMembers (env : env) (members1 : Env.var Env.Map.t) (members2 : Env.var Env.Map.t) : env option =
+    let unifyMember env ((name1, (var1 : Env.var)), (name2, (var2 : Env.var))) =
+      if String.equal name1 name2 then unify env var1.t var2.t else None
+    in
+    let members1 = Env.Map.to_list members1 in
+    let members2 = Env.Map.to_list members2 in
+    if CCList.compare_lengths members1 members2 = 0 then
+      CCList.fold_left
+        (fun env pair -> Option.bind env (fun env -> unifyMember env pair))
+        (Some env) (CCList.combine members1 members2)
+    else None
+
   (* Create a specialized function from a generic function with resolved types.
      The body is fully processed (nested generic calls are instantiated) while the
      environment is still inside the specialized function, so instances created by
      nested calls are stored in this function's context. The returned environment is at the
      location where the specialization was created. *)
-  let rec instantiate_generic_function (iargs : Args.args) (env : env) (state : instantiation_state)
-      (generic_func : Typed.generic_function) (signature : string) (specialized_name : string)
-      (params : Typed.call_param list) (loc : Loc.t) : env * instantiation_state * (Typed.function_def * Typed.stmt) =
+  let rec instantiate_generic_function (iargs : Args.args) ?(shared_context : path option) (env : env)
+      (state : instantiation_state) (generic_func : Typed.generic_function) (signature : string)
+      (specialized_name : string) (params : Typed.call_param list) (loc : Loc.t) :
+      env * instantiation_state * (Typed.function_def * Typed.stmt) =
     let explicit_args = Typed.callExplicitArgs params in
     let all_constants = CCList.length explicit_args > 0 && CCList.for_all is_constant_literal explicit_args in
     let constant_pairs = constant_param_pairs params in
@@ -462,7 +547,13 @@ module Make (T : TYPECHECKER) = struct
           specialized_params
       else all_args_for_body
     in
-    let env = Env.createContextForFunctionWithIndex env specialized_name loc generic_func.type_index in
+    let env =
+      match shared_context with
+      | Some path ->
+          Env.enterEmptyContext env path
+      | None ->
+          Env.createContextForFunctionWithIndex env specialized_name loc generic_func.type_index
+    in
     let env, inferred_ret = Env.fresh env (C.noreturn loc) in
     let env, path, _t = Env.enterFunction env specialized_name all_args_for_body inferred_ret loc in
     (* Pre-register a provisional definition so recursive calls resolve to this specialization
@@ -495,7 +586,8 @@ module Make (T : TYPECHECKER) = struct
     let combined_body = match body with [single] -> single | stmts -> {s= StmtBlock stmts; loc= generic_func.loc} in
     (* Process nested generic calls while still inside the specialized function so instances
        created by them are stored in this function's context *)
-    let state = prescan_generic_calls_in_stmt state combined_body in
+    let calls_of_caller = state.pending_generic_calls in
+    let state = prescan_generic_calls_in_stmt {state with pending_generic_calls= []} combined_body in
     let env, state, processed_body = process_stmt_instantiation iargs env state combined_body in
     let recursed_without_context = StrMap.get_or signature state.in_progress ~default:false in
     let state = {state with in_progress= StrMap.remove signature state.in_progress} in
@@ -513,10 +605,12 @@ module Make (T : TYPECHECKER) = struct
           function_def_opt iargs env (Some renamed)
     in
     let env, state, next = process_companion_bodies iargs env state next in
+    let state = {state with pending_generic_calls= calls_of_caller} in
     let specialized_def = make_def next in
     (* The elements of a returned tuple are stored in the context, like in regular functions *)
     let env = registerMultiReturnMem env specialized_def.name specialized_def.t generic_func.loc in
     let env, specialized_def = insertContextArgument env specialized_def in
+    let env = if Option.is_some shared_context then Env.addAliasToContext env specialized_name loc else env in
     let env = Env.exitContext env in
     let () =
       if recursed_without_context then
@@ -533,6 +627,80 @@ module Make (T : TYPECHECKER) = struct
     in
     (env, state, (specialized_def, processed_body))
 
+  (* Creates the specialization of a function that takes arrays of any size. When its memory does not
+     depend on the sizes, it uses the context of the previous specializations: the same instance can be
+     used with arrays of different sizes. *)
+  and instantiate_for_array_sizes (iargs : Args.args) (env : env) (state : instantiation_state)
+      (generic_func : Typed.generic_function) (key : string) (signature : string) (specialized_name : string)
+      (params : Typed.call_param list) (loc : Loc.t) : env * instantiation_state * (Typed.function_def * Typed.stmt) =
+    let instantiate ?shared_context env state =
+      instantiate_generic_function iargs ?shared_context env state generic_func signature specialized_name params loc
+    in
+    let record context state = {state with array_contexts= StrMap.add key context state.array_contexts} in
+    match StrMap.find_opt key state.array_contexts with
+    | Some (SharedContext {path; members}) -> (
+        let previous = Env.storedContextMembers env {path} in
+        let shared_env, shared_state, (def, body) = instantiate ~shared_context:path env state in
+        match unifyMembers shared_env members (ownContextMembers shared_env path def) with
+        | Some shared_env ->
+            (Env.mergeContextMembers shared_env path previous, shared_state, (def, body))
+        | None ->
+            instantiate env (record ContextPerSize state) )
+    | Some ContextPerSize ->
+        instantiate env state
+    | None ->
+        let env, state, (def, body) = instantiate env state in
+        let path = {def.name with id= def.name.id ^ "_type"} in
+        (env, record (SharedContext {path; members= ownContextMembers env path def}) state, (def, body))
+
+  (* Repeats a specialization to get companions that can be used with other array sizes. They use the
+     context of the specialization. *)
+  and copy_companions (iargs : Args.args) (env : env) (state : instantiation_state)
+      (generic_func : Typed.generic_function) (spec : Typed.function_def) (loc : Loc.t) :
+      (env * instantiation_state * Typed.function_def) option =
+    let is_original created = Syntax.compare_path created.spec_def.name spec.name = 0 in
+    match CCList.find_opt is_original state.pending_functions with
+    | None ->
+        None
+    | Some original ->
+        let copy_number = CCList.length state.pending_functions in
+        let signature = Printf.sprintf "%s#%i" original.spec_signature copy_number in
+        let taken_elsewhere candidate =
+          CCList.exists
+            (Env.isFunctionNameTaken env original.owner)
+            (candidate :: companion_names generic_func candidate)
+        in
+        let state, name = claim_specialization_name state ~taken_elsewhere signature spec.name.id in
+        let shared_context =
+          match spec.args with
+          | {name; t; _} :: _ when String.equal name context_name -> (
+            match (resolve env t).tx with TEId path -> Some path | _ -> None )
+          | _ ->
+              None
+        in
+        let copy_env, state, (def, body) =
+          instantiate_generic_function iargs ?shared_context (Env.enterModule env original.owner) state generic_func
+            signature name original.spec_params loc
+        in
+        let created =
+          {original with spec_def= def; spec_body= body; spec_signature= signature; emitted= OnlyCompanions}
+        in
+        let state = {state with pending_functions= created :: state.pending_functions} in
+        let merged =
+          match shared_context with
+          | None ->
+              Some copy_env
+          | Some path ->
+              let previous = Env.storedContextMembers env {path} in
+              let members = ownContextMembers copy_env path def in
+              let add_repeated name member repeated =
+                if Env.Map.mem name members then Env.Map.add name member repeated else repeated
+              in
+              let repeated = Env.Map.fold add_repeated Env.Map.empty previous in
+              Option.map (fun env -> Env.mergeContextMembers env path previous) (unifyMembers copy_env repeated members)
+        in
+        Option.map (fun merged -> (Env.restoreLocation env merged, state, def)) merged
+
   (* Process the bodies of companion functions so generic calls inside them are instantiated.
      Instances created by them are stored in the context shared with the parent specialization. *)
   and process_companion_bodies (iargs : Args.args) (env : env) (state : instantiation_state)
@@ -543,7 +711,7 @@ module Make (T : TYPECHECKER) = struct
         (env, state, None)
     | Some (cdef, cbody) ->
         let cenv = Env.reenterFunction env cdef.name in
-        let state = prescan_generic_calls_in_stmt state cbody in
+        let state = prescan_generic_calls_in_stmt {state with pending_generic_calls= []} cbody in
         let cenv, state, cbody = process_stmt_instantiation iargs cenv state cbody in
         let env = Env.restoreLocation env cenv in
         let env, state, cnext = process_companion_bodies iargs env state cdef.next in
@@ -677,8 +845,17 @@ module Make (T : TYPECHECKER) = struct
             in
             let state, specialized_name = claim_specialization_name state ~taken_elsewhere signature base_name in
             let instantiated_env, state, (def, processed_body) =
-              instantiate_generic_function iargs env_for_instantiation state generic_func signature specialized_name
-                params loc
+              if isGenericOnArraySizes generic_func then
+                let key =
+                  build_structural_signature owner_module generic_func.name
+                    (CCList.map withoutArraySizes resolved_arg_types)
+                    explicit_args all_constants
+                in
+                instantiate_for_array_sizes iargs env_for_instantiation state generic_func key signature
+                  specialized_name params loc
+              else
+                instantiate_generic_function iargs env_for_instantiation state generic_func signature specialized_name
+                  params loc
             in
             let instantiated_env = Env.addSpecialization instantiated_env signature def.name in
             let env = Env.restoreLocation env instantiated_env in
@@ -697,7 +874,15 @@ module Make (T : TYPECHECKER) = struct
             let state =
               { state with
                 instantiated= StrMap.add signature (def, processed_body) state.instantiated
-              ; pending_functions= (target_module, generic_func.name, def, processed_body) :: state.pending_functions }
+              ; pending_functions=
+                  { owner= target_module
+                  ; generic= generic_func.name
+                  ; spec_def= def
+                  ; spec_body= processed_body
+                  ; spec_params= resolved_params
+                  ; spec_signature= signature
+                  ; emitted= FunctionAndCompanions }
+                  :: state.pending_functions }
             in
             (env, state, def, None) )
 
@@ -792,7 +977,7 @@ module Make (T : TYPECHECKER) = struct
                              specialization *)
                           (Env.addVar env user_inst_name ctx_t Env.LocalInst loc, state, user_inst_name)
                       | None ->
-                          anonymous_instance_name env state (pathString specialized_def.name) ctx_t loc
+                          anonymous_instance_name env state (contextOwner env specialized_def) ctx_t loc
                     in
                     let ctx_e = {e= EId context_name; t= current_ctx_t; loc} in
                     let inst_e = {e= EMember (ctx_e, inst_name); t= ctx_t; loc} in
@@ -856,7 +1041,7 @@ module Make (T : TYPECHECKER) = struct
           (Printf.sprintf "Parent generic function '%s' not found for companion '%s'" (pathString parent_generic_path)
              companion_name )
           loc
-    | Some _parent_generic -> (
+    | Some parent_generic -> (
         let parent_name = parent_generic_path.id in
         (* The module that owns the parent generic. An unqualified companion call can only
            refer to a generic of the current module (the lookup rules only search there), so
@@ -887,9 +1072,9 @@ module Make (T : TYPECHECKER) = struct
         let collect_candidates (env : env) (state : instantiation_state) =
           let created =
             CCList.filter_map
-              (fun (candidate_module, gen_name, (def : Typed.function_def), _body) ->
-                if String.equal candidate_module parent_module && String.equal gen_name parent_name then
-                  match find_companion_in def with Some companion -> Some (def, companion) | None -> None
+              (fun {owner; generic; spec_def; _} ->
+                if String.equal owner parent_module && String.equal generic parent_name then
+                  Option.map (fun companion -> (spec_def, companion)) (find_companion_in spec_def)
                 else None )
               state.pending_functions
           in
@@ -905,27 +1090,27 @@ module Make (T : TYPECHECKER) = struct
           let env, reused = CCList.fold_left add_reused (env, []) state.reused_specializations in
           (env, created @ CCList.rev reused)
         in
+        (* The calls to the parent found during the prescan of this function. They must refer to the
+           same generic: both paths are resolved to their owning module before comparing. *)
+        let is_parent_call (pending_e : Typed.exp) =
+          match pending_e.e with
+          | EGenCall {generic_path; _} ->
+              let call_module = match generic_path.n with Some m -> m | None -> (Env.getCurrentModule env).name in
+              String.equal generic_path.id parent_name && String.equal call_module parent_module
+          | _ ->
+              false
+        in
+        let instantiate_parent (env, state) parent_call =
+          let env, state, _ = process_exp_instantiation iargs env state parent_call in
+          (env, state)
+        in
         let env, candidates = collect_candidates env state in
         let env, state, candidates =
           if CCList.is_empty candidates then
-            (* The companion may be called before the parent: instantiate the parent call
-               found during the prescan of this function. The pending call must refer to the
-               same generic: both paths are resolved to their owning module before comparing. *)
-            match
-              CCList.find_opt
-                (fun (pending_e : Typed.exp) ->
-                  match pending_e.e with
-                  | EGenCall {generic_path; _} ->
-                      let call_module =
-                        match generic_path.n with Some m -> m | None -> (Env.getCurrentModule env).name
-                      in
-                      String.equal generic_path.id parent_name && String.equal call_module parent_module
-                  | _ ->
-                      false )
-                state.pending_generic_calls
-            with
+            (* The companion may be called before the parent *)
+            match CCList.find_opt is_parent_call state.pending_generic_calls with
             | Some parent_call ->
-                let env, state, _ = process_exp_instantiation iargs env state parent_call in
+                let env, state = instantiate_parent (env, state) parent_call in
                 let env, candidates = collect_candidates env state in
                 (env, state, candidates)
             | None ->
@@ -940,94 +1125,27 @@ module Make (T : TYPECHECKER) = struct
                   parent function first."
                  companion_name parent_name )
               loc
-        | ((_, (first_companion_def, _)) as first_candidate) :: _ ->
+        | first_candidate :: other_candidates ->
             let env, state, processed_args = process_exp_list iargs env state args in
-            let companion_has_ctx =
-              match first_companion_def.args with
-              | {name; _} :: _ when String.equal name context_name ->
-                  true
-              | _ ->
-                  false
+            let usable, inst_name_opt =
+              companion_instance env state loc ~companion_name ~parent_name instance (first_candidate, other_candidates)
             in
-            let (companion_def : Typed.function_def), inst_name_opt =
-              if not companion_has_ctx then
-                let _, (cdef, _) = first_candidate in
-                (cdef, None)
-              else
-                match instance with
-                | Some user_inst_name ->
-                    let () =
-                      if Env.checkConstantExists env user_inst_name then
-                        Error.raiseError
-                          (Printf.sprintf "Cannot use '%s' as an instance name: a constant with this name exists"
-                             user_inst_name )
-                          loc
-                    in
-                    let _, (cdef, _) =
-                      match memVarType env user_inst_name with
-                      | Some t -> (
-                          let inst_ctx = match (resolve env t).tx with TEId p -> Some (pathString p) | _ -> None in
-                          match
-                            CCList.find_opt
-                              (fun ((spec : Typed.function_def), _) ->
-                                match (ctxTypeNameOf env spec, inst_ctx) with
-                                | Some a, Some b ->
-                                    String.equal a b
-                                | _ ->
-                                    false )
-                              candidates
-                          with
-                          | Some candidate ->
-                              candidate
-                          | None ->
-                              Error.raiseError
-                                (Printf.sprintf "'%s' is not an instance of the generic function '%s'" user_inst_name
-                                   parent_name )
-                                loc )
-                      | None -> (
-                        match candidates with
-                        | [candidate] ->
-                            candidate
-                        | _ ->
-                            Error.raiseError
-                              (Printf.sprintf
-                                 "Cannot determine which version of the generic function '%s' the instance '%s' \
-                                  belongs to. Call '%s' on this instance first."
-                                 parent_name user_inst_name parent_name )
-                              loc )
-                    in
-                    (cdef, Some user_inst_name)
-                | None -> (
-                    (* Anonymous companion call: use the most recent auto-generated instance
-                       of any specialization of the parent *)
-                    let hits =
-                      CCList.filter_map
-                        (fun ((spec, _) as candidate) ->
-                          match findAnonymousInstance env state spec with
-                          | Some (n, name) ->
-                              Some (n, name, candidate)
-                          | None ->
-                              None )
-                        candidates
-                    in
-                    match CCList.sort (fun (n1, _, _) (n2, _, _) -> compare n2 n1) hits with
-                    | (_, name, (_, (cdef, _))) :: _ ->
-                        (cdef, Some name)
-                    | [] ->
-                        Error.raiseError
-                          (Printf.sprintf
-                             "No instance of the generic function '%s' was found in this function. Call '%s' first or \
-                              qualify the companion call with an instance name (e.g. myinst:%s(...))."
-                             parent_name parent_name companion_name )
-                          loc )
+            let env, state, (companion_def : Typed.function_def) =
+              match companion_for_arguments env usable processed_args with
+              | Some companion_def ->
+                  (env, state, companion_def)
+              | None -> (
+                  let (spec, (rejected, _)), _ = usable in
+                  let copied = copy_companions iargs env state parent_generic spec loc in
+                  match Option.map (fun (env, state, copy) -> (env, state, find_companion_in copy)) copied with
+                  | Some (copy_env, copy_state, Some (companion, _))
+                    when accepts_arguments copy_env companion processed_args ->
+                      (copy_env, copy_state, companion)
+                  | Some _ | None ->
+                      (* The wrong argument is reported below *)
+                      (env, state, rejected) )
             in
-            let companion_non_ctx_args =
-              match companion_def.args with
-              | {name; _} :: rest when String.equal name context_name ->
-                  rest
-              | args ->
-                  args
-            in
+            let companion_non_ctx_args = withoutContext companion_def.args in
             let () =
               if CCList.length companion_non_ctx_args <> CCList.length processed_args then
                 Error.raiseError
@@ -1057,6 +1175,106 @@ module Make (T : TYPECHECKER) = struct
                   (env, processed_args)
             in
             (env, state, {e= ECall {instance= None; path= companion_def.name; args= final_args}; t= e.t; loc}) )
+
+  (* The specializations of the parent that can receive a companion call, and the instance that the call
+     uses when the companion has a context. There is always at least one specialization. *)
+  and companion_instance (env : env) (state : instantiation_state) (loc : Loc.t) ~(companion_name : string)
+      ~(parent_name : string) (instance : string option) ((first, others) : candidates) : candidates * string option =
+    let candidates = first :: others in
+    let spec_of ((spec, _) : candidate) = spec in
+    let same_context spec1 spec2 = String.equal (contextOwner env spec1) (contextOwner env spec2) in
+    let sharing_with (chosen : candidate) : candidates =
+      let is_other candidate =
+        Syntax.compare_path (spec_of candidate).name (spec_of chosen).name <> 0
+        && same_context (spec_of candidate) (spec_of chosen)
+      in
+      (chosen, CCList.filter is_other candidates)
+    in
+    let _, (first_companion, _) = first in
+    match (first_companion.args, instance) with
+    | {name; _} :: _, Some user_inst_name when String.equal name context_name -> (
+        let () =
+          if Env.checkConstantExists env user_inst_name then
+            Error.raiseError
+              (Printf.sprintf "Cannot use '%s' as an instance name: a constant with this name exists" user_inst_name)
+              loc
+        in
+        match memVarType env user_inst_name with
+        | Some t -> (
+            let inst_ctx = match (resolve env t).tx with TEId p -> Some (pathString p) | _ -> None in
+            let has_type_of_instance candidate =
+              match (ctxTypeNameOf env (spec_of candidate), inst_ctx) with
+              | Some a, Some b ->
+                  String.equal a b
+              | _ ->
+                  false
+            in
+            match CCList.find_opt has_type_of_instance candidates with
+            | Some candidate ->
+                (sharing_with candidate, Some user_inst_name)
+            | None ->
+                Error.raiseError
+                  (Printf.sprintf "'%s' is not an instance of the generic function '%s'" user_inst_name parent_name)
+                  loc )
+        | None ->
+            if CCList.for_all (fun other -> same_context (spec_of first) (spec_of other)) others then
+              ((first, others), Some user_inst_name)
+            else
+              Error.raiseError
+                (Printf.sprintf
+                   "Cannot determine which version of the generic function '%s' the instance '%s' belongs to. Call \
+                    '%s' on this instance first."
+                   parent_name user_inst_name parent_name )
+                loc )
+    | {name; _} :: _, None when String.equal name context_name -> (
+        (* Anonymous companion call: use the most recent auto-generated instance of any
+           specialization of the parent *)
+        let hits =
+          CCList.filter_map
+            (fun candidate ->
+              Option.map (fun (n, name) -> (n, name, candidate)) (findAnonymousInstance env state (spec_of candidate)) )
+            candidates
+        in
+        match CCList.sort (fun (n1, _, _) (n2, _, _) -> compare n2 n1) hits with
+        | (_, name, candidate) :: _ ->
+            (sharing_with candidate, Some name)
+        | [] ->
+            Error.raiseError
+              (Printf.sprintf
+                 "No instance of the generic function '%s' was found in this function. Call '%s' first or qualify the \
+                  companion call with an instance name (e.g. myinst:%s(...))."
+                 parent_name parent_name companion_name )
+              loc )
+    | _ ->
+        ((first, others), None)
+
+  (* Whether the types of the arguments are correct. A wrong number of arguments is reported later. *)
+  and accepts_arguments (env : env) (companion : Typed.function_def) (args : Typed.exp list) : bool =
+    let companion_args = withoutContext companion.args in
+    CCList.compare_lengths companion_args args <> 0
+    || CCList.fold_left2
+         (fun env (arg : Typed.arg) (e : Typed.exp) -> Option.bind env (fun env -> unify env arg.t e.t))
+         (Some env) companion_args args
+       |> Option.is_some
+
+  (* The companion that accepts the arguments. Each specialization has a copy of the companion for one size
+     of its arrays, so the one that belongs to a specialization for the same arrays is preferred. *)
+  and companion_for_arguments (env : env) ((first, others) : candidates) (args : Typed.exp list) :
+      Typed.function_def option =
+    let arg_types = CCList.map (fun (e : Typed.exp) -> Subst.zonk env.subst e.t) args in
+    let array_keys types =
+      CCList.filter_map
+        (fun (t : type_) -> match t.tx with TEComposed ("array", _) -> Some (type_to_structural_key t) | _ -> None)
+        types
+    in
+    let call_arrays = array_keys arg_types in
+    let takes_same_arrays ((spec, _) : candidate) =
+      let spec_arrays = array_keys (CCList.map (fun (a : Typed.arg) -> Subst.zonk env.subst a.t) spec.args) in
+      CCList.exists (fun key -> CCList.mem ~eq:String.equal key spec_arrays) call_arrays
+    in
+    let accepts ((_, (companion, _)) : candidate) = accepts_arguments env companion args in
+    let preferred, rest = CCList.partition takes_same_arrays (first :: others) in
+    Option.map (fun (_, (companion, _)) -> companion) (CCList.find_opt accepts (preferred @ rest))
 
   and process_lexp_instantiation (iargs : Args.args) (env : env) (state : instantiation_state) (l : Typed.lexp) :
       env * instantiation_state * Typed.lexp =
@@ -1134,24 +1352,38 @@ module Make (T : TYPECHECKER) = struct
     let (env, state), stmts = CCList.fold_left_map process (env, state) stmts in
     (env, state, stmts)
 
+  (* The companions without the ones that take arrays of unknown size: no call uses them *)
+  let rec used_companions (env : env) (next : (Typed.function_def * Typed.stmt) option) :
+      (Typed.function_def * Typed.stmt) option =
+    match next with
+    | None ->
+        None
+    | Some (def, body) ->
+        let next = used_companions env def.next in
+        if CCList.exists (fun (arg : Typed.arg) -> hasUnknownArraySize (Subst.zonk env.subst arg.t)) def.args then next
+        else Some ({def with next}, body)
+
+  (* The declaration of the functions of a specialization *)
+  let specialization_stmt (env : env) (created : created_specialization) : Typed.top_stmt option =
+    let def = {created.spec_def with next= used_companions env created.spec_def.next} in
+    let functions =
+      match created.emitted with FunctionAndCompanions -> Some (def, created.spec_body) | OnlyCompanions -> def.next
+    in
+    Option.map (fun ((def : Typed.function_def), body) -> {top= TopFunction (def, body); loc= def.loc}) functions
+
   (* Replaces the placeholders of the module by the specializations of their generic functions.
      Returns the specializations that are left. *)
-  let replace_placeholders_in_module (pending : (string * string * Typed.function_def * Typed.stmt) list)
-      (module_name : string) (stmts : Typed.top_stmt list) :
-      (string * string * Typed.function_def * Typed.stmt) list * Typed.top_stmt list =
+  let replace_placeholders_in_module (env : env) (pending : created_specialization list) (module_name : string)
+      (stmts : Typed.top_stmt list) : created_specialization list * Typed.top_stmt list =
     let replace pending (stmt : Typed.top_stmt) =
       match stmt.top with
       | TopGenericPlaceholder generic_name ->
           let for_this_generic, remaining =
             CCList.partition
-              (fun (m, gname, _, _) -> String.equal m module_name && String.equal gname generic_name)
+              (fun {owner; generic; _} -> String.equal owner module_name && String.equal generic generic_name)
               pending
           in
-          let specializations =
-            CCList.map
-              (fun (_, _, (def : Typed.function_def), body) -> {top= TopFunction (def, body); loc= def.loc})
-              (CCList.rev for_this_generic)
-          in
+          let specializations = CCList.filter_map (specialization_stmt env) (CCList.rev for_this_generic) in
           (remaining, specializations)
       | _ ->
           (pending, [stmt])
@@ -1187,16 +1419,12 @@ module Make (T : TYPECHECKER) = struct
     (* Pass 2: Replace placeholders with specialized functions *)
     let pending, final_stmts =
       CCList.fold_left_map
-        (fun pending (module_name, stmts) -> replace_placeholders_in_module pending module_name stmts)
+        (fun pending (module_name, stmts) -> replace_placeholders_in_module env pending module_name stmts)
         state.pending_functions transformed_stmts
     in
     let final_stmts = CCList.flatten final_stmts in
     (* Specializations whose generic placeholder is not part of these statements (e.g. when
        elaborating an expression against an existing program) are emitted before everything else *)
-    let leftover =
-      CCList.map
-        (fun (_, _, (def : Typed.function_def), body) -> {top= TopFunction (def, body); loc= def.loc})
-        (CCList.rev pending)
-    in
+    let leftover = CCList.filter_map (specialization_stmt env) (CCList.rev pending) in
     (env, leftover @ final_stmts)
 end

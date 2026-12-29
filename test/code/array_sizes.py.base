@@ -1,0 +1,103 @@
+import math
+
+# Runtime functions
+
+def intMod(a, b):
+    return int(math.fmod(a, b))
+
+def initializeArray(v, size):
+    return [v for _ in range(size)]
+
+class Array_sizes_line_real_array_of_real_size_3_type:
+    __slots__ = ['pos']
+    def __init__(self, pos=0):
+        self.pos = pos
+
+class Array_sizes_process_type:
+    __slots__ = ['a', 'b', 'c', 'l']
+    def __init__(self, a=None, b=None, c=None, l=None):
+        self.a = [0.0] * 3 if a is None else a
+        self.b = [0.0] * 5 if b is None else b
+        self.c = [0.0] * 7 if c is None else c
+        self.l = Array_sizes_line_real_array_of_real_size_3_type() if l is None else l
+
+def Array_sizes_line_real_array_of_real_size_3_type_alloc():
+   _ctx = Array_sizes_line_real_array_of_real_size_3_type()
+   _ctx.pos = 0
+   return _ctx
+
+
+def Array_sizes_process_type_alloc():
+   i_0 = 0
+   temp_1 = initializeArray(0.0, 3)
+   _ctx = Array_sizes_process_type()
+   while (i_0 < 3):
+      temp_1[i_0] = 0.0
+      i_0 = (1 + i_0)
+
+   _ctx.a = temp_1
+   i_2 = 0
+   temp_3 = initializeArray(0.0, 5)
+   while (i_2 < 5):
+      temp_3[i_2] = 0.0
+      i_2 = (1 + i_2)
+
+   _ctx.b = temp_3
+   i_4 = 0
+   temp_5 = initializeArray(0.0, 7)
+   while (i_4 < 7):
+      temp_5[i_4] = 0.0
+      i_4 = (1 + i_4)
+
+   _ctx.c = temp_5
+   _ctx.l = Array_sizes_line_real_array_of_real_size_3_type_alloc()
+   return _ctx
+
+
+def Array_sizes_tap_real_array_of_real_size_3_type_alloc():
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+
+def Array_sizes_tap_real_array_of_real_size_5_type_alloc():
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+
+def Array_sizes_line_real_array_of_real_size_5_type_alloc():
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+
+def Array_sizes_tap_real_array_of_real_size_5_a60962e0_type_alloc():
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+
+def Array_sizes_line_real_array_of_real_size_5_a60962e0_type_alloc():
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+
+def Array_sizes_line_real_array_of_real_size_3(_ctx, x, buffer):
+   y = buffer[_ctx.pos]
+   buffer[_ctx.pos] = x
+   _ctx.pos = intMod((((1 + _ctx.pos) + 2147483648 & 4294967295) - 2147483648), 3)
+   return y
+
+
+def Array_sizes_tap_real_array_of_real_size_3(_ctx, d, buffer):
+   return buffer[intMod((((3 + ((-d) + _ctx.pos)) + 2147483648 & 4294967295) - 2147483648), 3)]
+
+def Array_sizes_line_real_array_of_real_size_5(_ctx, x, buffer):
+   y = buffer[_ctx.pos]
+   buffer[_ctx.pos] = x
+   _ctx.pos = intMod((((1 + _ctx.pos) + 2147483648 & 4294967295) - 2147483648), 5)
+   return y
+
+
+def Array_sizes_tap_real_array_of_real_size_5(_ctx, d, buffer):
+   return buffer[intMod((((5 + ((-d) + _ctx.pos)) + 2147483648 & 4294967295) - 2147483648), 5)]
+
+def Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx, d, buffer):
+   return buffer[intMod((((7 + ((-d) + _ctx.pos)) + 2147483648 & 4294967295) - 2147483648), 7)]
+
+def Array_sizes_process(_ctx, x, short):
+   y = 0.0
+   if short:
+      y = Array_sizes_line_real_array_of_real_size_3(_ctx.l, x, _ctx.a)
+   else:
+      y = Array_sizes_line_real_array_of_real_size_5(_ctx.l, x, _ctx.b)
+   return (y + (Array_sizes_tap_real_array_of_real_size_3(_ctx.l, 1, _ctx.a) + (Array_sizes_tap_real_array_of_real_size_5(_ctx.l, 1, _ctx.b) + Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx.l, 2, _ctx.c))))
+
+

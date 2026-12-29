@@ -1,0 +1,13 @@
+// The memory depends on the size of the array, so an instance can only be used with one size
+fun hold(data:array(real)) {
+   mem last;
+   val first = last[0];
+   last = data;
+   return first;
+}
+
+fun process() {
+   val a = [1.0, 2.0];
+   val b = [1.0, 2.0, 3.0];
+   return h:hold(a) + h:hold(b);
+}

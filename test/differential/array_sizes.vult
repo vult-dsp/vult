@@ -1,0 +1,59 @@
+// Functions with memory that take arrays of any size. An instance can be used with arrays of
+// different sizes, also through the companion functions.
+
+fun line(x:real, b:array(real)) { mem pos; val y = b[pos]; b[pos] = x; pos = (pos + 1) % size(b); return y; }
+and tap(d:int, b:array(real)) { return b[(pos + size(b) - d) % size(b)] + real(size(b)); }
+and restart() { pos = 0; }
+
+fun sum(x:real) { mem s; s = s + x; return s; }
+// The nested instance is the same for all the sizes
+fun nested(x:real, b:array(real)) { return line(x, b) + total:sum(b[0]); }
+
+// The companion is called before the function
+fun companion_first(x:int, y:int) : int {
+  mem a : array(real, 3);
+  l:restart();
+  val r = l:line(real(x % 10), a);
+  return int(r + l:tap(1, a) + real(y % 10));
+}
+
+fun two_sizes(x:int, y:int) : int {
+  mem a : array(real, 3);
+  mem b : array(real, 5);
+  if (y > 0) {
+    return int(l:line(real(x % 10), a) + l:tap(1, a));
+  } else {
+    return int(l:line(real(x % 10), b) + l:tap(1, b));
+  }
+}
+
+// The size of 'b' is only used by a companion
+fun only_companions(x:int, y:int) : int {
+  mem a : array(real, 3);
+  mem b : array(real, 5);
+  mem c : array(real, 7);
+  val r = l1:line(real(x % 10), a);
+  val t1 = l1:tap(1, a);
+  val t2 = l2:tap((y & 3) + 1, b);
+  val t3 = l1:tap(2, c);
+  return int(r + 2.0 * t1 + 3.0 * t2 + 5.0 * t3);
+}
+
+fun nested_sizes(x:int, y:int) : int {
+  mem a : array(real, 3);
+  mem b : array(real, 5);
+  return int(n:nested(real(x % 10), a) + 2.0 * n:nested(real(y % 10), b));
+}
+
+fun pair(x:real, b:array(real)) { mem m; m = m + x; return x, m; }
+and peek(b:array(real)) { return m + b[0] + real(size(b)); }
+
+fun returned_tuple(x:int, y:int) : int {
+  mem a : array(real, 3);
+  mem b : array(real, 5);
+  mem c : array(real, 7);
+  val _, r = p:pair(real(x % 10), a);
+  val t = p:peek(b) + 2.0 * p:peek(c);
+  val _, s = p:pair(real(y % 10), b);
+  return int(r + 3.0 * t + 5.0 * s);
+}

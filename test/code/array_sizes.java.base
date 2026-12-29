@@ -1,0 +1,171 @@
+
+package vult.com.array_sizes;
+
+import java.util.Arrays;
+import java.util.Random;
+import vult.com.external.*;
+
+public class Array_sizes {
+
+static float[] initializeArray(float v, int size) {
+    float[] a = new float[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
+static int[] initializeArray(int v, int size) {
+    int[] a = new int[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
+static boolean[] initializeArray(boolean v, int size) {
+    boolean[] a = new boolean[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
+static short[] initializeArray(short v, int size) {
+    short[] a = new short[size];
+    Arrays.fill(a, v);
+    return a;
+}
+
+public static class Array_sizes_line_real_array_of_real_size_3_type {
+   public int pos;
+
+   public Array_sizes_line_real_array_of_real_size_3_type() {
+      this.pos = 0;
+   }
+   public Array_sizes_line_real_array_of_real_size_3_type(int pos) {
+      this.pos = pos;
+   }}public static class Array_sizes_process_type {
+   public float[] a;
+   public float[] b;
+   public float[] c;
+   public Array_sizes_line_real_array_of_real_size_3_type l;
+
+   public Array_sizes_process_type() {
+      this.a = new float[]{0.0f,0.0f,0.0f};
+      this.b = new float[]{0.0f,0.0f,0.0f,0.0f,0.0f};
+      this.c = new float[]{0.0f,0.0f,0.0f,0.0f,0.0f,0.0f,0.0f};
+      this.l = new Array_sizes_line_real_array_of_real_size_3_type();
+   }
+   public Array_sizes_process_type(float[] a, float[] b, float[] c, Array_sizes_line_real_array_of_real_size_3_type l) {
+      this.a = a;
+      this.b = b;
+      this.c = c;
+      this.l = l;
+   }}private Array_sizes_line_real_array_of_real_size_3_type Array_sizes_line_real_array_of_real_size_3_type_alloc() {
+   Array_sizes_line_real_array_of_real_size_3_type _ctx = new Array_sizes_line_real_array_of_real_size_3_type();
+   _ctx.pos = 0;
+   return _ctx;
+}
+
+private Array_sizes_process_type Array_sizes_process_type_alloc() {
+   int i_0 = 0;
+   float[] temp_1 = initializeArray(0.0f, 3);
+   Array_sizes_process_type _ctx = new Array_sizes_process_type();
+   while ((i_0 < 3)) {
+      {
+         temp_1[i_0] = 0.0f;
+         i_0 = (1 + i_0);
+      }
+   }
+   _ctx.a = temp_1;
+   int i_2 = 0;
+   float[] temp_3 = initializeArray(0.0f, 5);
+   while ((i_2 < 5)) {
+      {
+         temp_3[i_2] = 0.0f;
+         i_2 = (1 + i_2);
+      }
+   }
+   _ctx.b = temp_3;
+   int i_4 = 0;
+   float[] temp_5 = initializeArray(0.0f, 7);
+   while ((i_4 < 7)) {
+      {
+         temp_5[i_4] = 0.0f;
+         i_4 = (1 + i_4);
+      }
+   }
+   _ctx.c = temp_5;
+   _ctx.l = Array_sizes_line_real_array_of_real_size_3_type_alloc();
+   return _ctx;
+}
+
+private Array_sizes_tap_real_array_of_real_size_3_type Array_sizes_tap_real_array_of_real_size_3_type_alloc() {
+   return new Array_sizes_tap_real_array_of_real_size_3_type();
+}
+
+private Array_sizes_tap_real_array_of_real_size_5_type Array_sizes_tap_real_array_of_real_size_5_type_alloc() {
+   return new Array_sizes_tap_real_array_of_real_size_5_type();
+}
+
+private Array_sizes_line_real_array_of_real_size_5_type Array_sizes_line_real_array_of_real_size_5_type_alloc() {
+   return new Array_sizes_line_real_array_of_real_size_5_type();
+}
+
+private Array_sizes_tap_real_array_of_real_size_5_a60962e0_type Array_sizes_tap_real_array_of_real_size_5_a60962e0_type_alloc() {
+   return new Array_sizes_tap_real_array_of_real_size_5_a60962e0_type();
+}
+
+private Array_sizes_line_real_array_of_real_size_5_a60962e0_type Array_sizes_line_real_array_of_real_size_5_a60962e0_type_alloc() {
+   return new Array_sizes_line_real_array_of_real_size_5_a60962e0_type();
+}
+
+private float Array_sizes_line_real_array_of_real_size_3(Array_sizes_line_real_array_of_real_size_3_type _ctx, float x, float[] buffer) {
+   float y = buffer[_ctx.pos];
+   buffer[_ctx.pos] = x;
+   _ctx.pos = ((1 + _ctx.pos) % 3);
+   return y;
+}
+
+private float Array_sizes_tap_real_array_of_real_size_3(Array_sizes_line_real_array_of_real_size_3_type _ctx, int d, float[] buffer) {
+   return buffer[((3 + ((-d) + _ctx.pos)) % 3)];
+}
+
+private float Array_sizes_line_real_array_of_real_size_5(Array_sizes_line_real_array_of_real_size_3_type _ctx, float x, float[] buffer) {
+   float y = buffer[_ctx.pos];
+   buffer[_ctx.pos] = x;
+   _ctx.pos = ((1 + _ctx.pos) % 5);
+   return y;
+}
+
+private float Array_sizes_tap_real_array_of_real_size_5(Array_sizes_line_real_array_of_real_size_3_type _ctx, int d, float[] buffer) {
+   return buffer[((5 + ((-d) + _ctx.pos)) % 5)];
+}
+
+private float Array_sizes_tap_real_array_of_real_size_5_a60962e0(Array_sizes_line_real_array_of_real_size_3_type _ctx, int d, float[] buffer) {
+   return buffer[((7 + ((-d) + _ctx.pos)) % 7)];
+}
+
+private float Array_sizes_process(Array_sizes_process_type _ctx, float x, boolean short_) {
+   float y = 0.0f;
+   if (short_) {
+      y = Array_sizes_line_real_array_of_real_size_3(_ctx.l, x, _ctx.a);
+   } else {
+      y = Array_sizes_line_real_array_of_real_size_5(_ctx.l, x, _ctx.b);
+   }
+   return (y + (Array_sizes_tap_real_array_of_real_size_3(_ctx.l, 1, _ctx.a) + (Array_sizes_tap_real_array_of_real_size_5(_ctx.l, 1, _ctx.b) + Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx.l, 2, _ctx.c))));
+}
+
+
+   public static class Array_sizes_line_real_array_of_real_size_5_a60962e0_type extends Array_sizes_line_real_array_of_real_size_3_type {
+       public Array_sizes_line_real_array_of_real_size_5_a60962e0_type() { super(); }
+   }
+   public static class Array_sizes_tap_real_array_of_real_size_5_a60962e0_type extends Array_sizes_line_real_array_of_real_size_3_type {
+       public Array_sizes_tap_real_array_of_real_size_5_a60962e0_type() { super(); }
+   }
+   public static class Array_sizes_line_real_array_of_real_size_5_type extends Array_sizes_line_real_array_of_real_size_3_type {
+       public Array_sizes_line_real_array_of_real_size_5_type() { super(); }
+   }
+   public static class Array_sizes_tap_real_array_of_real_size_5_type extends Array_sizes_line_real_array_of_real_size_3_type {
+       public Array_sizes_tap_real_array_of_real_size_5_type() { super(); }
+   }
+   public static class Array_sizes_tap_real_array_of_real_size_3_type extends Array_sizes_line_real_array_of_real_size_3_type {
+       public Array_sizes_tap_real_array_of_real_size_3_type() { super(); }
+   }
+
+}

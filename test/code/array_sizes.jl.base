@@ -1,0 +1,119 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+mutable struct Array_sizes_line_real_array_of_real_size_3_type
+       pos::Int32
+end
+
+# Default constructor for Array_sizes_line_real_array_of_real_size_3_type
+function Array_sizes_line_real_array_of_real_size_3_type()
+    return Array_sizes_line_real_array_of_real_size_3_type(Int32(0))
+end
+
+mutable struct Array_sizes_process_type
+       a::Vector{Float32}
+       b::Vector{Float32}
+       c::Vector{Float32}
+       l::Array_sizes_line_real_array_of_real_size_3_type
+end
+
+# Default constructor for Array_sizes_process_type
+function Array_sizes_process_type()
+    return Array_sizes_process_type(fill(Float32(0.0), 3), fill(Float32(0.0), 5), fill(Float32(0.0), 7), Array_sizes_line_real_array_of_real_size_3_type())
+end
+
+function Array_sizes_line_real_array_of_real_size_3_type_alloc()
+   _ctx = Array_sizes_line_real_array_of_real_size_3_type()
+   _ctx.pos = Int32(0)
+   return _ctx
+end
+
+function Array_sizes_process_type_alloc()
+   i_0 = Int32(0)
+   temp_1 = fill(Float32(0.0), Int32(3))
+   _ctx = Array_sizes_process_type()
+   while (i_0 < Int32(3))
+      begin
+         @inbounds temp_1[i_0 + 1] = Float32(0.0)
+         i_0 = (Int32(1) + i_0)
+      end
+   end
+   _ctx.a = temp_1
+   i_2 = Int32(0)
+   temp_3 = fill(Float32(0.0), Int32(5))
+   while (i_2 < Int32(5))
+      begin
+         @inbounds temp_3[i_2 + 1] = Float32(0.0)
+         i_2 = (Int32(1) + i_2)
+      end
+   end
+   _ctx.b = temp_3
+   i_4 = Int32(0)
+   temp_5 = fill(Float32(0.0), Int32(7))
+   while (i_4 < Int32(7))
+      begin
+         @inbounds temp_5[i_4 + 1] = Float32(0.0)
+         i_4 = (Int32(1) + i_4)
+      end
+   end
+   _ctx.c = temp_5
+   _ctx.l = Array_sizes_line_real_array_of_real_size_3_type_alloc()
+   return _ctx
+end
+
+function Array_sizes_tap_real_array_of_real_size_3_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_5_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_a60962e0_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_5_a60962e0_type_alloc()
+   return Array_sizes_line_real_array_of_real_size_3_type_alloc()
+end
+
+function Array_sizes_line_real_array_of_real_size_3(_ctx, x, buffer)
+   y = @inbounds buffer[_ctx.pos + 1]
+   @inbounds buffer[_ctx.pos + 1] = x
+   _ctx.pos = ((Int32(1) + _ctx.pos) % Int32(3))
+   return y
+end
+
+function Array_sizes_tap_real_array_of_real_size_3(_ctx, d, buffer)
+   return @inbounds buffer[((Int32(3) + ((-d) + _ctx.pos)) % Int32(3)) + 1]
+end
+
+function Array_sizes_line_real_array_of_real_size_5(_ctx, x, buffer)
+   y = @inbounds buffer[_ctx.pos + 1]
+   @inbounds buffer[_ctx.pos + 1] = x
+   _ctx.pos = ((Int32(1) + _ctx.pos) % Int32(5))
+   return y
+end
+
+function Array_sizes_tap_real_array_of_real_size_5(_ctx, d, buffer)
+   return @inbounds buffer[((Int32(5) + ((-d) + _ctx.pos)) % Int32(5)) + 1]
+end
+
+function Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx, d, buffer)
+   return @inbounds buffer[((Int32(7) + ((-d) + _ctx.pos)) % Int32(7)) + 1]
+end
+
+function Array_sizes_process(_ctx, x, short)
+   y = Float32(0.0)
+   if short
+      y = Array_sizes_line_real_array_of_real_size_3(_ctx.l, x, _ctx.a)
+   else
+      y = Array_sizes_line_real_array_of_real_size_5(_ctx.l, x, _ctx.b)
+   end
+   return (y + (Array_sizes_tap_real_array_of_real_size_3(_ctx.l, Int32(1), _ctx.a) + (Array_sizes_tap_real_array_of_real_size_5(_ctx.l, Int32(1), _ctx.b) + Array_sizes_tap_real_array_of_real_size_5_a60962e0(_ctx.l, Int32(2), _ctx.c))))
+end
+

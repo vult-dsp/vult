@@ -2038,14 +2038,11 @@ let rec withInferredArraySizes (def : Syntax.function_def) : Syntax.function_def
   let _, def = sizeArgs (fun _ loc -> {t= STUnbound; loc}) def in
   {def with next= Option.map withInferredArraySizes def.next}
 
-(* The '#' cannot appear in an identifier, so the names do not collide with the ones in the code *)
-let arraySizeParamName (n : int) : string = "size#" ^ string_of_int n
-
 (* The function generic on the unknown sizes of its arguments. The companion functions, which have
    no generic parameters of their own, leave their sizes to inference. *)
 let withGenericArraySizes (def : Syntax.function_def) : Syntax.function_def =
-  let count, def = sizeArgs (fun n loc -> {t= STGenericType (arraySizeParamName n); loc}) def in
-  let size_params = CCList.init count (fun n -> Syntax.GParamType (arraySizeParamName n)) in
+  let count, def = sizeArgs (fun n loc -> {t= STGenericType (Elaboration.arraySizeParamName n); loc}) def in
+  let size_params = CCList.init count (fun n -> Syntax.GParamType (Elaboration.arraySizeParamName n)) in
   let next = Option.map withInferredArraySizes def.next in
   {def with generic_params= def.generic_params @ size_params; next}
 
@@ -2068,20 +2065,43 @@ let rejectUnsizedExternalArgs (def : Syntax.ext_def) : unit =
 (* Typechecks the function as a regular one, with the unknown sizes left to inference, so the errors
    and warnings of its body are reported even when no call instantiates it. Only the warnings
    and the state of the recovery are kept: the specializations are typechecked again when
-   instantiated. *)
-let checkSizeGenericBody (iargs : Args.args) (env : env) (def : Syntax.function_def) : env =
+   instantiated. Also returns the types inferred for the arguments. *)
+let checkSizeGenericBody (iargs : Args.args) (env : env) (def : Syntax.function_def) : env * type_ list =
   let checked = Env.createContextForFunction env def.name def.loc in
-  let checked, _ = function_def iargs checked (withInferredArraySizes def) in
-  {env with warnings= checked.warnings; recovery= checked.recovery}
+  let checked, (checked_def, _) = function_def iargs checked (withInferredArraySizes def) in
+  let inferred = CCList.map (fun (arg : arg) -> Subst.zonk checked.subst arg.t) checked_def.args in
+  ({env with warnings= checked.warnings; recovery= checked.recovery}, inferred)
 
-let rec top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * top_stmt list =
+let rec isCompleteType (t : type_) : bool =
+  match t.tx with
+  | TEId _ | TESize _ ->
+      true
+  | TEComposed (_, l) ->
+      CCList.for_all isCompleteType l
+  | TEUnbound _ | TENoReturn _ | TEOption _ | TEFunction _ ->
+      false
+
+(* Gives the arguments of the generic function the types that do not depend on the specialization *)
+let constrainArguments (env : env) (generic_func : Typed.generic_function) (inferred : type_ list) : env =
+  let constrain env (arg : arg) t = if isCompleteType t then Option.value (unify env arg.t t) ~default:env else env in
+  CCList.fold_left2 constrain env generic_func.args inferred
+
+let top_stmt (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * top_stmt list =
   match s with
   | {top= STopError; _} ->
       failwith "Parser error"
   | {top= STopFunction def; loc} when hasUnsizedArrayArgs def ->
-      let env = if has_generic_params def then env else checkSizeGenericBody iargs env def in
+      let env, inferred =
+        if has_generic_params def then (env, None)
+        else
+          let env, inferred = checkSizeGenericBody iargs env def in
+          (env, Some inferred)
+      in
       if Env.isIncomplete env then (Env.addUnknownDeclarations env (Mentions.functionNames def), [])
-      else top_stmt iargs env {top= STopFunction (withGenericArraySizes def); loc}
+      else
+        let env, generic_func = create_generic_function env (withGenericArraySizes def) in
+        let env = Option.fold ~none:env ~some:(constrainArguments env generic_func) inferred in
+        (Env.addGeneric env generic_func, [{top= TopGenericPlaceholder def.name; loc}])
   | {top= STopFunction def; loc} when has_generic_params def ->
       (* Store generic function and emit placeholder to mark where specializations go *)
       let env, generic_func = create_generic_function env def in

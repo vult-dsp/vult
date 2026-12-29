@@ -1,0 +1,4 @@
+This declaration tries to change the type of h. The previous type is 'Error132.hold_array_of_real_size_2_type' and the new is 'Error132.hold_array_of_real_size_3_type'
+   val b = [1.0, 2.0, 3.0];
+   return h:hold(a) + h:hold(b);
+                        ^^^^
