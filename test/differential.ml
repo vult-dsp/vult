@@ -471,6 +471,8 @@ let operators =
   ; program "state.vult" (onInts ["counters"; "arrays"; "swap"])
   ; program "array_sizes.vult"
       (onInts ["companion_first"; "two_sizes"; "only_companions"; "nested_sizes"; "returned_tuple"])
+  ; program "if_lists.vult"
+      (onInts ["argument"; "chained"; "operand"; "element"; "tuple_element"; "tuple_branches"; "tuple_argument"])
   ; program "records.vult" (onInts ["records"])
   ; program "copies.vult"
       (onInts

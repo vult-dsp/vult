@@ -527,10 +527,16 @@ and lexp_index (buffer : Stream.t) (token : 'kind token) (left : lexp) : lexp * 
   let buffer = consumeInContext buffer RBRACK "array index in assignment" in
   ({l= SLIndex {e= left; index}; loc= token.loc}, buffer)
 
-and expression (rbp : int) (buffer : Stream.t) : exp * Stream.t = prattParser rbp buffer getExpLbp exp_nud exp_led
+and expression (rbp : int) (buffer : Stream.t) : exp * Stream.t = prattParser rbp buffer getExpLbp (exp_nud rbp) exp_led
+
+(** Binding power for the else branch of an if-expression. The comma after [f(if c then 1 else 2, 3)] separates the
+    arguments, but both branches of [if c then 1, 2 else 3, 4] are tuples. *)
+and else_rbp (rbp : int) (then_ : exp) : int =
+  let comma = 20 in
+  match then_.e with SETuple _ -> 0 | _ -> if rbp < comma then 0 else comma
 
 (** Nud function for the Pratt parser *)
-and exp_nud (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
+and exp_nud (rbp : int) (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
   let loc = token.loc in
   match (token.kind, token.value) with
   | OP, "-" ->
@@ -560,7 +566,7 @@ and exp_nud (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =
       let buffer = consumeInContext buffer THEN "if-then-else expression" in
       let then_, buffer = expression 0 buffer in
       let buffer = consumeInContext buffer ELSE "if-then-else expression" in
-      let else_, buffer = expression 0 buffer in
+      let else_, buffer = expression (else_rbp rbp then_) buffer in
       ({e= SEIf {cond; then_; else_}; loc}, buffer)
   | LBRACE, _ ->
       anonymousRecord buffer token
