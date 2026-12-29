@@ -61,6 +61,27 @@ let memVarType (env : env) name : Typed.type_ option =
   | None ->
       None
 
+(* The type of the context stored in an instance, when it is already known *)
+let instanceType (env : env) ({name; index} : Typed.instance) : Typed.type_ option =
+  let known t = match (resolve env t).tx with TEUnbound _ | TENoReturn _ -> None | _ -> Some t in
+  match (Option.bind (memVarType env name) known, index) with
+  | Some t, Some _ -> (
+    match (resolve env t).tx with TEComposed ("array", [elem; _]) -> known elem | _ -> Some t )
+  | t, _ ->
+      t
+
+(* Declares the instance in the current function and returns the expression with its context. [caller_t] is
+   the type of the context of the current function. *)
+let addInstance (env : env) ({name; index} : Typed.instance) ~(caller_t : type_) (ctx_t : type_) (loc : Loc.t) :
+    env * Typed.exp =
+  let member t = {e= EMember ({e= EId context_name; t= caller_t; loc}, name); t; loc} in
+  match index with
+  | None ->
+      (Env.addVar env name ctx_t Env.LocalInst loc, member ctx_t)
+  | Some index ->
+      let env, t = Env.fresh env (C.array ~loc ctx_t) in
+      (Env.addVar env name t Env.LocalInst loc, {e= EIndex {e= member t; index}; t= ctx_t; loc})
+
 (* Get the name of the context type of a function (its first argument when it takes a context) *)
 let ctxTypeNameOf (env : env) (def : Typed.function_def) : string option =
   match def.args with
@@ -734,12 +755,13 @@ module Make (T : TYPECHECKER) = struct
 
   and prescan_generic_calls_in_exp (state : instantiation_state) (e : Typed.exp) : instantiation_state =
     match e.e with
-    | EGenCall {params; _} ->
+    | EGenCall {instance; params; _} ->
         (* The regular arguments are scanned before the explicit ones, the order in which they are
            processed *)
         let state = {state with pending_generic_calls= e :: state.pending_generic_calls} in
         let state = CCList.fold_left prescan_generic_calls_in_exp state (Typed.callArgs params) in
-        CCList.fold_left prescan_generic_calls_in_exp state (Typed.callExplicitArgs params)
+        let state = CCList.fold_left prescan_generic_calls_in_exp state (Typed.callExplicitArgs params) in
+        fst (Typed.foldMapInstance (fun state e -> (prescan_generic_calls_in_exp state e, e)) state instance)
     | _ ->
         let visit state e = (prescan_generic_calls_in_exp state e, e) in
         fst (Typed.foldMapExpChildren visit state e)
@@ -929,6 +951,7 @@ module Make (T : TYPECHECKER) = struct
                       (env_state, param) )
                 (env, state) processed_params
             in
+            let (env, state), instance = Typed.foldMapInstance process (env, state) instance in
             (* The regular arguments and, unless they are inlined in the specialized body, the
                constant arguments, in declaration order *)
             let processed_args =
@@ -962,9 +985,9 @@ module Make (T : TYPECHECKER) = struct
                 match specialized_def.args with
                 | {name; t= ctx_t; _} :: _ when String.equal name context_name ->
                     let current_ctx_t = (Env.currentContextArgument env loc).arg_t in
-                    let env, state, inst_name =
+                    let env, state, instance =
                       match instance with
-                      | Some user_inst_name ->
+                      | Some ({name= user_inst_name; _} as instance) ->
                           let () =
                             if Env.checkConstantExists env user_inst_name then
                               Error.raiseError
@@ -972,15 +995,16 @@ module Make (T : TYPECHECKER) = struct
                                    user_inst_name )
                                 loc
                           in
-                          (* addVar unifies the context types when the instance already exists,
-                             reporting an error if the same instance is used with an incompatible
-                             specialization *)
-                          (Env.addVar env user_inst_name ctx_t Env.LocalInst loc, state, user_inst_name)
+                          (env, state, instance)
                       | None ->
-                          anonymous_instance_name env state (contextOwner env specialized_def) ctx_t loc
+                          let env, state, name =
+                            anonymous_instance_name env state (contextOwner env specialized_def) ctx_t loc
+                          in
+                          (env, state, {name; index= None})
                     in
-                    let ctx_e = {e= EId context_name; t= current_ctx_t; loc} in
-                    let inst_e = {e= EMember (ctx_e, inst_name); t= ctx_t; loc} in
+                    (* The context types are unified when the instance already exists, reporting an error
+                       if the same instance is used with an incompatible specialization *)
+                    let env, inst_e = addInstance env instance ~caller_t:current_ctx_t ctx_t loc in
                     (env, state, inst_e :: processed_args)
                 | _ ->
                     (env, state, processed_args) )
@@ -1032,8 +1056,8 @@ module Make (T : TYPECHECKER) = struct
         (env, state, e)
 
   and process_companion_call (iargs : Args.args) (env : env) (state : instantiation_state) (e : Typed.exp)
-      (instance : string option) (companion_name : string) (parent_generic_path : path) (args : Typed.exp list) :
-      env * instantiation_state * Typed.exp =
+      (instance : Typed.instance option) (companion_name : string) (parent_generic_path : path) (args : Typed.exp list)
+      : env * instantiation_state * Typed.exp =
     let loc = e.loc in
     match Env.lookupGeneric env parent_generic_path with
     | None ->
@@ -1127,7 +1151,10 @@ module Make (T : TYPECHECKER) = struct
               loc
         | first_candidate :: other_candidates ->
             let env, state, processed_args = process_exp_list iargs env state args in
-            let usable, inst_name_opt =
+            let (env, state), instance =
+              Typed.foldMapInstance (threaded (process_exp_instantiation iargs)) (env, state) instance
+            in
+            let usable, instance =
               companion_instance env state loc ~companion_name ~parent_name instance (first_candidate, other_candidates)
             in
             let env, state, (companion_def : Typed.function_def) =
@@ -1164,12 +1191,10 @@ module Make (T : TYPECHECKER) = struct
                depend on this call (e.g. unannotated wrappers) are fully inferred *)
             let env = unifyRaise env loc e.t (snd companion_def.t) in
             let env, final_args =
-              match (companion_def.args, inst_name_opt) with
-              | {name; t= ctx_t; _} :: _, Some inst_name when String.equal name context_name ->
+              match (companion_def.args, instance) with
+              | {name; t= ctx_t; _} :: _, Some instance when String.equal name context_name ->
                   let current_ctx_t = (Env.currentContextArgument env loc).arg_t in
-                  let env = Env.addVar env inst_name ctx_t Env.LocalInst loc in
-                  let ctx_e = {e= EId context_name; t= current_ctx_t; loc} in
-                  let inst_e = {e= EMember (ctx_e, inst_name); t= ctx_t; loc} in
+                  let env, inst_e = addInstance env instance ~caller_t:current_ctx_t ctx_t loc in
                   (env, inst_e :: processed_args)
               | _ ->
                   (env, processed_args)
@@ -1179,7 +1204,8 @@ module Make (T : TYPECHECKER) = struct
   (* The specializations of the parent that can receive a companion call, and the instance that the call
      uses when the companion has a context. There is always at least one specialization. *)
   and companion_instance (env : env) (state : instantiation_state) (loc : Loc.t) ~(companion_name : string)
-      ~(parent_name : string) (instance : string option) ((first, others) : candidates) : candidates * string option =
+      ~(parent_name : string) (instance : Typed.instance option) ((first, others) : candidates) :
+      candidates * Typed.instance option =
     let candidates = first :: others in
     let spec_of ((spec, _) : candidate) = spec in
     let same_context spec1 spec2 = String.equal (contextOwner env spec1) (contextOwner env spec2) in
@@ -1192,14 +1218,14 @@ module Make (T : TYPECHECKER) = struct
     in
     let _, (first_companion, _) = first in
     match (first_companion.args, instance) with
-    | {name; _} :: _, Some user_inst_name when String.equal name context_name -> (
+    | {name; _} :: _, Some ({name= user_inst_name; _} as instance) when String.equal name context_name -> (
         let () =
           if Env.checkConstantExists env user_inst_name then
             Error.raiseError
               (Printf.sprintf "Cannot use '%s' as an instance name: a constant with this name exists" user_inst_name)
               loc
         in
-        match memVarType env user_inst_name with
+        match instanceType env instance with
         | Some t -> (
             let inst_ctx = match (resolve env t).tx with TEId p -> Some (pathString p) | _ -> None in
             let has_type_of_instance candidate =
@@ -1211,14 +1237,14 @@ module Make (T : TYPECHECKER) = struct
             in
             match CCList.find_opt has_type_of_instance candidates with
             | Some candidate ->
-                (sharing_with candidate, Some user_inst_name)
+                (sharing_with candidate, Some instance)
             | None ->
                 Error.raiseError
                   (Printf.sprintf "'%s' is not an instance of the generic function '%s'" user_inst_name parent_name)
                   loc )
         | None ->
             if CCList.for_all (fun other -> same_context (spec_of first) (spec_of other)) others then
-              ((first, others), Some user_inst_name)
+              ((first, others), Some instance)
             else
               Error.raiseError
                 (Printf.sprintf
@@ -1237,7 +1263,7 @@ module Make (T : TYPECHECKER) = struct
         in
         match CCList.sort (fun (n1, _, _) (n2, _, _) -> compare n2 n1) hits with
         | (_, name, candidate) :: _ ->
-            (sharing_with candidate, Some name)
+            (sharing_with candidate, Some {name; index= None})
         | [] ->
             Error.raiseError
               (Printf.sprintf

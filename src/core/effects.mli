@@ -40,6 +40,9 @@ val unknown_program : pure_functions
 
 val pureFunctions : prog -> pure_functions
 
+val isPureCall : pure_functions -> string -> bool
+(** Whether the function with the given name is pure *)
+
 val isPure : pure_functions -> exp -> bool
 (** Whether evaluating the expression has no effects, and gives the same value each time *)
 

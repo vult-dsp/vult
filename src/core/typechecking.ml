@@ -478,13 +478,27 @@ let rec addContextArg (env : env) instance (f : Env.f) args loc =
           (env, e :: args)
       (* array of instances *)
       | _, Some (name, Some index) ->
-          let env, index = exp ~context:normal_context env index in
-          let env = unifyFreshRaise env index.loc (C.int ~loc:Loc.default) index.t in
+          let env, index = instanceIndex env index in
           let env, t = Env.fresh env (C.array ~loc fctx_t) in
           let env = Env.addVar env name t Env.LocalInst loc in
           let e = {e= EMember ({e= EId context_name; t= ctx_t; loc}, name); loc; t} in
           let e = {e= EIndex {e; index}; loc; t= fctx_t} in
           (env, e :: args) )
+
+and instanceIndex (env : env) (index : Syntax.exp) : env * exp =
+  let env, index = exp ~context:normal_context env index in
+  (unifyFreshRaise env index.loc (C.int ~loc:Loc.default) index.t, index)
+
+(* The instance of a call that is resolved during the instantiation *)
+and genericInstance (env : env) (instance : (string * Syntax.exp option) option) : env * Typed.instance option =
+  match instance with
+  | None ->
+      (env, None)
+  | Some (name, None) ->
+      (env, Some {name; index= None})
+  | Some (name, Some index) ->
+      let env, index = instanceIndex env index in
+      (env, Some {name; index= Some index})
 
 and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
   (* First check if this is a generic function *)
@@ -518,15 +532,11 @@ and call ~(context : Env.expr_context) (env : env) instance path args loc eloc =
           (* For now, we use noreturn as the return type - it will be resolved during instantiation *)
           let env, t = Env.fresh env (C.noreturn loc) in
           let parent_path : path = {id= parent_generic.name; n= path.Syntax.n; loc= path.Syntax.loc} in
-          (* Extract just the instance name from the Syntax instance type *)
-          let instance_name = Option.map fst instance in
+          let env, instance = genericInstance env instance in
           ( env
           , { e=
                 EGenCompanionCall
-                  { instance= instance_name
-                  ; companion_name= path.Syntax.id
-                  ; parent_generic_path= parent_path
-                  ; args= processed_args }
+                  {instance; companion_name= path.Syntax.id; parent_generic_path= parent_path; args= processed_args}
             ; t
             ; loc } )
       | None ->
@@ -593,20 +603,11 @@ and generic_call (env : env) (instance : (string * Syntax.exp option) option) (g
   (* Return type is now constrained through unification (may still be unbound if type depends on *)
   (* context not yet available - that's fine, it will be resolved by further unification) *)
   let env, t = applyFunction env eloc fresh_arg_types fresh_ret_type processed_function_args in
-  (* Note: We don't propagate variability here because generic_func.args types haven't been
-     marked mutable yet at this point. The mutability is determined LATER during instantiation
-     when the body is processed (e.g., m[...] = value marks m mutable). Variability propagation
-     happens in process_exp_instantiation after instantiation, using the specialized function's
-     args which ARE properly marked as mutable. *)
+  let env, instance = genericInstance env instance in
   (* Return EGenCall - instantiation will happen during post-processing when types are fully resolved *)
   ( env
-  , { e=
-        EGenCall
-          { instance= Option.map fst instance (* Extract just the name *)
-          ; generic_path (* Use full path for correct module-qualified lookup *)
-          ; params }
-    ; t
-    ; loc= eloc } )
+  , {e= EGenCall {instance; generic_path (* Use full path for correct module-qualified lookup *); params}; t; loc= eloc}
+  )
 
 and exp ?(context = normal_context) (env : env) (e : Syntax.exp) : env * exp =
   match e with
@@ -1188,16 +1189,25 @@ let makeIfOfMatch env e first_case other_cases =
   let makeCase cond case else_ = Syntax.{s= SStmtIf (cond, case, else_); loc= cond.loc} in
   let rec chain (p, case) rest =
     let cond = makeComparison e p in
-    match rest with
-    (* The last case does not need to be compared when the cases cover all the values *)
-    | [] when is_exhaustive ->
-        makeCase {cond with e= SEBool true} case None
-    | [] ->
-        makeCase cond case None
-    | next :: rest ->
-        makeCase cond case (Some (chain next rest))
+    match rest with [] -> makeCase cond case None | next :: rest -> makeCase cond case (Some (chain next rest))
   in
-  chain first_case other_cases
+  (chain first_case other_cases, is_exhaustive)
+
+(* The last case does not need to be compared when the cases cover all the values. The comparison is removed
+   after checking its types. *)
+let rec removeLastComparison (s : stmt) : stmt =
+  match s.s with
+  | StmtIf (cond, then_, None) ->
+      {s with s= StmtIf ({cond with e= EBool true}, then_, None)}
+  | StmtIf (cond, then_, Some else_) ->
+      {s with s= StmtIf (cond, then_, Some (removeLastComparison else_))}
+  | StmtBlock stmts ->
+      {s with s= StmtBlock (removeInLast stmts)}
+  | StmtVal _ | StmtMem _ | StmtBind _ | StmtReturn _ | StmtWhile _ ->
+      s
+
+and removeInLast (stmts : stmt list) : stmt list =
+  match stmts with [] -> [] | [s] -> [removeLastComparison s] | s :: rest -> s :: removeInLast rest
 
 (* Whether reading the value again is free and gives the same result *)
 let rec isPlace (e : Syntax.exp) : bool =
@@ -1214,31 +1224,34 @@ let rec isPlace (e : Syntax.exp) : bool =
 (* The value of a match is compared with every case, so it is stored in a variable unless it is already in one.
    The elements of a tuple are stored together, since computing one can change the others. *)
 let storeMatchedValue (env : env) (e : Syntax.exp) : env * Syntax.stmt list * Syntax.exp =
-  let store (env, decls) (e : Syntax.exp) =
-    if Lint.isLiteral e then ((env, decls), e)
-    else
-      let env, tick = Env.nextFunctionTick env in
-      let name = "_match_" ^ string_of_int tick in
-      let decl = Syntax.{s= SStmtVal ({d= SDId (name, None); loc= e.loc}, Some e); loc= e.loc} in
-      ((env, decl :: decls), {e with e= SEId name})
-  in
-  let isStored e = isPlace e || Lint.isLiteral e in
-  let rec loop (e : Syntax.exp) =
+  let rec store (env, decls) (e : Syntax.exp) =
     match e.e with
     | SEGroup e ->
-        loop e
-    | SETuple elems when not (CCList.for_all isStored elems) ->
-        let (env, decls), elems = CCList.fold_left_map store (env, []) elems in
-        (env, CCList.rev decls, {e with e= SETuple elems})
-    | SETuple _ ->
-        (env, [], e)
-    | _ when isStored e ->
-        (env, [], e)
+        store (env, decls) e
+    | SETuple elems ->
+        let acc, elems = CCList.fold_left_map store (env, decls) elems in
+        (acc, {e with e= SETuple elems})
+    | _ when Lint.isLiteral e ->
+        ((env, decls), e)
     | _ ->
-        let (env, decls), e = store (env, []) e in
-        (env, decls, e)
+        let env, tick = Env.nextFunctionTick env in
+        let name = "_match_" ^ string_of_int tick in
+        let decl = Syntax.{s= SStmtVal ({d= SDId (name, None); loc= e.loc}, Some e); loc= e.loc} in
+        ((env, decl :: decls), {e with e= SEId name})
   in
-  loop e
+  let rec isStored (e : Syntax.exp) =
+    match e.e with
+    | SEGroup e ->
+        isStored e
+    | SETuple elems ->
+        CCList.for_all isStored elems
+    | _ ->
+        isPlace e || Lint.isLiteral e
+  in
+  if isStored e then (env, [], e)
+  else
+    let (env, decls), e = store (env, []) e in
+    (env, CCList.rev decls, e)
 
 let resolveTypeIntrinsicInline = Typed.resolveTypeIntrinsicInline
 
@@ -1493,11 +1506,17 @@ and checked_stmt (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -
   | {s= SStmtMatch {e; first_case; other_cases}; loc} -> (
       let makeIf env =
         let env, decls, e = storeMatchedValue env e in
-        let if_stmt = makeIfOfMatch env e first_case other_cases in
-        (env, if CCList.is_empty decls then if_stmt else Syntax.{s= SStmtBlock (decls @ [if_stmt]); loc})
+        let if_stmt, is_exhaustive = makeIfOfMatch env e first_case other_cases in
+        let if_stmt = if CCList.is_empty decls then if_stmt else Syntax.{s= SStmtBlock (decls @ [if_stmt]); loc} in
+        (env, (if_stmt, is_exhaustive))
       in
       let env, if_stmt = Env.attempt env makeIf in
-      match if_stmt with Some if_stmt -> stmt_generic env dexp_func return if_stmt | None -> (env, []) )
+      match if_stmt with
+      | None ->
+          (env, [])
+      | Some (if_stmt, is_exhaustive) ->
+          let env, stmts = stmt_generic env dexp_func return if_stmt in
+          (env, if is_exhaustive then removeInLast stmts else stmts) )
 
 and stmt_list_generic (env : env) (dexp_func : env -> Syntax.dexp -> Env.local_kind -> env * dexp) (return : type_)
     (stmts : Syntax.stmt list) : env * stmt list =

@@ -1,0 +1,9 @@
+This expression has type 'real' but 'bool' was expected
+// The last pattern is checked although the previous ones cover all the values
+fun last(x:bool) : int { match (x) { true -> return 1; false -> return 2; 1.5 -> return 3; } }
+                                                                          ^^^
+
+This expression has type 'bool' but 'int' was expected
+fun last(x:bool) : int { match (x) { true -> return 1; false -> return 2; 1.5 -> return 3; } }
+fun afterWild(x:int) : int { match (x) { _ -> return 1; true -> return 2; } }
+                                                        ^^^^

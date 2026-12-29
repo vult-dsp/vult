@@ -1,0 +1,21 @@
+// Elements of arrays of instances of generic functions
+
+fun add(a:array(int)) : int { mem total; total = total + a[0]; return total; }
+and get(b:int) : int { return total + b; }
+and clear() { total = 0; }
+
+fun separate(x:int, y:int) : int {
+  mem v[2];
+  v[0]:clear(); v[1]:clear();
+  _ = v[1]:add([x % 100]);
+  _ = v[1]:add([y % 100, 0, 0]);
+  return v[0]:get(1) * 1000 + v[1]:get(0);
+}
+
+fun in_loop(x:int, y:int) : int {
+  mem v[3];
+  iter(i, 3) { v[i]:clear(); }
+  iter(i, 3) { _ = v[i]:add([x % 10 + i]); }
+  _ = v[(y & 1) + 1]:add([5]);
+  return v[0]:get(0) * 10000 + v[1]:get(0) * 100 + v[2]:get(0);
+}

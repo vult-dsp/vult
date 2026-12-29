@@ -254,7 +254,8 @@ let errors_files =
   ; "error129.vult"
   ; "error130.vult"
   ; "error131.vult"
-  ; "error132.vult" ]
+  ; "error132.vult"
+  ; "error133.vult" ]
 
 let template_files =
   [ "sf_f.vult"

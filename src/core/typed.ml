@@ -84,17 +84,20 @@ type exp_d =
   | EEnum of {name: string; values: (path * int) list}
   (* A value of an enumeration inferred from the type: the enumerations that have it and its index *)
   | EGenCall of
-      { instance: string option (* Instance identifier if using inst:func() syntax *)
+      { instance: instance option (* The one written in inst:func() *)
       ; generic_path: path (* Full path to the generic function for lookup *)
       ; params: call_param list (* The arguments paired with the parameters, in declaration order *) }
   | EGenCompanionCall of
-      { instance: string option (* Instance identifier if using inst:func() syntax *)
+      { instance: instance option (* The one written in inst:func() *)
       ; companion_name: string (* Name of the companion function *)
       ; parent_generic_path: path (* Path to the parent generic function *)
       ; args: exp list (* Processed arguments *) }
   | ETypeIntrinsic of
       { intrinsic: type_intrinsic (* Which intrinsic: typedefault, typemax, typemin *)
       ; type_param: string (* The generic type parameter name, e.g., "t" from 't *) }
+
+(** The variable with the context of a function, or an element of an array of them *)
+and instance = {name: string; index: exp option}
 
 (** Type intrinsics that depend on the concrete type during generic instantiation *)
 and type_intrinsic =
@@ -216,6 +219,14 @@ let foldMapCallValues (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (params : cal
   in
   CCList.fold_left_map map acc params
 
+let foldMapInstance (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (instance : instance option) : 'acc * instance option =
+  match instance with
+  | Some {name; index= Some index} ->
+      let acc, index = f acc index in
+      (acc, Some {name; index= Some index})
+  | Some {index= None; _} | None ->
+      (acc, instance)
+
 (* The immediate subexpressions of an expression *)
 let foldMapExpChildren (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (e : exp) : 'acc * exp =
   let list acc l = CCList.fold_left_map f acc l in
@@ -259,9 +270,11 @@ let foldMapExpChildren (f : 'acc -> exp -> 'acc * exp) (acc : 'acc) (e : exp) : 
       (acc, {e with e= ERecord {elems}})
   | EGenCall {instance; generic_path; params} ->
       let acc, params = foldMapCallValues f acc params in
+      let acc, instance = foldMapInstance f acc instance in
       (acc, {e with e= EGenCall {instance; generic_path; params}})
   | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
       let acc, args = list acc args in
+      let acc, instance = foldMapInstance f acc instance in
       (acc, {e with e= EGenCompanionCall {instance; companion_name; parent_generic_path; args}})
 
 (* The immediate sub-lexps and index expressions of a left-hand side expression *)
@@ -410,18 +423,28 @@ let rec print_exp ?(locs = false) (e : exp) =
   | EGenCall {instance; generic_path; params} ->
       let args = Pla.map_sep Pla.commaspace (print_exp ~locs) (callValues params) in
       let path = print_path generic_path in
-      let inst = match instance with None -> Pla.unit | Some i -> Pla.string (i ^ ":") in
+      let inst = print_instance ~locs instance in
       {%pla|<#inst#><#path#>@generic(<#args#>)|}
   | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
       let args = Pla.map_sep Pla.commaspace (print_exp ~locs) args in
       let path = print_path parent_generic_path in
-      let inst = match instance with None -> Pla.unit | Some i -> Pla.string (i ^ ":") in
+      let inst = print_instance ~locs instance in
       {%pla|<#inst#><#path#>@companion:<#companion_name#s>(<#args#>)|}
   | ETypeIntrinsic {intrinsic; type_param} ->
       let intrinsic_name =
         match intrinsic with TypeDefault -> "typedefault" | TypeMax -> "typemax" | TypeMin -> "typemin"
       in
       {%pla|<#intrinsic_name#s>('<#type_param#s>)|}
+
+and print_instance ~locs (instance : instance option) =
+  match instance with
+  | None ->
+      Pla.unit
+  | Some {name; index= None} ->
+      Pla.string (name ^ ":")
+  | Some {name; index= Some index} ->
+      let index = print_exp ~locs index in
+      {%pla|<#name#s>[<#index#>]:|}
 
 let rec print_lexp ?(locs = false) (e : lexp) =
   (fun es ->

@@ -161,11 +161,14 @@ let pureFunctions (prog : prog) : pure_functions =
   let impure = addCallers Set.empty (CCList.map fst (CCList.filter hasUnknownCall calls)) in
   Set.diff names impure
 
+let isPureCall (pure_functions : pure_functions) (path : string) : bool =
+  pure_builtin path || Set.mem path pure_functions
+
 (** Whether evaluating the expression has no effects, and gives the same value each time *)
 let rec isPure (pure_functions : pure_functions) (e : exp) : bool =
   match e.e with
   | ECall {path; args} ->
-      (pure_builtin path || Set.mem path pure_functions) && CCList.for_all (isPure pure_functions) args
+      isPureCall pure_functions path && CCList.for_all (isPure pure_functions) args
   | EUnOp (_, e) | EMember (e, _) | ETMember (e, _) ->
       isPure pure_functions e
   | EOp (_, lhs, rhs) | EIndex {e= lhs; index= rhs} ->
@@ -181,7 +184,7 @@ let rec isPure (pure_functions : pure_functions) (e : exp) : bool =
 
 (** Whether all the functions that the statement calls are pure *)
 let callsOnlyPure (pure_functions : pure_functions) (s : stmt) : bool =
-  Set.for_all (fun call -> pure_builtin call || Set.mem call pure_functions) (calls_stmt Set.empty s)
+  Set.for_all (isPureCall pure_functions) (calls_stmt Set.empty s)
 
 (* {1 Changed arguments} *)
 

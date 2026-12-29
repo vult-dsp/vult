@@ -189,24 +189,9 @@ module Location = struct
 end
 
 module IfExpressions = struct
-  (* Check if an expression is simple enough to remain as a ternary operator *)
-  let rec isSimpleValue (e : exp) =
-    match e.e with
-    | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ ->
-        true
-    | EId _ | EMember _ ->
-        true
-    | EUnOp (_, e) ->
-        isSimpleValue e
-    | _ ->
-        false
+  let isSimpleValue = Evaluation_order.isSimpleValue
 
-  let isSimpleIf (e : exp) =
-    match e.e with
-    | EIf {cond; then_; else_} ->
-        isSimpleValue cond && isSimpleValue then_ && isSimpleValue else_
-    | _ ->
-        false
+  let isSimpleIf = Evaluation_order.isSimpleIf
 
   let bindToTemp env state (e : exp) =
     let {t; loc; _} : exp = e in
@@ -2021,7 +2006,7 @@ let applyPasses args (prog : prog) : prog =
 
 (* The stages of the optimization, in order. The flag -stop-after names the last one to run. *)
 let stages (args : Util.Args.args) : (string * (prog -> prog)) list =
-  [ ("apply1", applyPasses args)
+  [ ("apply1", fun prog -> applyPasses args (Evaluation_order.run prog))
   ; ("floor", NonnegativeFloor.run)
   ; ("local", Local_optimization.run)
   ; ("apply2", applyPasses args)

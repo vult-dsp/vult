@@ -31,7 +31,8 @@
 
    A loop whose condition is known is followed iteration by iteration, which gives the exact value of its
    counter. When the condition is not known, or after too many steps, the loop is replaced by intervals
-   that contain the values of all its iterations.
+   that contain the values of all its iterations. In one iteration the value of a condition may depend on the
+   counter in a way that is not known, so a value found under it is only reported if it is wrong in all of them.
 
    The memory variables are not followed, since other functions can change them. The literal indices are
    checked in [Lint]. *)
@@ -257,9 +258,28 @@ let assume (variables : variables) (cond : exp) (value : bool) : variables optio
 
 (* {1 Statements} *)
 
+module Positions = CCSet.Make (struct
+  type t = int * int
+
+  let compare = CCPair.compare Int.compare Int.compare
+end)
+
+let position (loc : Loc.t) : int * int = (loc.start_pos.pos_cnum, loc.end_pos.pos_cnum)
+
+(* A value that is out of range. The messages are for the values that are always wrong, and for the ones that
+   are wrong in some iteration of a loop. *)
+type finding = {code: Error.code; loc: Loc.t; always: string; sometimes: string; certain: bool}
+
 (* [reachable] has the variables, or nothing in the code that cannot be reached. [steps] is the number of
    statements that can still be followed, which limits the time spent in the loops. *)
-type state = {reachable: variables option; steps: int; warnings: Error.warning list}
+type state =
+  { reachable: variables option
+  ; steps: int
+  ; in_loop: bool
+  ; unknown: bool  (** the code is under a condition that is not known *)
+  ; left: bool  (** a return under a condition that is not known was found before *)
+  ; findings: finding list
+  ; valid: Positions.t  (** where a value was valid at least once *) }
 
 (* The functions that can change a variable passed as argument *)
 type context = {externals: Set.t}
@@ -273,55 +293,79 @@ let describe ({low; high} : interval) : string =
   else if high >= max_int32 / 2 then Printf.sprintf "is at least %i" low
   else Printf.sprintf "is between %i and %i" low high
 
+(* Whether the current iteration reaches the code for sure *)
+let isCertain (state : state) : bool = not (state.unknown || state.left)
+
+let accept (state : state) (loc : Loc.t) : state = {state with valid= Positions.add (position loc) state.valid}
+
+let report (state : state) (code : Error.code) (loc : Loc.t) ~(always : string) ~(sometimes : string) : state =
+  let isSame (finding : finding) = Loc.isSameLoc finding.loc loc in
+  match CCList.find_opt isSame state.findings with
+  | None ->
+      {state with findings= {code; loc; always; sometimes; certain= isCertain state} :: state.findings}
+  | Some {certain= false; _} when isCertain state ->
+      let update finding = if isSame finding then {code; loc; always; sometimes; certain= true} else finding in
+      {state with findings= CCList.map update state.findings}
+  | Some _ ->
+      state
+
 let checkIndex (variables : variables) (array_t : type_) (index : exp) (state : state) : state =
   match (index.e, arraySize array_t) with
   | (EInt _ | EUnOp ("-", {e= EInt _; _})), _ | _, None ->
       state
   | _, Some size ->
       let ({low; high} as value) = eval variables index in
-      let isReported (warning : Error.warning) = Loc.isSameLoc warning.loc index.loc in
-      if (high >= 0 && low < size) || CCList.exists isReported state.warnings then state
+      if high >= 0 && low < size then accept state index.loc
       else
         let msg =
           Printf.sprintf "The index %s here, out of range: the size of the array is %i." (describe value) size
         in
-        {state with warnings= Error.makeWarning IndexOutOfRange msg index.loc :: state.warnings}
+        report state IndexOutOfRange index.loc ~always:msg ~sometimes:msg
 
 let isZero (variables : variables) (e : exp) : bool =
   match e.e with EReal n | EFixed n -> n = 0.0 | _ -> isInt e.t && eval variables e = {low= 0; high= 0}
 
 let checkOperands (variables : variables) (op : string) (e2 : exp) (state : state) : state =
-  let isReported (warning : Error.warning) = Loc.isSameLoc warning.loc e2.loc in
-  let report code msg =
-    if CCList.exists isReported state.warnings then state
-    else {state with warnings= Error.makeWarning code msg e2.loc :: state.warnings}
-  in
   match op with
   | ("/" | "%") when isZero variables e2 ->
-      report DivisionByZero "This division is always by zero."
+      report state DivisionByZero e2.loc ~always:"This division is always by zero."
+        ~sometimes:"This division is by zero in one of the iterations of the loop."
+  | "/" | "%" ->
+      accept state e2.loc
   | "<<" | ">>" ->
       let ({low; high} as value) = eval variables e2 in
-      if high >= 0 && low < 32 then state
+      if high >= 0 && low < 32 then accept state e2.loc
       else
-        report ShiftCount
-          (Printf.sprintf
-             "The number of positions %s, but it has to be between 0 and 31. Only its lowest five bits are used."
-             (describe value) )
+        let msg =
+          Printf.sprintf
+            "The number of positions %s, but it has to be between 0 and 31. Only its lowest five bits are used."
+            (describe value)
+        in
+        report state ShiftCount e2.loc ~always:msg ~sometimes:msg
   | _ ->
       state
 
 let rec checkExp (variables : variables) (state : state) (e : exp) : state =
-  let checkIf cond value state e =
-    match assume variables cond value with Some variables -> checkExp variables state e | None -> state
+  (* [other] is the outcome that skips the expression *)
+  let checkIf outcome other (state : state) e =
+    match outcome with
+    | None ->
+        state
+    | Some variables ->
+        let checked = checkExp variables {state with unknown= state.unknown || Option.is_some other} e in
+        {checked with unknown= state.unknown}
   in
   match e.e with
   | EOp ("&&", e1, e2) ->
-      checkIf e1 true (checkExp variables state e1) e2
+      let {if_true; if_false} = outcomes variables e1 in
+      checkIf if_true if_false (checkExp variables state e1) e2
   | EOp ("||", e1, e2) ->
-      checkIf e1 false (checkExp variables state e1) e2
+      let {if_true; if_false} = outcomes variables e1 in
+      checkIf if_false if_true (checkExp variables state e1) e2
   | EIf {cond; then_; else_} ->
-      let state = checkIf cond true (checkExp variables state cond) then_ in
-      checkIf cond false state else_
+      let {if_true; if_false} = outcomes variables cond in
+      let state = checkIf if_true if_false (checkExp variables state cond) then_ in
+      checkIf if_false if_true state else_
   | _ ->
       let state =
         match e.e with
@@ -399,8 +443,8 @@ let evaluate (context : context) (state : state) (e : exp) : state =
       if Set.is_empty context.externals then state
       else {state with reachable= Some (forget (changedByCalls context Set.empty e) variables)}
 
-let assumeIn (state : state) (cond : exp) (value : bool) : variables option =
-  Option.bind state.reachable (fun variables -> assume variables cond value)
+let outcomesIn (state : state) (cond : exp) : outcomes =
+  Option.fold ~none:{if_true= None; if_false= None} ~some:(fun variables -> outcomes variables cond) state.reachable
 
 let rec stmt (context : context) (state : state) (s : stmt) : state =
   match state.reachable with
@@ -418,18 +462,23 @@ let rec stmt (context : context) (state : state) (s : stmt) : state =
           let update after = bind variables after l (Some e) in
           {state with reachable= Option.map update state.reachable}
       | StmtReturn e ->
-          {(evaluate context state e) with reachable= None}
+          {(evaluate context state e) with reachable= None; left= state.left || state.unknown}
       | StmtBlock stmts ->
           let state = CCList.fold_left (stmt context) state stmts in
           {state with reachable= Option.map (closeBlock variables stmts) state.reachable}
       | StmtIf (cond, then_, else_) ->
           let state = evaluate context state cond in
-          let after_then = stmt context {state with reachable= assumeIn state cond true} then_ in
-          let start_else = {after_then with reachable= assumeIn state cond false} in
+          let {if_true; if_false} = outcomesIn state cond in
+          let unknown = state.unknown || (Option.is_some if_true && Option.is_some if_false) in
+          let after_then = stmt context {state with reachable= if_true; unknown} then_ in
+          let start_else = {after_then with reachable= if_false} in
           let after_else = Option.fold ~none:start_else ~some:(stmt context start_else) else_ in
-          {after_else with reachable= joinReachable after_then.reachable after_else.reachable}
+          {after_else with reachable= joinReachable after_then.reachable after_else.reachable; unknown= state.unknown}
       | StmtWhile (cond, body) ->
-          loop context state cond body )
+          (* What is not known before the outermost loop is the same in all its iterations *)
+          let start = if state.in_loop then state else {state with in_loop= true; unknown= false; left= false} in
+          let after = loop context start cond body in
+          {after with in_loop= state.in_loop; unknown= state.unknown; left= state.left || after.left} )
 
 (* The variables declared in the block are replaced by the ones that they were hiding *)
 and closeBlock (before : variables) (stmts : stmt list) (after : variables) : variables =
@@ -445,15 +494,16 @@ and closeBlock (before : variables) (stmts : stmt list) (after : variables) : va
 
 and loop (context : context) (state : state) (cond : exp) (body : stmt) : state =
   let state = evaluate context state cond in
-  match (assumeIn state cond true, assumeIn state cond false) with
-  | None, after ->
-      {state with reachable= after}
-  | Some _, None when state.steps > 0 ->
+  match outcomesIn state cond with
+  | {if_true= None; if_false} ->
+      {state with reachable= if_false}
+  | {if_true= Some _; if_false= None} when state.steps > 0 ->
       loop context (stmt context state body) cond body
-  | Some _, _ ->
+  | {if_true= Some _; _} ->
       let state = {state with reachable= Option.map (allIterations context state cond body) state.reachable} in
-      let iteration = stmt context {(evaluate context state cond) with reachable= assumeIn state cond true} body in
-      {iteration with reachable= assumeIn state cond false}
+      let {if_true; if_false} = outcomesIn state cond in
+      let iteration = stmt context {(evaluate context state cond) with reachable= if_true; unknown= true} body in
+      {iteration with reachable= if_false; unknown= state.unknown}
 
 (* The values that the variables can have at the start of any iteration *)
 and allIterations (context : context) (state : state) (cond : exp) (body : stmt) (variables : variables) : variables =
@@ -504,6 +554,11 @@ let needsCheck (body : stmt) : bool =
   let rec stmt found (s : stmt) = if found then (found, s) else foldMapStmtChildren ~exp ~lexp ~stmt found s in
   fst (stmt false body)
 
+let warningOf (valid : Positions.t) ({code; loc; always; sometimes; certain} : finding) : Error.warning option =
+  let is_valid_once = Positions.mem (position loc) valid in
+  if is_valid_once && not certain then None
+  else Some (Error.makeWarning code (if is_valid_once then sometimes else always) loc)
+
 let rec checkFunction (context : context) (warnings : Error.warning list) ((def, body) : function_def * stmt) :
     Error.warning list =
   let warnings =
@@ -512,7 +567,17 @@ let rec checkFunction (context : context) (warnings : Error.warning list) ((def,
       let variables =
         CCList.fold_left (fun variables (arg : arg) -> Map.add arg.name any variables) Map.empty integers
       in
-      (stmt context {reachable= Some variables; steps= max_steps; warnings} body).warnings
+      let start =
+        { reachable= Some variables
+        ; steps= max_steps
+        ; in_loop= false
+        ; unknown= false
+        ; left= false
+        ; findings= []
+        ; valid= Positions.empty }
+      in
+      let {findings; valid; _} = stmt context start body in
+      CCList.filter_map (warningOf valid) findings @ warnings
     else warnings
   in
   Option.fold ~none:warnings ~some:(checkFunction context warnings) def.next

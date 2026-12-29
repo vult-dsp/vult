@@ -480,11 +480,15 @@ let rec zonkExp (s : t) (e : exp) : exp =
     | ERecord {elems} ->
         ERecord {elems= CCList.map (fun (n, v) -> (n, zexp v)) elems}
     | EGenCall {instance; generic_path; params} ->
-        EGenCall {instance; generic_path; params= CCList.map (zonkCallParam s) params}
+        EGenCall {instance= zonkInstance s instance; generic_path; params= CCList.map (zonkCallParam s) params}
     | EGenCompanionCall {instance; companion_name; parent_generic_path; args} ->
-        EGenCompanionCall {instance; companion_name; parent_generic_path; args= CCList.map zexp args}
+        EGenCompanionCall
+          {instance= zonkInstance s instance; companion_name; parent_generic_path; args= CCList.map zexp args}
   in
   {e with e= e_; t= zonk s e.t}
+
+and zonkInstance (s : t) (instance : instance option) : instance option =
+  Option.map (fun ({name; index} : instance) -> {name; index= Option.map (zonkExp s) index}) instance
 
 and zonkCallParam (s : t) (param : call_param) : call_param =
   match param with

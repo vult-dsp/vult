@@ -1,0 +1,387 @@
+(*
+   The MIT License (MIT)
+
+   Copyright (c) 2014-2024 Leonardo Laguna Ruiz
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in
+   all copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+   THE SOFTWARE.
+*)
+
+open Prog
+
+let rec isSimpleValue (e : exp) : bool =
+  match e.e with
+  | EUnit | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ ->
+      true
+  | EId _ | EMember _ ->
+      true
+  | EUnOp (_, e) ->
+      isSimpleValue e
+  | _ ->
+      false
+
+let isSimpleIf (e : exp) : bool =
+  match e.e with
+  | EIf {cond; then_; else_} ->
+      isSimpleValue cond && isSimpleValue then_ && isSimpleValue else_
+  | _ ->
+      false
+
+(* The children are visited in the order in which they are evaluated *)
+let foldMapChildren (f : 'a -> exp -> 'a * exp) (acc : 'a) (e : exp) : 'a * exp =
+  match e.e with
+  | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ | EId _ ->
+      (acc, e)
+  | EUnOp (op, e1) ->
+      let acc, e1 = f acc e1 in
+      (acc, {e with e= EUnOp (op, e1)})
+  | EOp (op, e1, e2) ->
+      let acc, e1 = f acc e1 in
+      let acc, e2 = f acc e2 in
+      (acc, {e with e= EOp (op, e1, e2)})
+  | EIndex {e= e1; index} ->
+      let acc, e1 = f acc e1 in
+      let acc, index = f acc index in
+      (acc, {e with e= EIndex {e= e1; index}})
+  | EArray elems ->
+      let acc, elems = CCList.fold_left_map f acc elems in
+      (acc, {e with e= EArray elems})
+  | ECall {path; args} ->
+      let acc, args = CCList.fold_left_map f acc args in
+      (acc, {e with e= ECall {path; args}})
+  | EIf {cond; then_; else_} ->
+      let acc, cond = f acc cond in
+      let acc, then_ = f acc then_ in
+      let acc, else_ = f acc else_ in
+      (acc, {e with e= EIf {cond; then_; else_}})
+  | ETuple elems ->
+      let acc, elems = CCList.fold_left_map f acc elems in
+      (acc, {e with e= ETuple elems})
+  | EMember (e1, name) ->
+      let acc, e1 = f acc e1 in
+      (acc, {e with e= EMember (e1, name)})
+  | ETMember (e1, n) ->
+      let acc, e1 = f acc e1 in
+      (acc, {e with e= ETMember (e1, n)})
+  | ERecord {path; elems} ->
+      let acc, elems =
+        CCList.fold_left_map
+          (fun acc (name, e) ->
+            let acc, e = f acc e in
+            (acc, (name, e)) )
+          acc elems
+      in
+      (acc, {e with e= ERecord {path; elems}})
+
+type summary =
+  { hoists: bool  (** a part of it is computed before the statement *)
+  ; pure: bool
+  ; changes: bool  (** it can change the memory, which the functions only receive as an aggregate *)
+  ; isolated: bool  (** it does not read the memory. A reference to an aggregate does not read it. *)
+  ; safe: bool  (** it can be evaluated when its value is not needed: it always ends and cannot fail *)
+  ; reorders: bool  (** the passes would change the order of evaluation *) }
+
+let nothing : summary = {hoists= false; pure= true; changes= false; isolated= true; safe= true; reorders= false}
+
+let rec isLiteral (e : exp) : bool =
+  match e.e with
+  | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ ->
+      true
+  | EUnOp (_, e) ->
+      isLiteral e
+  | EArray elems ->
+      CCList.for_all isLiteral elems
+  | ERecord {elems; _} ->
+      CCList.for_all (fun (_, e) -> isLiteral e) elems
+  | _ ->
+      false
+
+(* Whether the passes compute the expression before the statement *)
+let isHoisted (e : exp) : bool =
+  match (e.e, e.t.t) with
+  | EIf _, _ ->
+      not (isSimpleIf e)
+  | (EArray _ | ERecord _), _ ->
+      not (isLiteral e)
+  | ECall _, TTuple _ ->
+      true
+  | _ ->
+      false
+
+(* The arguments that select an aggregate are copied before the call *)
+let rec selectsAggregate (e : exp) : bool =
+  Effects.isAggregate e.t
+  && match e.e with EIf _ -> true | EMember (e, _) | EIndex {e; _} -> selectsAggregate e | _ -> false
+
+(* Whether an expression has to be computed before the ones that follow it *)
+let isOvertaken (e : exp) (first : summary) (later : summary) : bool =
+  later.hoists
+  && (not (isHoisted e))
+  && ((not (first.pure || later.pure)) || (first.changes && not later.isolated) || (later.changes && not first.isolated))
+
+let sequence (first : summary) (later : summary) : summary =
+  { hoists= first.hoists || later.hoists
+  ; pure= first.pure && later.pure
+  ; changes= first.changes || later.changes
+  ; isolated= first.isolated && later.isolated
+  ; safe= first.safe && later.safe
+  ; reorders= first.reorders || later.reorders }
+
+(* The right side of a logical operator is not evaluated when the left side decides the result *)
+let needsBranch (right : summary) : bool = right.hoists && not right.safe
+
+(* Whether the operation always ends and cannot fail, without looking at its operands *)
+let isSafe (e : exp) : bool =
+  match e.e with
+  | EIndex {index; _} ->
+      isLiteral index
+  | EOp ((OpDiv | OpMod), _, divisor) ->
+      isLiteral divisor
+  | ECall {path; _} ->
+      Builtin.is_pure_name path
+  | _ ->
+      true
+
+(* An expression that was examined, so it is visited once. The summary of a child depends on its parent too. *)
+type node = {exp: exp; summary: summary; children: (node * summary) list}
+
+let summarize (pure : Effects.pure_functions) (e : exp) (children : (node * summary) list) : summary =
+  let add ((child : node), first) later =
+    let all = sequence first later in
+    {all with reorders= all.reorders || isOvertaken child.exp first later}
+  in
+  let all = CCList.fold_right add children nothing in
+  let all = {all with hoists= all.hoists || isHoisted e; safe= all.safe && isSafe e} in
+  match (e.e, children) with
+  | EOp ((OpLand | OpLor), _, _), [_; (_, right)] ->
+      {all with reorders= all.reorders || needsBranch right}
+  | ECall {path; args}, _ ->
+      let is_pure = Effects.isPureCall pure path in
+      let changes = (not is_pure) && CCList.exists (fun (arg : exp) -> Effects.isAggregate arg.t) args in
+      {all with pure= all.pure && is_pure; changes= all.changes || changes}
+  (* The aggregates are copied *)
+  | (EIf _ | EArray _ | ETuple _ | ERecord _), _ ->
+      let copies = CCList.exists (fun ((child : node), _) -> Effects.isAggregate child.exp.t) children in
+      {all with isolated= all.isolated && not copies}
+  | (EMember _ | EIndex _ | ETMember _), _ ->
+      {all with isolated= all.isolated && Effects.isAggregate e.t}
+  | _ ->
+      all
+
+let rec examine (pure : Effects.pure_functions) (e : exp) : node =
+  let child acc (child : exp) =
+    let node = examine pure child in
+    let copied =
+      match e.e with ECall {path; _} -> (not (Builtin.is_pure_name path)) && selectsAggregate child | _ -> false
+    in
+    ((node, {node.summary with hoists= node.summary.hoists || copied}) :: acc, child)
+  in
+  let children = CCList.rev (fst (foldMapChildren child [] e)) in
+  {exp= e; summary= summarize pure e children; children}
+
+(* [next] is the number of the next temporary variable of the function, and [before] has the statements to run
+   before the current one, the last one first *)
+type state = {next: int; before: stmt list}
+
+let push (state : state) (s : stmt) : state = {state with before= s :: state.before}
+
+let toBlock (loc : Util.Loc.t) (state : state) : stmt =
+  match state.before with [s] -> s | stmts -> {s= StmtBlock (CCList.rev stmts); loc}
+
+let declareTemp (state : state) (t : type_) (loc : Util.Loc.t) : state * lexp * exp =
+  let name = "_eval_temp_" ^ string_of_int state.next in
+  let state = push state {s= StmtDecl ({d= DId (name, None); t; loc}, None); loc} in
+  ({state with next= state.next + 1}, {l= LId name; t; loc}, {e= EId name; t; loc})
+
+let store (state : state) (e : exp) : state * exp =
+  let state, l, temp = declareTemp state e.t e.loc in
+  (push state {s= StmtBind (l, e); loc= e.loc}, temp)
+
+(* Computes the value now. The aggregates that are in a variable stay there, since the function that
+   receives them can change them, and only their indices are computed. *)
+let rec settle (state : state) (e : exp) : state * exp =
+  match e.e with
+  | _ when not (Effects.isAggregate e.t && Option.is_some (Effects.Place.of_exp e)) ->
+      store state e
+  | EMember (e1, name) ->
+      let state, e1 = settle state e1 in
+      (state, {e with e= EMember (e1, name)})
+  | ETMember (e1, i) ->
+      let state, e1 = settle state e1 in
+      (state, {e with e= ETMember (e1, i)})
+  | EIndex {e= e1; index} ->
+      let state, e1 = settle state e1 in
+      let state, index = if isLiteral index then (state, index) else store state index in
+      (state, {e with e= EIndex {e= e1; index}})
+  | _ ->
+      (state, e)
+
+(* The value of an expression whose parts are evaluated in different branches *)
+type branches = {cond: node; if_true: branch; if_false: branch}
+
+and branch = Decided of bool | Evaluated of node
+
+let branches (node : node) : branches option =
+  match (node.exp.e, node.children) with
+  | _ when not node.summary.reorders ->
+      None
+  | EOp (OpLand, _, _), [(cond, _); (right, summary)] when needsBranch summary ->
+      Some {cond; if_true= Evaluated right; if_false= Decided false}
+  | EOp (OpLor, _, _), [(cond, _); (right, summary)] when needsBranch summary ->
+      Some {cond; if_true= Decided true; if_false= Evaluated right}
+  | EIf _, [(cond, _); (then_, _); (else_, _)] ->
+      Some {cond; if_true= Evaluated then_; if_false= Evaluated else_}
+  | _ ->
+      None
+
+(* Adds the statements to run before using the resulting expression *)
+let rec exp (state : state) (node : node) : state * exp =
+  match branches node with
+  | _ when not node.summary.reorders ->
+      (state, node.exp)
+  | Some _ ->
+      let state, l, temp = declareTemp state node.exp.t node.exp.loc in
+      (assign (fun e -> StmtBind (l, e)) state node, temp)
+  | None ->
+      (* Each child with what is evaluated after it *)
+      let _, children =
+        CCList.fold_right
+          (fun (child, summary) (later, children) -> (sequence summary later, (child, summary, later) :: children))
+          node.children (nothing, [])
+      in
+      let visit (state, children) (child : exp) =
+        match children with
+        | [] ->
+            ((state, []), child)
+        | (node, summary, later) :: rest ->
+            let state, value = exp state node in
+            let state, value = if isOvertaken child summary later then settle state value else (state, value) in
+            ((state, rest), value)
+      in
+      let (state, _), e = foldMapChildren visit (state, children) node.exp in
+      (state, e)
+
+(* Adds the statement that uses the value, or one in each branch *)
+and assign (use : exp -> stmt_d) (state : state) (node : node) : state =
+  let loc = node.exp.loc in
+  match branches node with
+  | None ->
+      let state, e = exp state node in
+      push state {s= use e; loc}
+  | Some {cond; if_true; if_false} ->
+      let branch state branch =
+        let inner = {state with before= []} in
+        let inner =
+          match branch with
+          | Decided value ->
+              push inner {s= use {node.exp with e= EBool value}; loc}
+          | Evaluated node ->
+              assign use inner node
+        in
+        ({state with next= inner.next}, toBlock loc inner)
+      in
+      let state, cond = exp state cond in
+      let state, then_ = branch state if_true in
+      let state, else_ = branch state if_false in
+      push state {s= StmtIf (cond, then_, Some else_); loc}
+
+let rec lexp (pure : Effects.pure_functions) (state : state) (l : lexp) : state * lexp =
+  match l.l with
+  | LWild | LId _ ->
+      (state, l)
+  | LMember (l1, name) ->
+      let state, l1 = lexp pure state l1 in
+      (state, {l with l= LMember (l1, name)})
+  | LIndex {e; index} ->
+      let state, e = lexp pure state e in
+      let state, index = exp state (examine pure index) in
+      (state, {l with l= LIndex {e; index}})
+  | LTuple elems ->
+      let state, elems = CCList.fold_left_map (lexp pure) state elems in
+      (state, {l with l= LTuple elems})
+
+let rec stmt (pure : Effects.pure_functions) (state : state) (s : stmt) : state =
+  let add state sd = push state {s with s= sd} in
+  let value state e = exp state (examine pure e) in
+  match s.s with
+  | StmtDecl (_, None) ->
+      push state s
+  | StmtDecl (d, Some e) ->
+      let state, e = value state e in
+      add state (StmtDecl (d, Some e))
+  | StmtBind (l, e) ->
+      let state, l = lexp pure state l in
+      let node = examine pure e in
+      if node.summary.reorders then assign (fun e -> StmtBind (l, e)) state node else add state (StmtBind (l, e))
+  | StmtReturn e ->
+      let node = examine pure e in
+      if node.summary.reorders then assign (fun e -> StmtReturn e) state node else push state s
+  | StmtBlock stmts ->
+      let inner = CCList.fold_left (stmt pure) {state with before= []} stmts in
+      add {state with next= inner.next} (StmtBlock (CCList.rev inner.before))
+  | StmtIf (cond, then_, else_) ->
+      let state, cond = value state cond in
+      let state, then_ = nested pure state then_ in
+      let state, else_ = nestedOption pure state else_ in
+      add state (StmtIf (cond, then_, else_))
+  | StmtWhile (cond, body) ->
+      let node = examine pure cond in
+      if node.summary.hoists then
+        (* The condition is computed again at the end of each iteration *)
+        let state, l, temp = declareTemp state cond.t cond.loc in
+        let update state = assign (fun e -> StmtBind (l, e)) state node in
+        let state = update state in
+        let inner = update (stmt pure {state with before= []} body) in
+        let body = {s= StmtBlock (CCList.rev inner.before); loc= s.loc} in
+        add {state with next= inner.next} (StmtWhile (temp, body))
+      else
+        let state, body = nested pure state body in
+        add state (StmtWhile (cond, body))
+  | StmtSwitch (cond, cases, default) ->
+      let state, cond = value state cond in
+      let case state (value, body) =
+        let state, body = nested pure state body in
+        (state, (value, body))
+      in
+      let state, cases = CCList.fold_left_map case state cases in
+      let state, default = nestedOption pure state default in
+      add state (StmtSwitch (cond, cases, default))
+
+and nested (pure : Effects.pure_functions) (state : state) (s : stmt) : state * stmt =
+  let inner = stmt pure {state with before= []} s in
+  ({state with next= inner.next}, toBlock s.loc inner)
+
+and nestedOption (pure : Effects.pure_functions) (state : state) (s : stmt option) : state * stmt option =
+  match s with
+  | None ->
+      (state, None)
+  | Some s ->
+      let state, s = nested pure state s in
+      (state, Some s)
+
+let run (prog : prog) : prog =
+  let pure = Effects.pureFunctions prog in
+  CCList.map
+    (fun (top : top_stmt) ->
+      match top.top with
+      | TopFunction (def, body) ->
+          let _, body = nested pure {next= 0; before= []} body in
+          {top with top= TopFunction (def, body)}
+      | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
+          top )
+    prog

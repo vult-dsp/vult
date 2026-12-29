@@ -300,9 +300,12 @@ let rec tryCreateSwitchLoop id cases (next : stmt option) =
   | Some def ->
       Some (CCList.rev cases, Some def)
 
+(* A switch evaluates the value once, and the comparisons that it replaces do it once each *)
+let canBeSwitch (id : exp) : bool = Effects.isPure Effects.unknown_program id
+
 let tryCreateSwitch e =
   match e with
-  | {s= StmtIf ({e= EOp (OpEq, id, ({e= EInt _; _} as i)); _}, stmt, next); _} -> (
+  | {s= StmtIf ({e= EOp (OpEq, id, ({e= EInt _; _} as i)); _}, stmt, next); _} when canBeSwitch id -> (
     match tryCreateSwitchLoop id [(i, stmt)] next with
     | Some ((_ :: _ :: _ as cases), def) ->
         C.sswitch id cases def

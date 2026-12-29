@@ -473,6 +473,23 @@ let operators =
       (onInts ["companion_first"; "two_sizes"; "only_companions"; "nested_sizes"; "returned_tuple"])
   ; program "if_lists.vult"
       (onInts ["argument"; "chained"; "operand"; "element"; "tuple_element"; "tuple_branches"; "tuple_argument"])
+    (* The functions return 1 when their result is correct. The interpreter runs the same passes as the
+     generators, so comparing with it does not find the errors of the passes. *)
+  ; program ~expected:"1" "evaluation_order.vult"
+      (onInts
+         [ "selected_record"
+         ; "operands"
+         ; "read_before_call"
+         ; "array_argument"
+         ; "tuple_argument"
+         ; "guarded_index"
+         ; "skipped_call"
+         ; "loop_condition"
+         ; "loop_condition_array"
+         ; "loop_condition_call"
+         ; "compared_calls"
+         ; "matched_tuples" ] )
+  ; program "instance_arrays.vult" (onInts ["separate"; "in_loop"])
   ; program "records.vult" (onInts ["records"])
   ; program "copies.vult"
       (onInts
