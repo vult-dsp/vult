@@ -1,39 +1,25 @@
 external minblep(ch:int,i:int) : real @[wave(channels=1,file="minblep.wav")];
 
-fun minblep_play(trigger) {
-   mem playing;
-   mem index;
-   if(Util.edge(trigger)) {
-      index = 0;
-      playing = true;
-   }
-   val out = 0.0;
-   if(playing) {
-      if(index >= minblep_samples()) {
-         playing = false;
-         index = 0;
-      }
-      else
-         index = index + 16;
-      out = if playing then minblep(0, index) else 0.0;
-   }
-   return out;
-}
-
 fun minblep_step(cv:real, reset: bool) {
    mem pre_phase;
    mem active_blep;
    val phase = Phase.process(cv, 0.0);
    val wrap = (pre_phase - phase) > 0.5;
    pre_phase = phase;
+   // The table ends with zeros: a voice that finished stays at the last sample and is silent
+   val last = minblep_samples() - 1;
+   mem i0 = min(i0 + 16, last);
+   mem i1 = min(i1 + 16, last);
+   mem i2 = min(i2 + 16, last);
+   mem i3 = min(i3 + 16, last);
    if(wrap || Util.edge(reset)) {
       active_blep = (active_blep + 1) % 4;
+      if(active_blep == 0) i0 = 16;
+      else if(active_blep == 1) i1 = 16;
+      else if(active_blep == 2) i2 = 16;
+      else i3 = 16;
    }
-   val o0 = minblep_play(active_blep == 0);
-   val o1 = minblep_play(active_blep == 1);
-   val o2 = minblep_play(active_blep == 2);
-   val o3 = minblep_play(active_blep == 3);
-   val pulses = o0 - o1 + o2 - o3;
+   val pulses = minblep(0, i0) - minblep(0, i1) + minblep(0, i2) - minblep(0, i3);
    mem acc = acc * 0.996 + 20.0 * pulses;
    return acc;
 }
