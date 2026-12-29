@@ -1079,3 +1079,6 @@ let keyword (lang : Util.Args.code) id =
 (* The variables of Zig cannot have the name of a function or of a primitive type *)
 let variable (lang : Util.Args.code) id =
   match lang with ZigCode when Zig.isReserved id -> id ^ "_" | _ -> keyword lang id
+
+(* The members of a type. All the names are valid after a dot in JavaScript. *)
+let member (lang : Util.Args.code) id = match lang with JSCode -> id | _ -> keyword lang id

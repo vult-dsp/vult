@@ -275,7 +275,7 @@ type finding = {code: Error.code; loc: Loc.t; always: string; sometimes: string;
 type state =
   { reachable: variables option
   ; steps: int
-  ; in_loop: bool
+  ; loops: int  (** the number of loops around the code *)
   ; unknown: bool  (** the code is under a condition that is not known *)
   ; left: bool  (** a return under a condition that is not known was found before *)
   ; findings: finding list
@@ -285,6 +285,10 @@ type state =
 type context = {externals: Set.t}
 
 let max_steps = 20000
+
+(* The time to find the values of nested loops is multiplied in each level, so the ones that are deeper are not
+   followed *)
+let max_loops = 5
 
 (* A bound that is close to the limits of the integers only says that the value is not known *)
 let describe ({low; high} : interval) : string =
@@ -476,9 +480,9 @@ let rec stmt (context : context) (state : state) (s : stmt) : state =
           {after_else with reachable= joinReachable after_then.reachable after_else.reachable; unknown= state.unknown}
       | StmtWhile (cond, body) ->
           (* What is not known before the outermost loop is the same in all its iterations *)
-          let start = if state.in_loop then state else {state with in_loop= true; unknown= false; left= false} in
-          let after = loop context start cond body in
-          {after with in_loop= state.in_loop; unknown= state.unknown; left= state.left || after.left} )
+          let start = if state.loops > 0 then state else {state with unknown= false; left= false} in
+          let after = loop context {start with loops= state.loops + 1} cond body in
+          {after with loops= state.loops; unknown= state.unknown; left= state.left || after.left} )
 
 (* The variables declared in the block are replaced by the ones that they were hiding *)
 and closeBlock (before : variables) (stmts : stmt list) (after : variables) : variables =
@@ -500,7 +504,11 @@ and loop (context : context) (state : state) (cond : exp) (body : stmt) : state 
   | {if_true= Some _; if_false= None} when state.steps > 0 ->
       loop context (stmt context state body) cond body
   | {if_true= Some _; _} ->
-      let state = {state with reachable= Option.map (allIterations context state cond body) state.reachable} in
+      let values variables =
+        if state.loops > max_loops then Map.map (fun _ -> any) variables
+        else allIterations context state cond body variables
+      in
+      let state = {state with reachable= Option.map values state.reachable} in
       let {if_true; if_false} = outcomesIn state cond in
       let iteration = stmt context {(evaluate context state cond) with reachable= if_true; unknown= true} body in
       {iteration with reachable= if_false; unknown= state.unknown}
@@ -570,7 +578,7 @@ let rec checkFunction (context : context) (warnings : Error.warning list) ((def,
       let start =
         { reachable= Some variables
         ; steps= max_steps
-        ; in_loop= false
+        ; loops= 0
         ; unknown= false
         ; left= false
         ; findings= []

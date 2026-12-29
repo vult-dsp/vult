@@ -1,0 +1,4 @@
+This function returns a value of type 'int', but it can end without returning one. Add a return at the end of the function.
+fun small(x : Small) : int { match (x) { Low -> { return 1; } High -> { return 2; } } }
+fun big(x : Big) : int { match (x) { Low -> { return 1; } High -> { return 2; } } }
+    ^^^

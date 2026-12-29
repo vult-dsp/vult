@@ -490,6 +490,18 @@ let operators =
          ; "compared_calls"
          ; "matched_tuples" ] )
   ; program "instance_arrays.vult" (onInts ["separate"; "in_loop"])
+  ; program ~expected:"1" "call_results.vult"
+      (onInts
+         [ "changed_result"
+         ; "changed_part"
+         ; "part_of_result"
+         ; "changed_order"
+         ; "changed_condition"
+         ; "changed_loop"
+         ; "if_in_tuple"
+         ; "call_or_tuple"
+         ; "reserved_names"
+         ; "nested_companions" ] )
   ; program "records.vult" (onInts ["records"])
   ; program "copies.vult"
       (onInts

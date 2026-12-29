@@ -24,7 +24,7 @@
 
 (* Finds code that is valid but that does nothing, never ends or is never reached *)
 
-val checkDeclaration : Env.env -> Pparser.Syntax.top_stmt -> Util.Error.warning list
+val checkDeclaration : Env.env -> Pparser.Syntax.top_stmt -> Typed.top_stmt list -> Util.Error.warning list
 (** The warnings of a declaration without errors. The environment has the names that it can use. *)
 
 val checkProgram : Typed.top_stmt list -> Util.Error.warning list

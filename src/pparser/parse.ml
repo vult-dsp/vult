@@ -97,6 +97,25 @@ let skipForeignStatement ~(start : Stream.t) ~(failed : Stream.t) : Stream.t =
   | _ ->
       failed
 
+(* Whether the value of the expression can be a tuple, without knowing the types *)
+let rec canBeTuple (e : exp) : bool =
+  match e.e with
+  | SETuple _ | SEId _ | SECall _ | SEMember _ | SEIndex _ ->
+      true
+  | SEGroup e | SEIf {then_= e; _} ->
+      canBeTuple e
+  | SEBool _
+  | SEInt _
+  | SEReal _
+  | SEFixed _
+  | SEString _
+  | SEArray _
+  | SERecord _
+  | SEUnOp _
+  | SEOp _
+  | SETypeIntrinsic _ ->
+      false
+
 let expToPath error (exp : exp) : path =
   match exp with
   | {e= SEId id; loc} ->
@@ -529,11 +548,11 @@ and lexp_index (buffer : Stream.t) (token : 'kind token) (left : lexp) : lexp * 
 
 and expression (rbp : int) (buffer : Stream.t) : exp * Stream.t = prattParser rbp buffer getExpLbp (exp_nud rbp) exp_led
 
-(** Binding power for the else branch of an if-expression. The comma after [f(if c then 1 else 2, 3)] separates the
-    arguments, but both branches of [if c then 1, 2 else 3, 4] are tuples. *)
+(** Binding power for the else branch of an if-expression. The comma after [if c then 1 else 2, 3] separates two values,
+    but both branches of [if c then 1, 2 else 3, 4] are tuples. In [if c then f(x) else 1, 2] the first one can be. *)
 and else_rbp (rbp : int) (then_ : exp) : int =
   let comma = 20 in
-  match then_.e with SETuple _ -> 0 | _ -> if rbp < comma then 0 else comma
+  match then_.e with SETuple _ -> 0 | _ -> if rbp < comma && canBeTuple then_ then 0 else comma
 
 (** Nud function for the Pratt parser *)
 and exp_nud (rbp : int) (buffer : Stream.t) (token : 'kind token) : exp * Stream.t =

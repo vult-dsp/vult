@@ -155,6 +155,11 @@ module ApplyReplacements = struct
         let path = getReplacement env.args.code path args ret in
         let path = getExtCall env path in
         (state, {e with e= ECall {path; args}})
+    | {e= EMember (e1, name); _} ->
+        (state, {e with e= EMember (e1, Replacements.member env.args.code name)})
+    | {e= ERecord {path; elems}; _} ->
+        let elems = CCList.map (fun (name, value) -> (Replacements.member env.args.code name, value)) elems in
+        (state, {e with e= ERecord {path; elems}})
     | _ ->
         (state, e)
 
@@ -165,6 +170,8 @@ module ApplyReplacements = struct
     | {l= LId name; _} ->
         let name = Replacements.variable env.args.code name in
         (state, {e with l= LId name})
+    | {l= LMember (l, name); _} ->
+        (state, {e with l= LMember (l, Replacements.member env.args.code name)})
     | _ ->
         (state, e)
 
@@ -289,14 +296,16 @@ and stmt_list (context : context) (env : env) stmts =
   in
   (env, CCList.rev stmts_rev)
 
-let rec tryCreateSwitchLoop id cases (next : stmt option) =
+module Cases = CCSet.Make (Int)
+
+let rec tryCreateSwitchLoop id seen cases (next : stmt option) =
   match next with
   | None ->
       Some (CCList.rev cases, None)
-  | Some {s= StmtIf ({e= EOp (OpEq, nid, ({e= EInt _; _} as i)); _}, stmt, next); _} when Compare.exp id nid = 0 ->
+  | Some {s= StmtIf ({e= EOp (OpEq, nid, ({e= EInt n; _} as i)); _}, stmt, next); _} when Compare.exp id nid = 0 ->
       (* A repeated case is never used, and it is not valid in a switch *)
-      let isRepeated = CCList.exists (fun (case, _) -> Compare.exp case i = 0) cases in
-      if isRepeated then tryCreateSwitchLoop id cases next else tryCreateSwitchLoop id ((i, stmt) :: cases) next
+      if Cases.mem n seen then tryCreateSwitchLoop id seen cases next
+      else tryCreateSwitchLoop id (Cases.add n seen) ((i, stmt) :: cases) next
   | Some def ->
       Some (CCList.rev cases, Some def)
 
@@ -305,8 +314,8 @@ let canBeSwitch (id : exp) : bool = Effects.isPure Effects.unknown_program id
 
 let tryCreateSwitch e =
   match e with
-  | {s= StmtIf ({e= EOp (OpEq, id, ({e= EInt _; _} as i)); _}, stmt, next); _} when canBeSwitch id -> (
-    match tryCreateSwitchLoop id [(i, stmt)] next with
+  | {s= StmtIf ({e= EOp (OpEq, id, ({e= EInt n; _} as i)); _}, stmt, next); _} when canBeSwitch id -> (
+    match tryCreateSwitchLoop id (Cases.singleton n) [(i, stmt)] next with
     | Some ((_ :: _ :: _ as cases), def) ->
         C.sswitch id cases def
     | _ ->
@@ -355,7 +364,8 @@ let top_stmt (context : context) (top : Core.Prog.top_stmt) : top_stmt option =
       let def = function_def context def in
       Some {top= TopFunction (def, createSwitch (makeBlock body)); loc}
   | {top= TopType descr; loc} ->
-      Some {top= TopType descr; loc}
+      let rename (name, t, tags, loc) = (Replacements.member context.args.code name, t, tags, loc) in
+      Some {top= TopType {descr with members= CCList.map rename descr.members}; loc}
   | {top= TopAlias {path; alias_of}; loc} ->
       Some {top= TopAlias {path; alias_of}; loc}
   | {top= TopExternal (def, name); loc} ->

@@ -1,0 +1,6 @@
+// A smaller enumeration has the same names
+enum Small { Low, High }
+enum Big { Low, High, Middle }
+
+fun small(x : Small) : int { match (x) { Low -> { return 1; } High -> { return 2; } } }
+fun big(x : Big) : int { match (x) { Low -> { return 1; } High -> { return 2; } } }

@@ -1119,7 +1119,9 @@ let makeIterWhile (env : env) name id_loc value body loc : env * Syntax.stmt =
   (env, {s= SStmtBlock [decl; while_s]; loc})
 
 let makeIfOfMatch env e first_case other_cases =
-  let is_exhaustive = Returns.isExhaustiveForAnyType env (CCList.map fst (first_case :: other_cases)) in
+  let is_exhaustive =
+    Returns.isExhaustiveForAnyType (Returns.beforeTyping env) (CCList.map fst (first_case :: other_cases))
+  in
   let rec makeComparison (e : Syntax.exp) (p : Syntax.pattern) =
     let makeEq e1 e2 = Syntax.{e= SEOp ("==", e1, e2); loc= e1.loc} in
     let makeAnd e1 e2 = Syntax.{e= SEOp ("&&", e1, e2); loc= e1.loc} in
@@ -1656,7 +1658,8 @@ let function_body (env : env) (ret : type_) (def : Syntax.function_def) (specifi
   let is_placeholder = Ptags.has def.tags "placeholder" in
   let checkReturn env =
     let env = reportReturnTypeMismatch env is_placeholder def.loc specified_ret def.body ret in
-    Returns.check env ret def.body def.loc ; (env, ())
+    Returns.check (Returns.afterTyping env body) ret def.body def.loc ;
+    (env, ())
   in
   let env = if incomplete then env else fst (Env.attempt env checkReturn) in
   (Env.setIncomplete env (outer_incomplete || Env.isIncomplete env), body)
@@ -2179,7 +2182,7 @@ let declaration (iargs : Args.args) (env : env) (s : Syntax.top_stmt) : env * to
   else
     match Env.attempt env (fun env -> top_stmt iargs env s) with
     | env, Some stmts ->
-        (Env.addWarnings env (Mistakes.checkDeclaration env s), stmts)
+        (Env.addWarnings env (Mistakes.checkDeclaration env s stmts), stmts)
     | env, None ->
         unknown env
 

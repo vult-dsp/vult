@@ -1,0 +1,14 @@
+
+
+function Division_by_zero_divide(x)
+   return (3.40282347e+38 * x)
+end
+
+function Division_by_zero_literals()
+   return 3.40282347e+38
+end
+
+function Division_by_zero_half(x)
+   return (0.5 * x)
+end
+

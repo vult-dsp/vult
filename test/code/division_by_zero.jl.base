@@ -1,0 +1,15 @@
+
+# High-performance Vult Runtime for Julia with typed arrays
+
+function Division_by_zero_divide(x)
+   return (Float32(3.40282347e+38) * x)
+end
+
+function Division_by_zero_literals()
+   return Float32(3.40282347e+38)
+end
+
+function Division_by_zero_half(x)
+   return (Float32(0.5) * x)
+end
+

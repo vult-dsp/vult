@@ -24,23 +24,31 @@
 
 (* Finds the functions that can end without returning a value *)
 
+(** The declarations, with the enumerations that the type checker chose for the values that belong to several *)
+type context
+
+val beforeTyping : Env.env -> context
+
+val afterTyping : Env.env -> Typed.stmt list -> context
+(** The context for a function with the given body *)
+
 val contains : Pparser.Syntax.stmt -> bool
 (** Whether the statement has any return *)
 
-val check : Env.env -> Typed.type_ -> Pparser.Syntax.stmt -> Util.Loc.t -> unit
+val check : context -> Typed.type_ -> Pparser.Syntax.stmt -> Util.Loc.t -> unit
 (** Reports a function that returns a value of the given type, but not in all its paths *)
 
 val isTrue : Pparser.Syntax.exp -> bool
 (** Whether the condition is the literal 'true' *)
 
-val isGuaranteed : Env.env -> Pparser.Syntax.stmt -> bool
+val isGuaranteed : context -> Pparser.Syntax.stmt -> bool
 (** Whether every path of the statement ends in a return. A loop can run zero times, unless its condition is
     'true'. *)
 
-val isExhaustive : Env.env -> Pparser.Syntax.pattern list -> bool
+val isExhaustive : context -> Pparser.Syntax.pattern list -> bool
 (** Whether every value is accepted by some of the patterns *)
 
-val isExhaustiveForAnyType : Env.env -> Pparser.Syntax.pattern list -> bool
+val isExhaustiveForAnyType : context -> Pparser.Syntax.pattern list -> bool
 (** Like [isExhaustive], for every enumeration that the values can belong to. The type of the values can be
     decided without the last pattern: the enumerations with a single value are not accepted. *)
 
@@ -49,5 +57,5 @@ val withoutGroups : Pparser.Syntax.pattern -> Pparser.Syntax.pattern_d
 val enumValue : Pparser.Syntax.pattern -> Pparser.Syntax.path option
 (** The value of an enumeration that the pattern matches *)
 
-val enumerationsWith : Env.env -> Pparser.Syntax.path -> string list list
-(** The names of the values of each enumeration that has the value *)
+val enumerationsWith : context -> Pparser.Syntax.path -> string list list
+(** The names of the values of each enumeration that the value can belong to *)

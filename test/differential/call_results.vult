@@ -1,0 +1,88 @@
+// The results of the calls that are given to functions that change them, and the names that are reserved in
+// the languages. The functions return 1 when the result is correct.
+type point { val x : real; val y : real; }
+type box { val p : point; }
+type reserved { val end : int; val class : int; val function : int; val fn : int; val lambda : int; val struct : int; }
+
+fun make(x:real) : point { return {x = x, y = 2.0}; }
+fun wrap(x:real) : box { return {p = make(x)}; }
+fun change(p:point) : real { p.x = p.x + 1.0; return p.x; }
+fun same(a:real, b:real) : int { return if abs(a - b) < 0.01 then 1 else 0; }
+
+fun changed_result(x:int, y:int) : int {
+  val a = real(x % 10);
+  return same(change(make(a)), a + 1.0);
+}
+
+fun changed_part(x:int, y:int) : int {
+  val a = real(x % 10);
+  return same(change(wrap(a).p), a + 1.0);
+}
+
+fun part_of_result(x:int, y:int) : int {
+  val a = real(x % 10);
+  val p = wrap(a).p;
+  p.x = p.x + 3.0;
+  return same(p.x + p.y, a + 5.0);
+}
+
+// The first call changes the value that the second one uses
+fun changed_order(x:int, y:int) : int {
+  val a = real(x % 10);
+  val p = make(a);
+  return same(change(p) * 10.0 + change(make(p.x)), (a + 1.0) * 10.0 + a + 2.0);
+}
+
+fun changed_condition(x:int, y:int) : int {
+  val p = make(1.0);
+  if (x > y && change(make(change(p))) > 0.0) { return same(p.x, 2.0); }
+  return same(p.x, if x > y then 2.0 else 1.0);
+}
+
+fun changed_loop(x:int, y:int) : int {
+  val i = 0.0;
+  while (change(make(i)) < 4.0) { i = i + 1.0; }
+  return same(i, 3.0);
+}
+
+fun if_in_tuple(x:int, y:int) : int {
+  val a, b = (if x > y then 1.0 else 2.0, 3.0);
+  val c, d = if x > y then 1.0, 5.0 else 2.0, 6.0;
+  match (if x > y then 1 else 2, 3) {
+    (1, 3) -> return if x > y then same(a + b + c + d, 10.0) else 0;
+    _ -> return if x > y then 0 else same(a + b + c + d, 13.0);
+  }
+}
+
+fun two(x:real) { return x, x + 1.0; }
+
+// The first branch is a tuple, so the second one is too
+fun call_or_tuple(x:int, y:int) : int {
+  val a, b = if x > y then two(1.0) else 5.0, 6.0;
+  val c, d = (if x > y then two(2.0) else 7.0, 8.0);
+  return same(a + b + c + d, if x > y then 8.0 else 26.0);
+}
+
+fun count(x:int) : int { mem k; k = k + x; return k; }
+
+fun reserved_names(x:int, y:int) : int {
+  val r : reserved;
+  r.end = 1; r.class = 2; r.function = 3; r.fn = 4; r.lambda = 5; r.struct = 6;
+  val before = in:count(0) + end:count(0);
+  val after = in:count(2) + end:count(3);
+  return if after - before == 5 && r.end + r.class + r.function + r.fn + r.lambda + r.struct == 21 then 1 else 0;
+}
+
+fun total(a:array(real)) : real { return a[0] + real(size(a)); }
+fun acc(a:array(real)) : real { mem s; s = a[0]; return s; }
+and add(b:array(real)) : real { return s + total(b); }
+fun deep(a:array(real)) : real { mem t; t = acc1:acc(a); return t + acc1:add(a); }
+and peek(z:array(real)) : real { return t + acc1:add(z); }
+
+fun nested_companions(x:int, y:int) : int {
+  val a = [1.0, 2.0];
+  val b = [3.0, 1.0, 1.0, 1.0];
+  val c = [5.0, 1.0, 1.0];
+  val first = q:deep(a);
+  return same(first * 100.0 + q:peek(b) * 10.0 + q:peek(c), 500.0 + 90.0 + 10.0);
+}

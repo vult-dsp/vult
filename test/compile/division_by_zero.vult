@@ -1,0 +1,4 @@
+// The inverse of zero cannot be computed in fixed-point
+fun divide(x : real) : real { return x / 0.0; }
+fun literals() : real { return 1.0 / 0.0; }
+fun half(x : real) : real { return x / 2.0; }

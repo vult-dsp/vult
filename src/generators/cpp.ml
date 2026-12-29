@@ -428,6 +428,19 @@ let rec print_fill state (name : Pla.t) (def : exp) =
       let def = print_exp state None def in
       {%pla|for (auto& elem : <#name#>) { elem = <#def#>; }|}
 
+(* Whether the value is the result of a call, or a part of it. The elements of a list are in the list. *)
+let isPartOfResult (e : exp) : bool =
+  let rec root (e : exp) = match e.e with EMember (e, _) | ETMember (e, _) | EIndex {e; _} -> root e | _ -> e in
+  match (e.e, (root e).e) with
+  | ECall _, _ ->
+      true
+  | _, ECall {path= "list_get"; _} ->
+      false
+  | _, ECall _ ->
+      true
+  | _ ->
+      false
+
 let rec print_stmt state s =
   match s.s with
   (* declares and initializes a structure *)
@@ -454,8 +467,8 @@ let rec print_stmt state s =
       let t = print_decl_alloc state (n, t) in
       let fill = print_fill state (Pla.string n) def in
       {%pla|<#t#>; <#fill#>|}
-  (* The result of a function call is a value, a reference cannot be bound to it *)
-  | StmtDecl ({d= DId (n, _); t= {t= TStruct _ | TArray _; _} as t; _}, Some ({e= ECall _; _} as rhs)) ->
+  (* The result of a function call is a value, a reference cannot be bound to it nor to its parts *)
+  | StmtDecl ({d= DId (n, _); t= {t= TStruct _ | TArray _; _} as t; _}, Some rhs) when isPartOfResult rhs ->
       let t = print_decl_alloc state (n, t) in
       let rhs = print_exp state None rhs in
       {%pla|<#t#> = <#rhs#>;|}

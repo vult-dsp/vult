@@ -1,0 +1,12 @@
+this.Division_by_zero_divide = function (x) {
+   return (3.40282347e+38 * x);
+};
+
+this.Division_by_zero_literals = function () {
+   return 3.40282347e+38;
+};
+
+this.Division_by_zero_half = function (x) {
+   return (0.5 * x);
+};
+

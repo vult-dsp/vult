@@ -38,29 +38,32 @@ let rec inType (t : type_) : path list =
   | STUnbound | STGenericType _ | STSize _ ->
       []
 
-let rec inExp (e : exp) : path list =
+(* The names are added to a list in reverse order, so the time does not depend on the depth of the expression *)
+let rec addExp (acc : path list) (e : exp) : path list =
   match e.e with
   | SEId id ->
-      [{id; n= None; loc= e.loc}]
+      {id; n= None; loc= e.loc} :: acc
   | SEBool _ | SEInt _ | SEReal _ | SEFixed _ | SEString _ | SETypeIntrinsic _ ->
-      []
+      acc
   | SEMember (({e= SEId module_name; _} as e1), id) when startsUppercase module_name ->
-      {id; n= Some module_name; loc= e.loc} :: inExp e1
+      addExp ({id; n= Some module_name; loc= e.loc} :: acc) e1
   | SEUnOp (_, e) | SEGroup e | SEMember (e, _) ->
-      inExp e
+      addExp acc e
   | SEIndex {e; index} ->
-      inExp e @ inExp index
+      addExp (addExp acc e) index
   | SEOp (_, e1, e2) ->
-      inExp e1 @ inExp e2
+      addExp (addExp acc e1) e2
   | SEIf {cond; then_; else_} ->
-      CCList.concat_map inExp [cond; then_; else_]
+      addExp (addExp (addExp acc cond) then_) else_
   | SEArray elems | SETuple elems ->
-      CCList.concat_map inExp elems
+      CCList.fold_left addExp acc elems
   | SECall {instance; path; args} ->
       let index = Option.bind instance snd in
-      (path :: inOption inExp index) @ CCList.concat_map inExp args
+      CCList.fold_left addExp (path :: acc) (Option.to_list index @ args)
   | SERecord {path; elems} ->
-      Option.to_list path @ CCList.concat_map (fun (_, e) -> inExp e) elems
+      CCList.fold_left (fun acc (_, e) -> addExp acc e) (Option.to_list path @ acc) elems
+
+let inExp (e : exp) : path list = CCList.rev (addExp [] e)
 
 let rec inLexp (l : lexp) : path list =
   match l.l with

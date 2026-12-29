@@ -38,9 +38,6 @@ let print_loc (loc : Loc.t) : Pla.t =
   let end_col = Loc.endColumn loc in
   {%pla|[<#start_line#i>:<#start_col#i>-<#end_line#i>:<#end_col#i>]|}
 
-(* Whether a value can be modified. During inference every type carries a variable that the
-   substitution (see Subst) resolves; the final types carry the resolved value. *)
-
 (* The variables (TENoReturn, TEUnbound and TEOption) are identified by their number and are bound
    by the substitution kept during inference (see Subst). *)
 type type_d_ =

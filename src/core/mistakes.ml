@@ -55,7 +55,9 @@ let children (s : stmt) : stmt list =
       []
 
 (* The results of the function for the statement and all the ones inside it *)
-let rec concatMap (f : stmt -> 'a list) (s : stmt) : 'a list = f s @ CCList.concat_map (concatMap f) (children s)
+let concatMap (f : stmt -> 'a list) (s : stmt) : 'a list =
+  let rec add acc s = CCList.fold_left add (CCList.rev_append (f s) acc) (children s) in
+  CCList.rev (add [] s)
 
 let rec withoutGroup (e : exp) : exp = match e.e with SEGroup e -> withoutGroup e | _ -> e
 
@@ -105,8 +107,8 @@ let rec root (e : exp) : string option =
   match e.e with SEId name -> Some name | SEMember (e, _) | SEIndex {e; _} | SEGroup e -> root e | _ -> None
 
 (* The variables that a call can change: its instance and the ones given as arguments *)
-let rec givenToCalls (e : exp) : string list =
-  let given =
+let givenToCalls (e : exp) : string list =
+  let given (e : exp) =
     match e.e with
     | SECall {path= {id; n= None; _}; _} when Builtin.is_pure_name id ->
         []
@@ -115,7 +117,8 @@ let rec givenToCalls (e : exp) : string list =
     | _ ->
         []
   in
-  given @ CCList.concat_map givenToCalls (subexpressions e)
+  let rec add acc e = CCList.fold_left add (CCList.rev_append (given e) acc) (subexpressions e) in
+  add [] e
 
 let readBy (e : exp) : string list =
   CCList.filter_map (fun (p : path) -> if Option.is_none p.n then Some p.id else None) (Mentions.inExp e)
@@ -162,7 +165,7 @@ let checkRepeatedCases (patterns : pattern list) : Error.warning list =
 
 (* The only value without a case, if all the cases are values of the same enumeration. When there are more, the
    match is probably choosing the ones that need something. *)
-let forgottenValue (env : Env.env) (patterns : pattern list) : string option =
+let forgottenValue (context : Returns.context) (patterns : pattern list) : string option =
   match CCList.map Returns.enumValue patterns |> CCOption.sequence_l with
   | None | Some ([] | [_]) ->
       None
@@ -172,19 +175,19 @@ let forgottenValue (env : Env.env) (patterns : pattern list) : string option =
         let names = Set.of_list names in
         if Set.subset handled names then Some (Set.elements (Set.diff names handled)) else None
       in
-      (* Several enumerations can have the same names. The type is not known, so it can be any of them. *)
-      match CCList.filter_map missing (Returns.enumerationsWith env first) with
+      (* When the type is not known, it can be any of the enumerations with these names *)
+      match CCList.filter_map missing (Returns.enumerationsWith context first) with
       | [[name]] ->
           Some name
       | _ ->
           None )
 
-let checkMatch (env : Env.env) (s : stmt) : Error.warning list =
+let checkMatch (context : Returns.context) (s : stmt) : Error.warning list =
   match s.s with
   | SStmtMatch {e; first_case; other_cases} -> (
       let patterns = CCList.map fst (first_case :: other_cases) in
       let repeated = checkRepeatedCases patterns in
-      match forgottenValue env patterns with
+      match forgottenValue context patterns with
       | None ->
           repeated
       | Some name ->
@@ -197,12 +200,12 @@ let checkMatch (env : Env.env) (s : stmt) : Error.warning list =
 (* {1 Statements that are never reached} *)
 
 (* A return after a match that covers all the values is accepted, since it protects from new values *)
-let checkUnreachable (env : Env.env) (s : stmt) : Error.warning list =
+let checkUnreachable (context : Returns.context) (s : stmt) : Error.warning list =
   let rec check (stmts : stmt list) =
     match stmts with
     | {s= SStmtMatch _; _} :: rest ->
         check rest
-    | first :: next :: _ when Returns.isGuaranteed env first ->
+    | first :: next :: _ when Returns.isGuaranteed context first ->
         [Error.makeWarning Unreachable "This code is never reached." next.loc]
     | _ :: rest ->
         check rest
@@ -260,8 +263,8 @@ let rec alwaysCalls (name : string) (e : exp) : bool =
   | _ ->
       CCList.exists calls (subexpressions e)
 
-let rec pathsWithoutCall (env : Env.env) (name : string) (s : stmt) : paths =
-  let paths = pathsWithoutCall env name in
+let rec pathsWithoutCall (context : Returns.context) (name : string) (s : stmt) : paths =
+  let paths = pathsWithoutCall context name in
   if CCList.exists (alwaysCalls name) (expressions s) then called
   else
     match s.s with
@@ -279,13 +282,13 @@ let rec pathsWithoutCall (env : Env.env) (name : string) (s : stmt) : paths =
         either next (paths body)
     | SStmtMatch {first_case; other_cases; _} ->
         let patterns, cases = CCList.split (first_case :: other_cases) in
-        let start = if Returns.isExhaustive env patterns then called else next in
+        let start = if Returns.isExhaustive context patterns then called else next in
         CCList.fold_left (fun acc s -> either acc (paths s)) start cases
     | SStmtError | SStmtVal _ | SStmtMem _ | SStmtBind _ ->
         next
 
-let checkRecursion (env : Env.env) (def : function_def) : Error.warning list =
-  let {returns; continues} = pathsWithoutCall env def.name def.body in
+let checkRecursion (context : Returns.context) (def : function_def) : Error.warning list =
+  let {returns; continues} = pathsWithoutCall context def.name def.body in
   (* The name can also refer to the builtin function *)
   if returns || continues || Option.is_some (Builtin.of_name def.name) then []
   else
@@ -328,9 +331,10 @@ let checkMemory (chain : function_def list) : Error.warning list =
   let initialized (s : stmt) =
     match s.s with SStmtMem (d, Some _, _) -> CCList.map fst (Mentions.declaredNames d) | _ -> []
   in
-  let read = Set.of_list (inChain (fun s -> CCList.concat_map readBy (expressions s))) in
-  let written = Set.of_list (inChain (fun s -> initialized s @ changedBy s)) in
   let declared = inChain declaredMemory in
+  let ifDeclared names = if CCList.is_empty declared then Set.empty else Set.of_list (inChain names) in
+  let read = ifDeclared (fun s -> CCList.concat_map readBy (expressions s)) in
+  let written = ifDeclared (fun s -> initialized s @ changedBy s) in
   let tagged = CCList.filter_map (fun (name, _, tagged) -> if tagged then Some name else None) declared in
   let accepted = Set.union written (Set.of_list tagged) in
   let check seen (name, loc, _) =
@@ -351,17 +355,30 @@ let checkMemory (chain : function_def list) : Error.warning list =
 let rec functionChain (def : function_def) : function_def list =
   def :: Option.fold ~none:[] ~some:functionChain def.next
 
-let checkDeclaration (env : Env.env) (s : top_stmt) : Error.warning list =
+let rec functionBodies ((def, body) : Typed.function_def * Typed.stmt) : Typed.stmt list =
+  body :: Option.fold ~none:[] ~some:functionBodies def.next
+
+let typedBodies (s : Typed.top_stmt) : Typed.stmt list =
+  match s.top with
+  | TopFunction (def, body) ->
+      functionBodies (def, body)
+  | TopExternal _ | TopType _ | TopAlias _ | TopEnum _ | TopConstant _ | TopGenericPlaceholder _ ->
+      []
+
+let checkDeclaration (env : Env.env) (s : top_stmt) (typed : Typed.top_stmt list) : Error.warning list =
   match s.top with
   | STopFunction def ->
       let chain = functionChain def in
+      let context = Returns.afterTyping env (CCList.concat_map typedBodies typed) in
       let memory =
         CCList.concat_map (fun (def : function_def) -> concatMap declaredMemory def.body) chain
         |> CCList.map (fun (name, _, _) -> name)
         |> Set.of_list
       in
-      let checkStatement s = checkMatch env s @ checkUnreachable env s @ checkLoop memory s @ checkAssignment s in
-      let checkFunction (def : function_def) = checkRecursion env def @ concatMap checkStatement def.body in
+      let checkStatement s =
+        checkMatch context s @ checkUnreachable context s @ checkLoop memory s @ checkAssignment s
+      in
+      let checkFunction (def : function_def) = checkRecursion context def @ concatMap checkStatement def.body in
       checkMemory chain @ CCList.concat_map checkFunction chain
   | STopExternal _ | STopType _ | STopEnum _ | STopConstant _ | STopError ->
       []

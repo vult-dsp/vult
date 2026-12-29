@@ -123,7 +123,7 @@ let parser_files =
   ; "new_type_spec.vult"
   ; "unbound.vult" ]
 
-let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"]
+let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"; "deep.vult"]
 
 let errors_files =
   [ "error1.vult"
@@ -255,7 +255,8 @@ let errors_files =
   ; "error130.vult"
   ; "error131.vult"
   ; "error132.vult"
-  ; "error133.vult" ]
+  ; "error133.vult"
+  ; "error134.vult" ]
 
 let template_files =
   [ "sf_f.vult"
@@ -435,6 +436,7 @@ let all_files =
   ; "../test/compile/array_instance.vult"
   ; "../test/compile/array_dimension.vult"
   ; "../test/compile/array_sizes.vult"
+  ; "../test/compile/division_by_zero.vult"
   ; "../test/compile/switch_default.vult"
   ; "../test/compile/multi_return.vult"
   ; "../test/compile/multi_iter.vult"

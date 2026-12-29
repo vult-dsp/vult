@@ -1,0 +1,39 @@
+// The time to check these functions cannot be exponential in the number of levels
+
+fun conditions(a : array(int, 100), x : int) : int { if (x > 0) { if (x > 1) { if (x > 2) { if (x > 3) { if (x > 4) { if (x > 5) { if (x > 6) { if (x > 7) { if (x > 8) { if (x > 9) { if (x > 10) { if (x > 11) { if (x > 12) { if (x > 13) { if (x > 14) { if (x > 15) { if (x > 16) { if (x > 17) { if (x > 18) { if (x > 19) { if (x > 20) { if (x > 21) { if (x > 22) { if (x > 23) { if (x > 24) { if (x > 25) { if (x > 26) { if (x > 27) { if (x > 28) { if (x > 29) { if (x > 30) { if (x > 31) { if (x > 32) { if (x > 33) { if (x > 34) { if (x > 35) { if (x > 36) { if (x > 37) { if (x > 38) { if (x > 39) { if (x > 40) { if (x > 41) { if (x > 42) { if (x > 43) { if (x > 44) { if (x > 45) { if (x > 46) { if (x > 47) { if (x > 48) { if (x > 49) { if (x > 50) { if (x > 51) { if (x > 52) { if (x > 53) { if (x > 54) { if (x > 55) { if (x > 56) { if (x > 57) { if (x > 58) { if (x > 59) { return a[x]; } else { return 59; } } else { return 58; } } else { return 57; } } else { return 56; } } else { return 55; } } else { return 54; } } else { return 53; } } else { return 52; } } else { return 51; } } else { return 50; } } else { return 49; } } else { return 48; } } else { return 47; } } else { return 46; } } else { return 45; } } else { return 44; } } else { return 43; } } else { return 42; } } else { return 41; } } else { return 40; } } else { return 39; } } else { return 38; } } else { return 37; } } else { return 36; } } else { return 35; } } else { return 34; } } else { return 33; } } else { return 32; } } else { return 31; } } else { return 30; } } else { return 29; } } else { return 28; } } else { return 27; } } else { return 26; } } else { return 25; } } else { return 24; } } else { return 23; } } else { return 22; } } else { return 21; } } else { return 20; } } else { return 19; } } else { return 18; } } else { return 17; } } else { return 16; } } else { return 15; } } else { return 14; } } else { return 13; } } else { return 12; } } else { return 11; } } else { return 10; } } else { return 9; } } else { return 8; } } else { return 7; } } else { return 6; } } else { return 5; } } else { return 4; } } else { return 3; } } else { return 2; } } else { return 1; } } else { return 0; } }
+
+fun loops(a : array(int, 100), n : int) : int { val r = 0; val i0 = 0; while (i0 < n) { val i1 = 0; while (i1 < n) { val i2 = 0; while (i2 < n) { val i3 = 0; while (i3 < n) { val i4 = 0; while (i4 < n) { val i5 = 0; while (i5 < n) { val i6 = 0; while (i6 < n) { val i7 = 0; while (i7 < n) { val i8 = 0; while (i8 < n) { val i9 = 0; while (i9 < n) { val i10 = 0; while (i10 < n) { val i11 = 0; while (i11 < n) { val i12 = 0; while (i12 < n) { val i13 = 0; while (i13 < n) { val i14 = 0; while (i14 < n) { val i15 = 0; while (i15 < n) { r = r + a[i0 + 1]; i15 = i15 + 1; } i14 = i14 + 1; } i13 = i13 + 1; } i12 = i12 + 1; } i11 = i11 + 1; } i10 = i10 + 1; } i9 = i9 + 1; } i8 = i8 + 1; } i7 = i7 + 1; } i6 = i6 + 1; } i5 = i5 + 1; } i4 = i4 + 1; } i3 = i3 + 1; } i2 = i2 + 1; } i1 = i1 + 1; } i0 = i0 + 1; } return r; }
+
+fun patterns(a0 : bool, a1 : bool, a2 : bool, a3 : bool, a4 : bool, a5 : bool, a6 : bool, a7 : bool, a8 : bool, a9 : bool, a10 : bool, a11 : bool, a12 : bool, a13 : bool, a14 : bool, a15 : bool, a16 : bool, a17 : bool, a18 : bool, a19 : bool, a20 : bool, a21 : bool, a22 : bool, a23 : bool, a24 : bool, a25 : bool) : int {
+  val r = 0;
+  match (a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25) {
+    (true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 0; }
+    (_, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 1; }
+    (_, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 2; }
+    (_, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 3; }
+    (_, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 4; }
+    (_, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 5; }
+    (_, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 6; }
+    (_, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 7; }
+    (_, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 8; }
+    (_, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 9; }
+    (_, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 10; }
+    (_, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 11; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _, _) -> { r = 12; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _, _) -> { r = 13; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _, _) -> { r = 14; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _, _) -> { r = 15; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _, _) -> { r = 16; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _, _) -> { r = 17; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _, _) -> { r = 18; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _, _) -> { r = 19; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _, _) -> { r = 20; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _, _) -> { r = 21; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _, _) -> { r = 22; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false, _) -> { r = 23; }
+    (_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true, false) -> { r = 24; }
+    (false, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, true) -> { r = 25; }
+    _ -> { r = 99; }
+  }
+  return r;
+}

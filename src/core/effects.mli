@@ -71,6 +71,9 @@ type signatures
 
 val signatures : prog -> signatures
 
+val changesArgument : signatures -> string -> int -> bool list
+(** Whether each of the arguments of a call, which has the given number of them, is changed *)
+
 val foldExpressions : ('a -> exp -> 'a) -> 'a -> stmt -> 'a
 (** Applies the function to the expressions of a statement and of the ones nested in it *)
 

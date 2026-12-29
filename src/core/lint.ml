@@ -67,7 +67,7 @@ let allStatements (s : stmt) : stmt list =
     | SStmtBlock stmts ->
         CCList.fold_left add acc stmts
     | SStmtIf (_, then_, else_) ->
-        Option.fold ~none:(add acc then_) ~some:(add (add acc then_)) else_
+        CCList.fold_left add acc (then_ :: Option.to_list else_)
     | SStmtWhile (_, body) | SStmtIter {body; _} ->
         add acc body
     | SStmtMatch {first_case; other_cases; _} ->

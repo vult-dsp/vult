@@ -1104,12 +1104,22 @@ module Simplify = struct
     | _ ->
         None
 
-  let evaluate t op e1 e2 =
-    match evaluate_op t op e1 e2 with Some result when isNaNLiteral result -> None | result -> result
+  let evaluate (env : env) t op e1 e2 =
+    let isInvalid (e : exp) =
+      match (e.e, env.args.real) with
+      | EReal v, Float ->
+          Float.is_nan v
+      | EReal v, Fixed | EFixed v, _ ->
+          not (Float.is_finite v)
+      | _ ->
+          false
+    in
+    CCOption.filter (fun result -> not (isInvalid result)) (evaluate_op t op e1 e2)
 
   let exp =
     Mapper.make
-    @@ fun _env state e ->
+    @@ fun env state e ->
+    let evaluate = evaluate env in
     match e with
     (* -(n) -> -n *)
     | {e= EUnOp (UOpNeg, ({e= EReal n; _} as e1)); _} ->
@@ -1122,7 +1132,7 @@ module Simplify = struct
     | {e= EUnOp (UOpNot, ({e= EBool b; _} as e1)); _} ->
         (reapply state, {e1 with e= EBool (not b)})
     (* e1 / e2 -> e1 * (1.0 / e2). The inverse of zero is not valid in fixed-point. *)
-    | {e= EOp (OpDiv, e1, ({e= EReal n; _} as e2)); _} ->
+    | {e= EOp (OpDiv, e1, ({e= EReal n; _} as e2)); _} when n <> 0.0 || env.args.real = Float ->
         (reapply state, {e with e= EOp (OpMul, e1, {e2 with e= EReal (1.0 /. n)})})
     | {e= EOp (OpDiv, e1, ({e= EFixed n; _} as e2)); _} when n <> 0.0 ->
         (reapply state, {e with e= EOp (OpMul, e1, {e2 with e= EFixed (1.0 /. n)})})

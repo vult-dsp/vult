@@ -92,3 +92,8 @@ fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) 
 fun guarded(x : int, d : int) : int { if (d == 0) { return 0; } return x / d; }
 fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) + (x >> 0); }
                                                                 ^
+
+55:50: This match does nothing when the value is 'Blue'. Add a case for it, or '_ -> {}' if there is nothing to do.
+enum many { Red, Green, Blue }
+fun paintMany(c : many) : int { val r = 0; match (c) { Red -> { r = 1; } Green -> { r = 2; } } return r; }
+                                                  ^

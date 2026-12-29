@@ -128,6 +128,17 @@ let rec hasUnknownArraySize (t : Typed.type_) : bool =
   | TEId _ | TESize _ | TEUnbound _ | TENoReturn _ | TEOption _ | TEFunction _ ->
       false
 
+let takes_unknown_size (env : env) (def : Typed.function_def) : bool =
+  CCList.exists (fun (arg : Typed.arg) -> hasUnknownArraySize (Subst.zonk env.subst arg.t)) def.args
+
+(* Whether the current context has some variable *)
+let has_context (env : env) : bool =
+  match Env.getCurrentContext env with
+  | Some context ->
+      not (Env.Map.is_empty (Env.contextMembers env context))
+  | None ->
+      false
+
 (* Reports at the call an argument whose array size is unknown, since the specialization for it
    cannot be created. The argument must be resolved. *)
 let checkArraySizeKnown (generic_name : string) (arg : Typed.exp) : unit =
@@ -330,7 +341,8 @@ type instantiation_state =
   ; array_contexts: array_context StrMap.t
         (* The contexts of the functions that take arrays of any size, by their structural
            signature without the sizes *)
-  }
+  ; waiting_companions: Maps.Set.t
+        (* The companions whose bodies are not processed yet, since the size of their arrays is not known *) }
 
 let create_instantiation_state (reuse_env_specializations : bool) : instantiation_state =
   { instantiated= StrMap.empty
@@ -341,6 +353,7 @@ let create_instantiation_state (reuse_env_specializations : bool) : instantiatio
   ; reuse_env_specializations
   ; name_signatures= StrMap.empty
   ; pending_generic_calls= []
+  ; waiting_companions= Maps.Set.empty
   ; reused_specializations= []
   ; anonymous_instances= StrMap.empty
   ; array_contexts= StrMap.empty }
@@ -594,7 +607,7 @@ module Make (T : TYPECHECKER) = struct
       ; in_progress= StrMap.add signature false state.in_progress }
     in
     let env, body = stmt_with_type_substitution env type_substitution_map fresh_ret_type generic_func.body in
-    Returns.check env fresh_ret_type generic_func.body generic_func.loc ;
+    Returns.check (Returns.afterTyping env body) fresh_ret_type generic_func.body generic_func.loc ;
     let resolved_substitution_map =
       CCList.map (fun (name, t) -> (name, Subst.zonk env.subst t)) type_substitution_map
     in
@@ -723,7 +736,9 @@ module Make (T : TYPECHECKER) = struct
         Option.map (fun merged -> (Env.restoreLocation env merged, state, def)) merged
 
   (* Process the bodies of companion functions so generic calls inside them are instantiated.
-     Instances created by them are stored in the context shared with the parent specialization. *)
+     Instances created by them are stored in the context shared with the parent specialization. The ones that
+     take arrays of unknown size wait for the first call. If the function has no context yet, they cannot wait:
+     their instances decide whether it needs one. *)
   and process_companion_bodies (iargs : Args.args) (env : env) (state : instantiation_state)
       (next : (Typed.function_def * Typed.stmt) option) :
       env * instantiation_state * (Typed.function_def * Typed.stmt) option =
@@ -731,12 +746,43 @@ module Make (T : TYPECHECKER) = struct
     | None ->
         (env, state, None)
     | Some (cdef, cbody) ->
-        let cenv = Env.reenterFunction env cdef.name in
-        let state = prescan_generic_calls_in_stmt {state with pending_generic_calls= []} cbody in
-        let cenv, state, cbody = process_stmt_instantiation iargs cenv state cbody in
-        let env = Env.restoreLocation env cenv in
+        let env, state, cbody =
+          if takes_unknown_size env cdef && has_context env then
+            let waiting_companions = Maps.Set.add (pathString cdef.name) state.waiting_companions in
+            (env, {state with waiting_companions}, cbody)
+          else process_companion_body iargs env state cdef cbody
+        in
         let env, state, cnext = process_companion_bodies iargs env state cdef.next in
         (env, state, Some ({cdef with next= cnext}, cbody))
+
+  and process_companion_body (iargs : Args.args) (env : env) (state : instantiation_state) (def : Typed.function_def)
+      (body : Typed.stmt) : env * instantiation_state * Typed.stmt =
+    let calls_of_caller = state.pending_generic_calls in
+    let cenv = Env.reenterFunction env def.name in
+    let state = prescan_generic_calls_in_stmt {state with pending_generic_calls= []} body in
+    let cenv, state, body = process_stmt_instantiation iargs cenv state body in
+    (Env.restoreLocation env cenv, {state with pending_generic_calls= calls_of_caller}, body)
+
+  (* Processes the body of a companion that was waiting for the size of its arrays *)
+  and process_waiting_companion (iargs : Args.args) (env : env) (state : instantiation_state) (def : Typed.function_def)
+      (body : Typed.stmt) : env * instantiation_state =
+    let name = pathString def.name in
+    if Maps.Set.mem name state.waiting_companions && not (takes_unknown_size env def) then
+      let state = {state with waiting_companions= Maps.Set.remove name state.waiting_companions} in
+      let menv = match def.name.n with Some m -> Env.enterModule env m | None -> env in
+      let menv, state, body = process_companion_body iargs menv state def body in
+      let rec replace (next : (Typed.function_def * Typed.stmt) option) =
+        match next with
+        | None ->
+            None
+        | Some (other, _) when Syntax.compare_path other.name def.name = 0 ->
+            Some (other, body)
+        | Some (other, other_body) ->
+            Some ({other with next= replace other.next}, other_body)
+      in
+      let update created = {created with spec_def= {created.spec_def with next= replace created.spec_def.next}} in
+      (Env.restoreLocation env menv, {state with pending_functions= CCList.map update state.pending_functions})
+    else (env, state)
 
   (* ========== Prescan for Generic Calls ========== *)
 
@@ -1157,16 +1203,16 @@ module Make (T : TYPECHECKER) = struct
             let usable, instance =
               companion_instance env state loc ~companion_name ~parent_name instance (first_candidate, other_candidates)
             in
-            let env, state, (companion_def : Typed.function_def) =
+            let env, state, ((companion_def : Typed.function_def), companion_body) =
               match companion_for_arguments env usable processed_args with
-              | Some companion_def ->
-                  (env, state, companion_def)
+              | Some companion ->
+                  (env, state, companion)
               | None -> (
-                  let (spec, (rejected, _)), _ = usable in
+                  let (spec, rejected), _ = usable in
                   let copied = copy_companions iargs env state parent_generic spec loc in
                   match Option.map (fun (env, state, copy) -> (env, state, find_companion_in copy)) copied with
-                  | Some (copy_env, copy_state, Some (companion, _))
-                    when accepts_arguments copy_env companion processed_args ->
+                  | Some (copy_env, copy_state, Some ((companion_def, _) as companion))
+                    when accepts_arguments copy_env companion_def processed_args ->
                       (copy_env, copy_state, companion)
                   | Some _ | None ->
                       (* The wrong argument is reported below *)
@@ -1186,6 +1232,7 @@ module Make (T : TYPECHECKER) = struct
                   unifyRaise env call_arg.loc def_arg.t call_arg.t )
                 env companion_non_ctx_args processed_args
             in
+            let env, state = process_waiting_companion iargs env state companion_def companion_body in
             (* The typechecker gives companion calls a provisional return type: resolve it
                against the selected companion's actual return type so callers whose types
                depend on this call (e.g. unannotated wrappers) are fully inferred *)
@@ -1286,7 +1333,7 @@ module Make (T : TYPECHECKER) = struct
   (* The companion that accepts the arguments. Each specialization has a copy of the companion for one size
      of its arrays, so the one that belongs to a specialization for the same arrays is preferred. *)
   and companion_for_arguments (env : env) ((first, others) : candidates) (args : Typed.exp list) :
-      Typed.function_def option =
+      (Typed.function_def * Typed.stmt) option =
     let arg_types = CCList.map (fun (e : Typed.exp) -> Subst.zonk env.subst e.t) args in
     let array_keys types =
       CCList.filter_map
@@ -1300,7 +1347,7 @@ module Make (T : TYPECHECKER) = struct
     in
     let accepts ((_, (companion, _)) : candidate) = accepts_arguments env companion args in
     let preferred, rest = CCList.partition takes_same_arrays (first :: others) in
-    Option.map (fun (_, (companion, _)) -> companion) (CCList.find_opt accepts (preferred @ rest))
+    Option.map snd (CCList.find_opt accepts (preferred @ rest))
 
   and process_lexp_instantiation (iargs : Args.args) (env : env) (state : instantiation_state) (l : Typed.lexp) :
       env * instantiation_state * Typed.lexp =
@@ -1386,8 +1433,7 @@ module Make (T : TYPECHECKER) = struct
         None
     | Some (def, body) ->
         let next = used_companions env def.next in
-        if CCList.exists (fun (arg : Typed.arg) -> hasUnknownArraySize (Subst.zonk env.subst arg.t)) def.args then next
-        else Some ({def with next}, body)
+        if takes_unknown_size env def then next else Some ({def with next}, body)
 
   (* The declaration of the functions of a specialization *)
   let specialization_stmt (env : env) (created : created_specialization) : Typed.top_stmt option =

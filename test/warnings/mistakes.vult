@@ -48,3 +48,9 @@ fun notZero(x : int) : int { val d = 0; if (x > 3) { d = x; } return 10 / d; }
 fun guarded(x : int, d : int) : int { if (d == 0) { return 0; } return x / d; }
 fun shifts(x : int) : int { val n = 32; return (x << n) + (x >> -1) + (x << 31) + (x >> 0); }
 fun shiftUnknown(x : int, n : int) : int { return x << n; }
+
+// The names of an enumeration that are also in a smaller one
+enum few { Red, Green }
+enum many { Red, Green, Blue }
+fun paintMany(c : many) : int { val r = 0; match (c) { Red -> { r = 1; } Green -> { r = 2; } } return r; }
+fun paintFew(c : few) : int { val r = 0; match (c) { Red -> { r = 1; } Green -> { r = 2; } } return r; }
