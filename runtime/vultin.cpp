@@ -31,15 +31,23 @@ NOTE: The code for the fixed-point operations is based on the project:
 
 #ifndef VULT_NO_FIX16_MATH
 
+// The exponential of this number and of the larger ones does not fit: 10.397202
+static const fix16_t FIX_EXP_LIMIT = 681391;
+
+static const fix16_t FIX_LN_2 = 45426;
+
 fix16_t fix_exp(fix16_t inValue) {
   if (inValue == 0)
     return FIX16_ONE;
   if (inValue == FIX16_ONE)
     return 178145;
-  if (inValue >= 681391)
+  if (inValue >= FIX_EXP_LIMIT)
     return FIX16_MAX;
   if (inValue <= -772243)
     return 0;
+  // The reciprocal below would overflow. The result is less than two units.
+  if (inValue <= -FIX_EXP_LIMIT)
+    return 1;
   // The power-series converges much faster on positive values
   // and exp(-x) = 1/exp(x).
   int neg = (inValue < 0);
@@ -81,11 +89,22 @@ fix16_t fix_cos(fix16_t inAngle) { return fix_sin(inAngle + (fix_pi() >> 1)); }
 
 fix16_t fix_tan(fix16_t inAngle) { return fix_div(fix_sin(inAngle), fix_cos(inAngle)); }
 
-fix16_t fix_sinh(fix16_t inAngle) { return fix_mul(fix_exp(inAngle) - fix_exp(-inAngle), 0x8000); }
+// In the hyperbolic functions, the smaller exponential is not significant beyond the limit
+fix16_t fix_sinh(fix16_t inAngle) {
+  if (inAngle >= FIX_EXP_LIMIT) return fix_exp(inAngle - FIX_LN_2);
+  if (inAngle <= -FIX_EXP_LIMIT) return -fix_exp(-(inAngle + FIX_LN_2));
+  return fix_mul(fix_exp(inAngle) - fix_exp(-inAngle), 0x8000);
+}
 
-fix16_t fix_cosh(fix16_t inAngle) { return fix_mul(fix_exp(inAngle) + fix_exp(-inAngle), 0x8000); }
+fix16_t fix_cosh(fix16_t inAngle) {
+  if (inAngle >= FIX_EXP_LIMIT) return fix_exp(inAngle - FIX_LN_2);
+  if (inAngle <= -FIX_EXP_LIMIT) return fix_exp(-(inAngle + FIX_LN_2));
+  return fix_mul(fix_exp(inAngle) + fix_exp(-inAngle), 0x8000);
+}
 
 fix16_t fix_tanh(fix16_t inAngle) {
+  if (inAngle >= FIX_EXP_LIMIT) return FIX16_ONE;
+  if (inAngle <= -FIX_EXP_LIMIT) return -FIX16_ONE;
   fix16_t e_x = fix_exp(inAngle);
   fix16_t m_e_x = fix_exp(-inAngle);
   return fix_div(e_x - m_e_x, e_x + m_e_x);

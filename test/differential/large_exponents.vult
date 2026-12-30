@@ -1,0 +1,25 @@
+// The exponential of the numbers beyond 10.4 does not fit in a fixed-point number. The functions return 1 when their
+// result is correct. The arguments select a number between 10.4 and 12.4.
+
+fun number(x : int, y : int) : real { return 10.4 + real(abs(x * 7 + y) % 200) * 0.01; }
+
+fun small_exp(x : int, y : int) : int {
+  val r = exp(-number(x, y));
+  return if r >= 0.0 && r < 0.001 then 1 else 0;
+}
+
+fun large_tanh(x : int, y : int) : int {
+  val n = number(x, y);
+  return if tanh(n) > 0.999 && tanh(n) < 1.001 && tanh(-n) < -0.999 && tanh(-n) > -1.001 then 1 else 0;
+}
+
+// Half of exp(10.4) is 16429.8
+fun large_cosh(x : int, y : int) : int {
+  val n = number(x, y);
+  return if cosh(n) > 16400.0 && cosh(-n) > 16400.0 then 1 else 0;
+}
+
+fun large_sinh(x : int, y : int) : int {
+  val n = number(x, y);
+  return if sinh(n) > 16400.0 && sinh(-n) < -16400.0 then 1 else 0;
+}
