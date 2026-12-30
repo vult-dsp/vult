@@ -1,0 +1,10 @@
+// A local variable can have the name of an argument, which keeps its value.
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+fun hide(a : array(int, 2), b : array(int, 2)) { if (b[0] > -1000) { val a = [0, 0]; a = b; a[1] = 9; } }
+fun hidden(x : int, y : int) : int {
+  val a = [x, y]; val b = [y, x];
+  hide(a, b);
+  return same(a[0] * 100 + a[1] * 10 + b[1], x * 100 + y * 10 + x);
+}

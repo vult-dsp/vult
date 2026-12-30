@@ -15,9 +15,8 @@
 
 type type_ = Int | Real | Bool | Int16 | Array | Record | Matrix
 
-(* What a statement can change: nothing in the counters of the loops, and only the elements and members in the
-   arguments, since assigning one as a whole is a known bug (see [PassSemantics]) *)
-type access = ReadOnly | Parts | Whole
+(* The counters of the loops cannot be changed *)
+type access = ReadOnly | Changeable
 
 type variable = {name: string; t: type_; access: access}
 
@@ -60,11 +59,7 @@ let typeName = function
       "array(array(int, 2), 3)"
 
 let allows (needed : access) (access : access) : bool =
-  match (needed, access) with
-  | ReadOnly, _ | Parts, (Parts | Whole) | Whole, Whole ->
-      true
-  | Parts, ReadOnly | Whole, (ReadOnly | Parts) ->
-      false
+  match (needed, access) with ReadOnly, _ | Changeable, Changeable -> true | Changeable, ReadOnly -> false
 
 let findVariable ?(access = ReadOnly) rng scope t =
   match List.filter (fun v -> v.t = t && allows access v.access) scope.variables with
@@ -186,7 +181,7 @@ and call ?(alone = false) rng scope depth =
   let argument t =
     match t with
     | Array | Record | Matrix ->
-        findVariable ~access:Parts rng scope t
+        findVariable ~access:Changeable rng scope t
     | Int | Real | Bool | Int16 ->
         Some (limited t (exp rng scope t (depth - 2)))
   in
@@ -235,7 +230,7 @@ let digest scope =
   let add total variable = sprintf "(%s * 3 + %s) %% 65521" total (value variable) in
   List.fold_left add "0" scope.variables
 
-let fresh rng ?(access = Whole) scope t =
+let fresh rng ?(access = Changeable) scope t =
   let name = sprintf "%s%d" (pick rng ["v"; "i"; "x"; "clip_"; "row"; "value"]) scope.next in
   let declared = {scope with next= scope.next + 1; variables= {name; t; access} :: scope.variables} in
   (name, declared)
@@ -258,22 +253,46 @@ let declaration rng scope t =
   in
   (declared, [line])
 
+(* The value of a whole array, record or matrix. The literals read what they can be assigned to. *)
+let rec aggregate rng scope t depth =
+  let int () = stored rng scope Int 1 in
+  let literal () =
+    match t with
+    | Array ->
+        sprintf "[%s, %s, %s, %s]" (int ()) (int ()) (int ()) (int ())
+    | Record ->
+        sprintf "rec {a = %s, b = %s, v = [%s, 2, %s], p = pt {x = %s, y = 1.5}}" (int ()) (stored rng scope Real 1)
+          (int ()) (int ()) (int ())
+    | Matrix ->
+        sprintf "[[%s, %s], [%s, 4], [5, %s]]" (int ()) (int ()) (int ()) (int ())
+    | Int | Real | Bool | Int16 ->
+        invalid_arg "aggregate"
+  in
+  let k = Random.State.float rng 1.0 in
+  if depth > 0 && k < 0.25 then
+    let then_ = aggregate rng scope t (depth - 1) in
+    sprintf "(if %s then %s else %s)" (exp rng scope Bool 2) then_ (aggregate rng scope t (depth - 1))
+  else if k < 0.7 then Option.value ~default:(literal ()) (findVariable rng scope t)
+  else literal ()
+
 let assignment rng scope =
+  let assignWhole t place = sprintf "%s = %s;" place (aggregate rng scope t 1) in
   let assign t place = sprintf "%s = %s;" place (stored rng scope t 3) in
   match pick rng (scalars @ [Array; Array; Record; Record; Matrix]) with
   | (Int | Real | Bool | Int16) as t ->
-      Option.map (assign t) (findVariable ~access:Parts rng scope t)
+      Option.map (assign t) (findVariable ~access:Changeable rng scope t)
   | Array ->
       let to_element a = assign Int (sprintf "%s[%d]" a (between rng 0 3)) in
-      let from_variable a = Option.map (sprintf "%s = %s;" a) (findVariable rng scope Array) in
-      if chance rng 0.3 then Option.bind (findVariable ~access:Whole rng scope Array) from_variable
-      else Option.map to_element (findVariable ~access:Parts rng scope Array)
+      if chance rng 0.3 then Option.map (assignWhole Array) (findVariable ~access:Changeable rng scope Array)
+      else Option.map to_element (findVariable ~access:Changeable rng scope Array)
+  | (Record | Matrix) as t when chance rng 0.3 ->
+      Option.map (assignWhole t) (findVariable ~access:Changeable rng scope t)
   | Record ->
       let t, member = pick rng [(Int, "a"); (Int, "p.x"); (Real, "b"); (Int, "v[1]")] in
-      Option.map (fun r -> assign t (r ^ "." ^ member)) (findVariable ~access:Parts rng scope Record)
+      Option.map (fun r -> assign t (r ^ "." ^ member)) (findVariable ~access:Changeable rng scope Record)
   | Matrix ->
       let place m = sprintf "%s[%d][%d]" m (between rng 0 2) (between rng 0 1) in
-      Option.map (fun m -> assign Int (place m)) (findVariable ~access:Parts rng scope Matrix)
+      Option.map (fun m -> assign Int (place m)) (findVariable ~access:Changeable rng scope Matrix)
 
 (* Reads the same elements before and after the call, which can change them *)
 let callAlone rng scope =
@@ -318,7 +337,7 @@ and statement rng scope depth ~returns =
     (scope, [sprintf "_ = %s;" called; sprintf "val %s : int = %s;" name (limited Int called)])
   else if k < 0.15 then
     let increment name = sprintf "%s = (%s + 1) %% %s;" name name (pick rng ["64"; "20"; "100"]) in
-    (scope, Option.to_list (Option.map increment (findVariable ~access:Parts rng scope Int)))
+    (scope, Option.to_list (Option.map increment (findVariable ~access:Changeable rng scope Int)))
   else if k < 0.4 then declaration rng scope (pick rng (scalars @ [Array; Record; Matrix]))
   else if k < 0.75 || depth = 0 then
     if returns && chance rng 0.05 then (scope, [sprintf "return %s;" (stored rng scope Int 2)])
@@ -363,9 +382,7 @@ let memory rng scope =
 let exactFunction rng callees i =
   let any = [Int; Real; Bool; Int16; Array; Record; Matrix] in
   let params = if i mod 2 = 1 then [Int; Int] else List.init (between rng 1 3) (fun _ -> pick rng any) in
-  let variables =
-    List.mapi (fun i t -> {name= sprintf "a%d_" i; t; access= (if isScalar t then Whole else Parts)}) params
-  in
+  let variables = List.mapi (fun i t -> {name= sprintf "a%d_" i; t; access= Changeable}) params in
   let scope, mem = memory rng {variables; callees; next= 0; seen= []} in
   let scope, body = block rng scope 2 ~returns:true in
   let fn = sprintf "f%d" i in

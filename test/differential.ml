@@ -476,6 +476,19 @@ let operators =
       (onInts ["argument"; "chained"; "operand"; "element"; "tuple_element"; "tuple_branches"; "tuple_argument"])
     (* The functions return 1 when their result is correct. The interpreter runs the same passes as the
      generators, so comparing with it does not find the errors of the passes. *)
+  ; program ~expected:"1" "assigned_arguments.vult"
+      (onInts
+         [ "array_variable"
+         ; "record_variable"
+         ; "nested_record"
+         ; "nested_array"
+         ; "swapped"
+         ; "rotated"
+         ; "chosen"
+         ; "from_tuple"
+         ; "array_of_records"
+         ; "kept_value" ] )
+  ; program ~expected:"1" "hidden_arguments.vult" (onInts ["hidden"])
   ; program ~expected:"1" "evaluation_order.vult"
       (onInts
          [ "selected_record"
@@ -588,4 +601,8 @@ let selfChecking (files : (string * int) list) =
 
 (* {2 Known bugs} *)
 
-let known_bugs : known_bug list = []
+let known_bugs : known_bug list =
+  [ { backends= [Java; Zig]
+    ; program= "hidden_arguments"
+    ; scope= Program
+    ; bug= "a local variable cannot have the name of an argument" } ]

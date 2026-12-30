@@ -20,6 +20,7 @@
   Interpreter
   Constants
   Copies
+  Assigned_arguments
   Constness
   Effects
   Evaluation_order

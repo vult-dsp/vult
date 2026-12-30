@@ -2036,6 +2036,7 @@ let stages (args : Util.Args.args) : (string * necessity * (prog -> prog)) list 
   ; ("apply2", Required, applyPasses args)
   ; ("sort", Required, Sort.run args)
   ; ("dce", Optional, DeadCodeElimination.run args)
+  ; ("arguments", Required, Assigned_arguments.run args)
   ; ("copies", Required, Copies.run)
   ; ("const", Required, Constness.run) ]
 

@@ -1,0 +1,81 @@
+// Assigning a whole array or record to an argument changes the variable of the caller.
+// Each function returns 1 when the result is correct.
+
+type point { val x : int; val y : int; }
+type line { val a : point; val b : point; }
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+fun set_array(a : array(int, 2), b : array(int, 2)) { a = b; a[0] = a[0] + 5; }
+fun array_variable(x : int, y : int) : int {
+  val a = [0, 0]; val b = [x, y];
+  set_array(a, b);
+  return same(a[0] * 100 + a[1] * 10 + b[0], (x + 5) * 100 + y * 10 + x);
+}
+
+fun set_record(p : point, q : point) { p = q; p.x = p.x + 5; }
+fun record_variable(x : int, y : int) : int {
+  mem p : point; val q : point;
+  q.x = x; q.y = y;
+  set_record(p, q);
+  return same(p.x * 100 + p.y * 10 + q.x, (x + 5) * 100 + y * 10 + x);
+}
+
+fun set_line(l : line, p : point) { l = line {a = p, b = p}; l.a.x = l.a.x + 1; }
+fun nested_record(x : int, y : int) : int {
+  val l : line; val p : point;
+  p.x = x; p.y = y;
+  set_line(l, p);
+  return same(l.a.x * 1000 + l.b.x * 100 + p.x * 10 + l.b.y, (x + 1) * 1000 + x * 110 + y);
+}
+
+fun set_matrix(m : array(array(int, 2), 2), n : array(array(int, 2), 2)) { m = n; m[1][0] = m[1][0] + 1; }
+fun nested_array(x : int, y : int) : int {
+  val m : array(array(int, 2), 2); val n = [[1, 2], [x, y]];
+  set_matrix(m, n);
+  return same(m[1][0] * 100 + n[1][0] * 10 + m[0][1], (x + 1) * 100 + x * 10 + 2);
+}
+
+fun swap(a : array(int, 2), b : array(int, 2)) { a, b = b, a; }
+fun swapped(x : int, y : int) : int {
+  val a = [x, 2]; val b = [y, 4];
+  swap(a, b);
+  return same(a[0] * 1000 + a[1] * 100 + b[0] * 10 + b[1], y * 1000 + 400 + x * 10 + 2);
+}
+
+fun rotate(a : array(int, 2)) { a = [a[1], a[0]]; }
+fun rotated(x : int, y : int) : int {
+  val a = [x, y];
+  rotate(a);
+  return same(a[0] * 10 + a[1], y * 10 + x);
+}
+
+fun choose(a : array(int, 2), b : array(int, 2), c : bool) : int { a = if c then b else [5, 6]; return a[0]; }
+fun chosen(x : int, y : int) : int {
+  val a = [0, 0]; val b = [x, y];
+  val r = choose(a, b, x > y);
+  return same(r * 100 + a[0] * 10 + a[1], if x > y then x * 110 + y else 556);
+}
+
+fun both(b : array(int, 2)) { return b, 3; }
+fun set_first(a : array(int, 2), b : array(int, 2)) : int { val n; a, n = both(b); a[0] = a[0] + 1; return n; }
+fun from_tuple(x : int, y : int) : int {
+  val a = [0, 0]; val b = [x, y];
+  val n = set_first(a, b);
+  return same(a[0] * 100 + b[0] * 10 + n + a[1], (x + 1) * 100 + x * 10 + 3 + y);
+}
+
+fun set_element(a : array(point, 2), p : point) { val q = [p, p]; a = q; q[1].x = 0; a[0].y = 9; }
+fun array_of_records(x : int, y : int) : int {
+  val a : array(point, 2); val p : point;
+  p.x = x; p.y = y;
+  set_element(a, p);
+  return same(a[1].x * 1000 + a[0].y * 100 + a[1].y * 10 + p.y, x * 1000 + 900 + y * 11);
+}
+
+fun set_twice(a : array(int, 2), b : array(int, 2)) { val old = a; a = b; b = old; }
+fun kept_value(x : int, y : int) : int {
+  val a = [x, 1]; val b = [y, 2];
+  set_twice(a, b);
+  return same(a[0] * 1000 + a[1] * 100 + b[0] * 10 + b[1], y * 1000 + 200 + x * 10 + 1);
+}

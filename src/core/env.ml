@@ -857,9 +857,19 @@ let isUnused (local : local) : bool =
   | LoopCounter _ ->
       local.reads <= loop_counter_generated_reads
 
-let unusedWarning (local : local) : Error.warning option =
+(* Whether the variable is an argument whose assignment changes the variable of the caller *)
+let changesCaller (env : env) (local : local) : bool =
+  match (local.declaration, (Subst.walk env.subst local.var.t).tx) with
+  | Argument, TEComposed ("array", _) ->
+      local.assigned
+  | Argument, TEId path ->
+      local.assigned && not (CCList.mem ~eq:String.equal path.id ["int"; "int16"; "real"; "fix16"; "bool"; "string"])
+  | (Argument | Variable _ | LoopCounter _), _ ->
+      false
+
+let unusedWarning (env : env) (local : local) : Error.warning option =
   let report what name =
-    if isUnused local && not (String.starts_with ~prefix:"_" name) then
+    if isUnused local && (not (changesCaller env local)) && not (String.starts_with ~prefix:"_" name) then
       let msg = Printf.sprintf "The %s '%s' is never used" what name in
       let unused_name = "_" ^ name in
       (* Renaming only the declaration would break the assignments *)
@@ -879,7 +889,7 @@ let unusedWarning (local : local) : Error.warning option =
 let addWarnings (env : env) (warnings : Error.warning list) : env = {env with warnings= warnings @ env.warnings}
 
 let addUnusedWarnings (env : env) (scope : local Map.t) : env =
-  addWarnings env (Map.fold (fun _ local acc -> Option.to_list (unusedWarning local) @ acc) [] scope)
+  addWarnings env (Map.fold (fun _ local acc -> Option.to_list (unusedWarning env local) @ acc) [] scope)
 
 (* Runs [body] with a new innermost scope for the local variables of the current function. The
    scope is removed afterwards, which keeps the reads counted in the enclosing scopes. *)

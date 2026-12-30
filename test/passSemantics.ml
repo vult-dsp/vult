@@ -193,14 +193,7 @@ type known_bug = {title: string; source: string; expression: string}
 (* The programs with a wrong result that is not fixed yet. The test fails when the bug is gone, so that the
    list stays accurate. *)
 let known_bugs =
-  [ { title= "assigned_argument"
-    ; source=
-        {|
-fun change(a : array(int, 2)) { a = a; a[0] = 5; }
-fun test() : int { val a : array(int, 2); change(a); return a[0]; }
-|}
-    ; expression= "Known.test()" }
-  ; { title= "saturated_sum"
+  [ { title= "saturated_sum"
     ; source= "fun test(a : int) : int { return int((int16(a) + int16(10000)) - int16(10000)); }"
     ; expression= "Known.test(30000)" } ]
 
