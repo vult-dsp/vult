@@ -122,6 +122,7 @@ let generateCode args (stmts, iprog, acc) =
     if args.tables && not args.check then Util.Profile.time "Generate Tables" (fun () -> Tables.create args iprog stmts)
     else stmts
   in
+  let acc = if args.dranges then acc @ [Message (Value_ranges.report stmts)] else acc in
   let acc = if args.dtables then acc @ [Prog (Pla.print (Prog.Print.print_prog stmts))] else acc in
   (* -check runs every stage that can report an error, but does not generate code *)
   if args.check then acc @ [CheckOk]

@@ -30,12 +30,14 @@ let splitValues (value : string) : string list =
       CCString.split_on_char ';' (String.sub rest 0 (String.length rest - 1)) |> List.map String.trim
 
 (* The calls are evaluated together, since most of the time is spent compiling the program *)
+let together (calls : string list) : string =
+  match calls with [call] -> call | _ -> "(" ^ String.concat ", " calls ^ ")"
+
 let evaluate (subject : subject) (calls : string list) (skip_passes : string list) : outcome =
-  let eval = match calls with [call] -> call | _ -> "(" ^ String.concat ", " calls ^ ")" in
   let args =
     { test_arguments with
       Args.files= [Code (subject.name, subject.code)]
-    ; eval= Some eval
+    ; eval= Some (together calls)
     ; includes= subject.includes
     ; skip_passes }
   in
@@ -54,6 +56,33 @@ let evaluate (subject : subject) (calls : string list) (skip_passes : string lis
       Error "The program gave no result"
   | exception ((Failure _ | Not_found | Invalid_argument _ | Stack_overflow) as e) ->
       Error ("The compiler failed: " ^ Printexc.to_string e)
+
+(* The program with all the numbers limited to the ranges that the compiler finds for them *)
+let limited (subject : subject) (functions : string list) (calls : string list) : outcome =
+  let args =
+    { test_arguments with
+      Args.files= [Code (subject.name, subject.code)]
+    ; includes= subject.includes
+    ; roots= functions
+    ; skip_passes= ["dce"] }
+  in
+  let run () =
+    let parsed, _ = Driver.Loader.loadFiles args args.files in
+    let env, stmts = Core.Typechecking.typecheck_and_elaborate args parsed in
+    let env, prog = Core.Toprog.convert args env stmts in
+    let prog = Core.Value_ranges.limit (Core.Passes.run args prog) in
+    let iprog = Driver.Cli.compileForInterpreter args prog in
+    splitValues
+      (Core.Interpreter.printDvalue
+         (Core.Interpreter.evaluateMainExpression {args with roots= []} env iprog (together calls)) )
+  in
+  match run () with
+  | values ->
+      Ok values
+  | exception Error.Errors errors ->
+      Error (Error.reportErrors errors)
+  | exception Core.Interpreter.Runtime_error msg ->
+      Error msg
 
 let optimized subject calls = evaluate subject calls []
 
@@ -180,11 +209,102 @@ let randomBatch (batch : int) context =
   in
   List.iter checkSeed (List.init count (fun i -> first + i))
 
-let checkFile (p : Differential.program) _ =
+let subjectOfFile (p : Differential.program) : subject * string list =
   let file = Filename.concat Differential.test_directory p.file in
   let subject = {name= file; code= Differential.readAll file; includes= Differential.includes} in
-  let calls = List.map (fun c -> Differential.moduleName file ^ "." ^ Differential.showCall c) p.calls in
+  (subject, List.map (fun c -> Differential.moduleName file ^ "." ^ Differential.showCall c) p.calls)
+
+let checkFile (p : Differential.program) _ =
+  let subject, calls = subjectOfFile p in
   expectCorrect (check ~reduces:false subject calls)
+
+(* {1 Ranges} *)
+
+(* The ranges have all the values of the program when limiting the values to them changes nothing *)
+let checkRanges (subject : subject) (calls : string list) : unit =
+  let functionOf call = String.trim (List.hd (CCString.split_on_char '(' call)) in
+  let expected = optimized subject calls in
+  let got = limited subject (List.sort_uniq String.compare (List.map functionOf calls)) calls in
+  if not (same expected got) then
+    assert_failure
+      (Printf.sprintf "The ranges of %s do not have all the values\nexpected: %s\nlimited: %s\n\n%s" subject.name
+         (showOutcome expected) (showOutcome got) subject.code )
+
+let randomRanges (batch : int) context =
+  let count = programs context in
+  let first = (seed context * 1_000_000) + 500_000 + (batch * count) in
+  let checkSeed seed =
+    let subject, calls = randomSubject seed in
+    checkRanges subject calls
+  in
+  List.iter checkSeed (List.init count (fun i -> first + i))
+
+let fileRanges (p : Differential.program) _ =
+  let subject, calls = subjectOfFile p in
+  checkRanges subject calls
+
+(* The random programs run in the interpreter, which does not have the reals of 32 bits, the numbers that are not valid,
+   nor the functions of the host. Each of these checks was once reported as valid by mistake, except the last ones. *)
+type range_case = {check: string; verdict: string; fixed: bool; code: string}
+
+let range_cases =
+  let case ?(verdict = "no") ?(fixed = false) check code = {check; verdict; fixed; code} in
+  let record = "type rec { val x : real; val n : int; }\n" in
+  let change = record ^ "fun change(r : rec) : bool { r.x = 100.0; r.n = 100; return true; }\n" in
+  [ case "a[r.n]"
+      ( change
+      ^ "fun test(r : rec, c : bool) : int { val a : array(int, 4); r.n = 1; if (c || change(r)) { return a[r.n]; } \
+         return 0; }" )
+  ; case "a[r.n]"
+      ( change
+      ^ "fun test(r : rec) : int { val a : array(int, 4); r.n = 1; if (r.n < 4 && change(r)) { return a[r.n]; } return \
+         0; }" )
+  ; case "clip((x * x), 0, 2147483647)" "fun test(x : int) : int { return clip(x * x, 0, 2147483647); }"
+  ; case "clip(r.x, 0.0, 2.0)"
+      (record ^ "fun test(r : rec, a : array(rec, 2)) : real { r.x = 1.0; a[0].x = 50.0; return clip(r.x, 0.0, 2.0); }")
+  ; case "clip(y, 0.0, 2.0)"
+      ( record
+      ^ "fun test(r : rec, a : array(rec, 2)) : real { r.x = 70.0; val y = a[0].x; r.x = 1.0; return clip(y, 0.0, \
+         2.0); }" )
+  ; case "clip(y, 100, 200)"
+      "fun test(x : int) : int { val y = 1; val z = 0; if (x > 0) { val y = 100; z = z + y; } else { val y = 200; z = \
+       z + y; } return clip(y, 100, 200) + z; }"
+  ; case ~verdict:"without NaN" "clip(m, 0.0, 1.0)"
+      "fun test(x : real, y : real) : real { val a = clip(x, 0.0, 1.0); val b = clip(y, 5.0, 6.0); val m = min(a, b); \
+       return clip(m, 0.0, 1.0); }"
+  ; case "clip(y, -3.0, -2.0)"
+      "fun test(x : real) : real { val a = clip(x, 0.0, 0.1); val y = a - 2.1; return clip(y, -3.0, -2.0); }"
+  ; case "clip(r.x, 0.0, 1.0)"
+      (record ^ "external ext() : rec \"ext\";\nfun test() : real { val r = ext(); return clip(r.x, 0.0, 1.0); }")
+  ; case "clip(r.x, 0.0, 1.0)" (record ^ "fun test(r : rec) : real { return clip(r.x, 0.0, 1.0); }")
+  ; case ~fixed:true "clip(sin(x), -1.001x, 1.001x)" "fun test(x : real) : real { return clip(sin(x), -1.001, 1.001); }"
+  ; case "max((1.0 / b), 0.0)" "fun test(i : int) : real { val b = -real(clip(i, -1, 0)); return max(1.0 / b, 0.0); }"
+  ; case ~verdict:"always" "clip(_ctx.phase, 0.0, 1.0)"
+      "fun test(x : real) : real { mem phase; phase = phase + clip(x, 0.0, 0.5); if (phase > 1.0) { phase = phase - \
+       1.0; } return clip(phase, 0.0, 1.0); }"
+  ; case ~verdict:"always" "_ctx.buffer[_ctx.pos]"
+      "fun test(x : real) : real { mem buffer : array(real, 16); mem pos; pos = (pos + 1) % 16; buffer[pos] = x; \
+       return buffer[pos]; }" ]
+
+let checkRangeCase ({check; verdict; fixed; code} : range_case) _ =
+  let args =
+    { test_arguments with
+      Args.files= [Code ("known.vult", code)]
+    ; roots= ["Known.test"]
+    ; dranges= true
+    ; real= (if fixed then Fixed else Float)
+    ; code= CppCode }
+  in
+  let lines = function Args.Message text -> CCString.lines text | _ -> [] in
+  let results = Driver.Cli.driver args in
+  let isCheck line = CCString.suffix ~suf:("  Known_test  " ^ check) line in
+  match List.filter isCheck (List.concat_map lines results) with
+  | [] ->
+      assert_failure ("The report does not have the check " ^ check)
+  | found ->
+      let isExpected line = CCString.prefix ~pre:(verdict ^ " ") line in
+      if not (List.for_all isExpected found) then
+        assert_failure (Printf.sprintf "'%s' was expected\n%s\n\n%s" verdict (String.concat "\n" found) code)
 
 (* {1 Known bugs} *)
 
@@ -209,5 +329,9 @@ let checkKnown ({title; source; expression} : known_bug) _ =
 let get (files : Differential.program list) =
   "pass_semantics"
   >::: List.map (fun (p : Differential.program) -> Filename.basename p.file >:: checkFile p) files
+       @ List.map (fun (p : Differential.program) -> "ranges_" ^ Filename.basename p.file >:: fileRanges p) files
+       @ List.init batches (fun i ->
+           Printf.sprintf "random_ranges_%d" (i + 1) >: test_case ~length:Long (randomRanges i) )
+       @ List.mapi (fun i case -> Printf.sprintf "ranges_case_%d" (i + 1) >:: checkRangeCase case) range_cases
        @ List.map (fun bug -> bug.title >:: checkKnown bug) known_bugs
        @ List.init batches (fun i -> Printf.sprintf "random_%d" (i + 1) >: test_case ~length:Long (randomBatch i))

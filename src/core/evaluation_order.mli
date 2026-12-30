@@ -37,4 +37,7 @@ val isSimpleValue : exp -> bool
 val isSimpleIf : exp -> bool
 (** Whether the if-expression stays as an expression in the generated code *)
 
+val foldMapChildren : ('a -> Prog.exp -> 'a * Prog.exp) -> 'a -> Prog.exp -> 'a * Prog.exp
+(** Visits the children of an expression in the order in which they are evaluated *)
+
 val run : prog -> prog

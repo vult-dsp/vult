@@ -62,6 +62,7 @@ type args =
   ; mutable stop_after: string option (* Stops the optimization passes after the given stage *)
   ; mutable skip_passes: string list (* The optional passes that are not run *)
   ; mutable verify: bool (* Checks that the program is well formed after every stage *)
+  ; mutable dranges: bool (* Reports the checks that are not necessary *)
   ; mutable dtables: bool (* Dumps the program after the generation of the tables *)
   ; mutable dcode: bool
   ; mutable eval: string option
@@ -106,6 +107,7 @@ let default_arguments : args =
   ; stop_after= None
   ; skip_passes= []
   ; verify= false
+  ; dranges= false
   ; dtables= false
   ; dcode= false
   ; code= NoCode
@@ -264,6 +266,10 @@ let flags result =
   ; { flag= "-verify"
     ; action= Arg.Unit (fun () -> result.verify <- true)
     ; comment= " Checks the program after every stage of the compiler, to find bugs in it (default: off)" }
+  ; { flag= "-dump-ranges"
+    ; action= Arg.Unit (fun () -> result.dranges <- true)
+    ; comment=
+        " Reports the clips, min, max, indices and divisors that are always valid. Use it with -root (default: off)" }
   ; { flag= "-dump-tables"
     ; action= Arg.Unit (fun () -> result.dtables <- true)
     ; comment= " Dumps the program after the generation of the tables (default: off)" }

@@ -34,7 +34,8 @@
   Returns
   Mistakes
   Verify
-  Ranges)
+  Ranges
+  Value_ranges)
  (libraries util pparser pla)
  (flags
   (:standard -w -30))
