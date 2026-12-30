@@ -116,7 +116,17 @@ let generateCode args (stmts, iprog, acc) =
   (* The tables that are created next use the runtime of the target, so this is the last check *)
   verify args "constants" stmts ;
   (* Before the tables are generated, so their lookups are built in the target's precision. *)
-  let stmts = if args.code = CppCode then stmts else Passes.fix16ToReal stmts in
+  let has_fixed =
+    match args.code with
+    | CppCode ->
+        true
+    (* The report of the ranges is about C++ when there is no target *)
+    | NoCode ->
+        args.dranges
+    | JSCode | LuaCode | JavaCode | JuliaCode | PythonCode | ZigCode ->
+        false
+  in
+  let stmts = if has_fixed then stmts else Passes.fix16ToReal stmts in
   (* The tables were checked after type checking; -check skips their (slow) evaluation *)
   let stmts =
     if args.tables && not args.check then Util.Profile.time "Generate Tables" (fun () -> Tables.create args iprog stmts)

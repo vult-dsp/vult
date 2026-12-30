@@ -275,6 +275,10 @@ let range_cases =
       (record ^ "external ext() : rec \"ext\";\nfun test() : real { val r = ext(); return clip(r.x, 0.0, 1.0); }")
   ; case "clip(r.x, 0.0, 1.0)" (record ^ "fun test(r : rec) : real { return clip(r.x, 0.0, 1.0); }")
   ; case ~fixed:true "clip(sin(x), -1.001x, 1.001x)" "fun test(x : real) : real { return clip(sin(x), -1.001, 1.001); }"
+  ; case ~fixed:true "a[int(min(y, 3.0x))]"
+      "fun test(x : real) : int { val a : array(int, 4); val y = -min(x, 0.0); return a[int(min(y, 3.0))]; }"
+  ; case ~fixed:true "a[int(min(y, 3.0x))]"
+      "fun test(x : real) : int { val a : array(int, 4); val y = ceil(max(x, 0.0)); return a[int(min(y, 3.0))]; }"
   ; case "max((1.0 / b), 0.0)" "fun test(i : int) : real { val b = -real(clip(i, -1, 0)); return max(1.0 / b, 0.0); }"
   ; case ~verdict:"always" "clip(_ctx.phase, 0.0, 1.0)"
       "fun test(x : real) : real { mem phase; phase = phase + clip(x, 0.0, 0.5); if (phase > 1.0) { phase = phase - \

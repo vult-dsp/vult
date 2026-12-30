@@ -64,6 +64,9 @@ let any_int : value = {low= min_int32; high= max_int32; nan= false}
 
 let any_real : value = {low= neg_infinity; high= infinity; nan= true}
 
+(* The largest fixed-point number *)
+let max_fix16 = 32768.0 -. (1.0 /. 65536.0)
+
 let anyOf (t : type_) : value =
   match t.t with
   | TInt ->
@@ -73,7 +76,7 @@ let anyOf (t : type_) : value =
   | TBool ->
       boolean
   | TFix16 ->
-      {low= -32768.0; high= 32768.0; nan= false}
+      {low= -32768.0; high= max_fix16; nan= false}
   | TReal | TVoid _ | TString | TArray _ | TList _ | TStruct _ | TTuple _ | TEmptyType ->
       any_real
 
@@ -222,12 +225,14 @@ let builtin (name : string) (from : type_ option) (t : type_) (args : value list
   | "abs", [a] ->
       let largest = Float.max (Float.abs a.low) (Float.abs a.high) in
       let smallest = if contains a 0.0 then 0.0 else Float.min (Float.abs a.low) (Float.abs a.high) in
-      (* The absolute value of the smallest integer does not fit *)
+      (* The absolute value of the smallest number does not fit: it saturates in fixed-point *)
+      let largest = match t.t with TFix16 -> Float.min largest max_fix16 | _ -> largest in
       if largest > (anyOf t).high then anyOf t else {low= smallest; high= largest; nan= a.nan}
   | "floor", [a] ->
       {a with low= Float.floor a.low; high= Float.floor a.high}
   | "ceil", [a] ->
-      {a with low= Float.ceil a.low; high= Float.ceil a.high}
+      let value = {a with low= Float.ceil a.low; high= Float.ceil a.high} in
+      if isWithin value (anyOf t) then value else anyOf t
   | ("sin" | "cos"), [a] ->
       unitary t ~nan:(a.nan || isUnbounded a)
   | "tanh", [a] ->
