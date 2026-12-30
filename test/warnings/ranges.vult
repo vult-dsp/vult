@@ -46,12 +46,6 @@ fun guarded(n : int) : int {
 }
 fun restart() : int { mem k; mem a : array(int, 4); k = 0; return a[0]; }
 and memory() : int { k = 9; _ = restart(); return a[k]; }
-fun shadowed() : int {
-   val a : array(int, 4);
-   val i = 1;
-   if (a[0] > 0) { val i = 9; _ = i; }
-   return a[i];
-}
 fun circular(x : int) : int {
    mem pos; mem data : array(int, 4);
    val next = pos + 1;

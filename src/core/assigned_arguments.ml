@@ -40,7 +40,7 @@ let isReference (t : type_) : bool =
   | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TTuple _ | TEmptyType ->
       false
 
-type env = {members: member list Map.t  (** of each type *); arguments: Set.t  (** not hidden by a local variable *)}
+type env = {members: member list Map.t  (** of each type *); arguments: Set.t}
 
 (* Computes the value before any element is changed, since it can use them: 'a = [a[1], a[0]]'. A variable does not
    need it, because each of its elements is only used for the same one of the argument, except in the lists, which are
@@ -109,7 +109,7 @@ let rec stmt (env : env) (next : int) (s : stmt) : int * stmt =
   | StmtDecl _ | StmtBind _ | StmtReturn _ ->
       (next, s)
   | StmtBlock stmts ->
-      let (_, next), stmts = CCList.fold_left_map blockStmt (env, next) stmts in
+      let next, stmts = CCList.fold_left_map (stmt env) next stmts in
       (next, {s with s= StmtBlock stmts})
   | StmtIf (cond, then_, else_) ->
       let next, then_ = stmt env next then_ in
@@ -134,15 +134,6 @@ and option (env : env) (next : int) (s : stmt option) : int * stmt option =
   | Some s ->
       let next, s = stmt env next s in
       (next, Some s)
-
-(* A variable hides the argument with the same name in the rest of the block *)
-and blockStmt ((env, next) : env * int) (s : stmt) : (env * int) * stmt =
-  let next, s' = stmt env next s in
-  match s.s with
-  | StmtDecl ({d= DId (name, _); _}, _) ->
-      (({env with arguments= Set.remove name env.arguments}, next), s')
-  | StmtBind _ | StmtReturn _ | StmtBlock _ | StmtIf _ | StmtWhile _ | StmtSwitch _ ->
-      ((env, next), s')
 
 let collectMembers (prog : prog) : member list Map.t =
   CCList.fold_left

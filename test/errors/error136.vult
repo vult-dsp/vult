@@ -1,0 +1,6 @@
+// A local variable cannot have the name of one of an enclosing block
+fun foo(b : int) : int {
+   val a = 1;
+   if (b > 0) { val a = b; b = a; }
+   return a + b;
+}

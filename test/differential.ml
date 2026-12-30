@@ -503,7 +503,6 @@ let operators =
          ; "list_of_records"
          ; "returned"
          ; "chosen" ] )
-  ; program ~expected:"1" "hidden_arguments.vult" (onInts ["hidden"])
   ; program ~expected:"1" "evaluation_order.vult"
       (onInts
          [ "selected_record"
@@ -621,8 +620,4 @@ let selfChecking (files : (string * int) list) =
 
 (* {2 Known bugs} *)
 
-let known_bugs : known_bug list =
-  [ { backends= [Java; Zig]
-    ; program= "hidden_arguments"
-    ; scope= Program
-    ; bug= "a local variable cannot have the name of an argument" } ]
+let known_bugs : known_bug list = []

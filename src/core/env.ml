@@ -642,9 +642,10 @@ let checkDuplicatedVal (scopes : scopes) (name : string) (loc : Loc.t) : unit =
       match Map.find name scope with
       | None ->
           ()
-      | Some {var= found; _} ->
+      | Some {var= found; declaration; _} ->
+          let what = match declaration with Argument -> "An argument" | Variable _ | LoopCounter _ -> "A variable" in
           Error.raiseError
-            ( "A variable with the name '" ^ found.name ^ "' has already been declared at "
+            ( what ^ " with the name '" ^ found.name ^ "' has already been declared at "
             ^ Loc.to_string_readable found.loc )
             loc )
     (allScopes scopes)
@@ -722,21 +723,18 @@ let addMemOrInst (f : f) (context : context) (name : string) (t : Typed.type_) (
       let env, var = redeclareMem env found value in
       setContextMembers env context (Map.add name var members)
 
-(* Helper: Add a val variable to the current local scope *)
+(* Helper: Add a val variable to the current local scope. It cannot have the name of an argument or of a variable of an
+   enclosing block. *)
 let addValVar (f : f) (context : context option) (name : string) (t : Typed.type_) (loc : Loc.t) (env : env) : env =
-  let report ({var= found; _} : local) _ =
-    Error.raiseError
-      ("A variable with the name '" ^ found.name ^ "' has already been declared at " ^ Loc.to_string_readable found.loc)
-      loc
-  in
   let () = checkBindingName "variable" name loc in
+  let () = checkDuplicatedVal f.scopes name loc in
   let () = checkDuplicatedMem env context name loc in
   let () = checkDuplicatedConstant env name loc in
   let declaration =
     match Map.find name env.loop_counters with Some written -> LoopCounter written | None -> Variable Uninitialized
   in
   let local = {var= {name; t; kind= Val; tags= []; loc}; declaration; reads= 0; assigned= false} in
-  let current = Map.update report name local f.scopes.current in
+  let current = Map.add name local f.scopes.current in
   setCurrentScopes env {f.scopes with current}
 
 let addVar (env : env) (name : string) (t : Typed.type_) (kind : local_kind) loc : env =

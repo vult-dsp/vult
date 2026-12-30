@@ -1,0 +1,4 @@
+A variable with the name 'a' has already been declared at line 3, columns 7-8
+   val a = 1;
+   if (b > 0) { val a = b; b = a; }
+                    ^

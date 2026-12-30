@@ -256,7 +256,9 @@ let errors_files =
   ; "error131.vult"
   ; "error132.vult"
   ; "error133.vult"
-  ; "error134.vult" ]
+  ; "error134.vult"
+  ; "error135.vult"
+  ; "error136.vult" ]
 
 let template_files =
   [ "sf_f.vult"
@@ -1670,7 +1672,9 @@ module VerifyTest = struct
   let get () =
     "verify"
     >::: [ "valid" >:: run [] (functionWith ~return:C.int_t [declare; C.sreturn (C.eadd x (C.eint 1))])
-         ; "nested_declaration" >:: run [] (functionWith [declare; C.sblock [declare]])
+         ; "nested_declaration"
+           >:: run ["The variable 'x' is already declared"] (functionWith [declare; C.sblock [declare]])
+         ; "separate_blocks" >:: run [] (functionWith [C.sblock [declare]; C.sblock [declare]])
          ; "return" >:: returned (functionWith ~return:C.real_t [C.sreturn (C.eint 1)])
          ; "undeclared"
            >:: run ["The variable 'x' is not declared"] (functionWith [C.sbind (C.lid "x" C.int_t) (C.eint 1)])

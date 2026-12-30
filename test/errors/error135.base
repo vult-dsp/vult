@@ -1,0 +1,4 @@
+An argument with the name 'a' has already been declared at line 2, columns 8-9
+fun foo(a : int, b : int) : int {
+   if (b > 0) { val a = b; b = a; }
+                    ^

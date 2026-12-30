@@ -1,0 +1,5 @@
+// A local variable cannot have the name of an argument
+fun foo(a : int, b : int) : int {
+   if (b > 0) { val a = b; b = a; }
+   return a + b;
+}

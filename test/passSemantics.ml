@@ -266,9 +266,6 @@ let range_cases =
       ( record
       ^ "fun test(r : rec, a : array(rec, 2)) : real { r.x = 70.0; val y = a[0].x; r.x = 1.0; return clip(y, 0.0, \
          2.0); }" )
-  ; case "clip(y, 100, 200)"
-      "fun test(x : int) : int { val y = 1; val z = 0; if (x > 0) { val y = 100; z = z + y; } else { val y = 200; z = \
-       z + y; } return clip(y, 100, 200) + z; }"
   ; case ~verdict:"without NaN" "clip(m, 0.0, 1.0)"
       "fun test(x : real, y : real) : real { val a = clip(x, 0.0, 1.0); val b = clip(y, 5.0, 6.0); val m = min(a, b); \
        return clip(m, 0.0, 1.0); }"

@@ -893,7 +893,7 @@ let rec stmt (context : context) (flow : flow) (s : stmt) : flow =
       let flow = publish flow (fun _ -> true) in
       {flow with variables= None}
   | Some _, StmtBlock stmts ->
-      block context flow stmts
+      CCList.fold_left (stmt context) flow stmts
   | Some _, StmtIf (cond, then_, else_) ->
       let flow, _ = eval context flow cond in
       let if_true, if_false = outcomes context flow cond in
@@ -912,19 +912,6 @@ let rec stmt (context : context) (flow : flow) (s : stmt) : flow =
       in
       let flow, joined = CCList.fold_left branch (flow, if Option.is_some default then None else start) bodies in
       {flow with variables= joined}
-
-(* A variable is forgotten at the end of its block, and the one that it hides has its value again *)
-and block (context : context) (flow : flow) (stmts : stmt list) : flow =
-  match stmts with
-  | [] ->
-      flow
-  | ({s= StmtDecl ({d= DId (name, _); _}, _); _} as s) :: rest ->
-      let hidden = Option.bind flow.variables (Map.find_opt name) in
-      let flow = forget (block context (stmt context flow s) rest) name in
-      let restore variables = match hidden with Some v -> Map.add name v variables | None -> variables in
-      {flow with variables= Option.map restore flow.variables}
-  | s :: rest ->
-      block context (stmt context flow s) rest
 
 and declare (context : context) (flow : flow) (name : string) (t : type_) (value : value) : flow =
   (* The members that are followed belong to another record *)

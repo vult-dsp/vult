@@ -44,11 +44,7 @@ type globals =
   ; aliases: string Map.t (* The type that each alias names *)
   ; untyped: Set.t (* The functions of the runtime and of the extensions, whose types are unknown *) }
 
-type scope =
-  { globals: globals
-  ; variables: type_ Map.t
-  ; block: Set.t (* The variables declared in the current block. A nested block can declare them again. *)
-  ; return: type_ }
+type scope = {globals: globals; variables: type_ Map.t; return: type_}
 
 let report (loc : Loc.t) (msg : string) (problems : problem list) : problem list = {msg; loc} :: problems
 
@@ -351,11 +347,11 @@ let rec stmt ((scope, problems) : scope * problem list) (s : stmt) : scope * pro
       in
       let problems = Option.fold ~none:problems ~some:checkValue value in
       let problems =
-        if Set.mem name scope.block then
+        if Map.mem name scope.variables then
           report loc (Printf.sprintf "The variable '%s' is already declared" name) problems
         else problems
       in
-      ({scope with variables= Map.add name t scope.variables; block= Set.add name scope.block}, problems)
+      ({scope with variables= Map.add name t scope.variables}, problems)
   (* The calls whose result is discarded are given the type void *)
   | StmtBind ({l= LWild; _}, {e= ECall {args; _}; t= {t= TVoid _; _}; _}) ->
       (scope, CCList.fold_left (exp scope) problems args)
@@ -368,7 +364,7 @@ let rec stmt ((scope, problems) : scope * problem list) (s : stmt) : scope * pro
       let problems = exp scope problems value in
       (scope, expect scope.globals s.loc (lazy "The returned value") ~expected:scope.return ~got:value.t problems)
   | StmtBlock stmts ->
-      (scope, snd (CCList.fold_left stmt ({scope with block= Set.empty}, problems) stmts))
+      (scope, snd (CCList.fold_left stmt (scope, problems) stmts))
   | StmtIf (cond, then_, else_) ->
       let problems = nested (condition problems cond) then_ in
       (scope, CCOption.fold nested problems else_)
@@ -400,7 +396,7 @@ let addDeclaration (globals : globals) (s : top_stmt) : globals =
       {globals with aliases= Map.add path alias_of globals.aliases}
 
 let topStmt (globals : globals) (problems : problem list) (s : top_stmt) : problem list =
-  let scope return = {globals; variables= Map.empty; block= Set.empty; return} in
+  let scope return = {globals; variables= Map.empty; return} in
   match s.top with
   | TopFunction (def, body) ->
       let addParam variables (param : param) = Map.add param.name param.t variables in
