@@ -1,0 +1,5 @@
+fun f(x : int) : int {
+   val i = 0;
+   iter (i, 3) { i = i + x; }
+   return i;
+}

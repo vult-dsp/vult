@@ -261,7 +261,7 @@ let rec print_exp (e : exp) =
       let x = print_exp x in
       {%pla|len(<#x#>)|}
   (* Each element needs its own array *)
-  | ECall {path= "initializeArray"; args= [({e= ECall {path= "initializeArray"; _}; _} as v); size]} ->
+  | ECall {path= "initializeArray"; args= [v; size]} when Common.isReference v.t ->
       let v = print_exp v in
       let size = print_exp size in
       {%pla|[<#v#> for _ in range(<#size#>)]|}
@@ -431,7 +431,8 @@ let rec default_value (t : type_) : string =
       "\"\""
   | TStruct {path; _} ->
       path ^ "()"
-  | TArray (size, elem_t) when isShared elem_t ->
+  (* Python evaluates the default value of an argument once, so every instance would share these *)
+  | TArray (size, elem_t) when Common.isReference elem_t ->
       Printf.sprintf "[%s for _ in range(%d)]" (default_value elem_t) size
   | TArray (size, elem_t) ->
       Printf.sprintf "[%s] * %d" (default_value elem_t) size
@@ -441,14 +442,6 @@ let rec default_value (t : type_) : string =
       "[]"
   | TVoid _ | TEmptyType ->
       "None"
-
-(* Python evaluates the default value of an argument once, so every instance would share these *)
-and isShared (t : type_) : bool =
-  match t.t with
-  | TStruct _ | TArray _ | TTuple _ | TList _ ->
-      true
-  | TInt | TInt16 | TReal | TFix16 | TBool | TString | TVoid _ | TEmptyType ->
-      false
 
 let print_top_stmt (args : Util.Args.args) (t : top_stmt) =
   match t.top with
@@ -467,7 +460,7 @@ let print_top_stmt (args : Util.Args.args) (t : top_stmt) =
       let init_params =
         CCList.map
           (fun (name, t, _, _) ->
-            let default = if isShared t then "None" else default_value t in
+            let default = if Common.isReference t then "None" else default_value t in
             {%pla|<#name#s>=<#default#s>|} )
           members
         |> Pla.join_sep Pla.commaspace
@@ -475,7 +468,7 @@ let print_top_stmt (args : Util.Args.args) (t : top_stmt) =
       let init_assignments =
         CCList.map
           (fun (name, t, _, _) ->
-            if isShared t then
+            if Common.isReference t then
               let default = default_value t in
               {%pla|        self.<#name#s> = <#default#s> if <#name#s> is None else <#name#s>|}
             else {%pla|        self.<#name#s> = <#name#s>|} )

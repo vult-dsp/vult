@@ -27,7 +27,7 @@ end
 
 function Array_instance_foo_type_alloc()
    i_0 = Int32(0)
-   temp_1 = nothing
+   temp_1 = [Array_instance_counter_type_alloc() for _ in 1:Int32(2)]
    _ctx = Array_instance_foo_type()
    while (i_0 < Int32(2))
       begin

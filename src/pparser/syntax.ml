@@ -1121,7 +1121,23 @@ module ReaplaceId = struct
         | _ ->
             (state, e) )
 
-  let mapper = {Mapper.default with exp}
+  (* The body of an 'iter' with a counter of the same name refers to that counter *)
+  let stmt_d_pre =
+    let replaceValue replacements (value : exp) : exp =
+      let mapper = {Mapper.default with exp} in
+      snd (Mapper.map_exp mapper (Mapper.makeContext replacements) (Mapper.makeState ()) value)
+    in
+    Some
+      (fun context state (s : stmt_d) ->
+        let replacements = Mapper.getContext context in
+        match s with
+        | SStmtIter ({id= name, _; value; _} as iter) when StringMap.mem name replacements ->
+            let s = SStmtIter {iter with value= replaceValue replacements value} in
+            (Mapper.setContext context (StringMap.remove name replacements), state, s)
+        | _ ->
+            (context, state, s) )
+
+  let mapper = {Mapper.default with exp; stmt_d_pre}
 
   let inExp (replacements : (string * string) list) (e : exp) =
     let context = Mapper.makeContext (StringMap.of_list replacements) in

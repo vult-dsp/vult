@@ -76,7 +76,7 @@ function SaveState_main_type_alloc()
    _ctx.p1 = SaveState_point_alloc()
    _ctx.p2 = SaveState_point_alloc()
    i_0 = Int32(0)
-   temp_1 = nothing
+   temp_1 = [SaveState_point_alloc() for _ in 1:Int32(3)]
    while (i_0 < Int32(3))
       begin
          @inbounds temp_1[i_0 + 1] = SaveState_point_alloc()

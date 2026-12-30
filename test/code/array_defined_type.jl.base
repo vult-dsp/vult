@@ -38,7 +38,7 @@ end
 
 function Array_defined_type_foo_type_alloc()
    i_0 = Int32(0)
-   temp_1 = nothing
+   temp_1 = [Array_defined_type_dot_alloc() for _ in 1:Int32(12)]
    _ctx = Array_defined_type_foo_type()
    while (i_0 < Int32(12))
       begin

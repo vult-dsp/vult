@@ -29,6 +29,9 @@ else
 end
 
 
+-- Core runtime functions
+function initializeArrayWith(f, n) local a = {} for i = 1, n do a[i] = f() end return a end
+
 function Array_return_foo3_type_alloc()
    local _ctx = {};
    _ctx.y = 0
@@ -125,7 +128,7 @@ end
 function Array_return_foo7(_ctx)
    local d = initializeArray(0, 4)
    _ctx.Array_return_foo7_ret_0 = d[1]
-   local s = {}
+   local s = initializeArrayWith(function() return Array_return_s1_alloc() end, 4)
    _ctx.Array_return_foo7_ret_1 = s[1]
    return 
 end

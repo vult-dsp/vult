@@ -405,6 +405,16 @@ static int fix_div(int x, int y) {
 |}
     ) ]
 
+(* Whether it is a list or an array of them *)
+let rec hasLists (t : type_) : bool =
+  match t.t with
+  | TList _ ->
+      true
+  | TArray (_, t) ->
+      hasLists t
+  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TStruct _ | TTuple _ | TEmptyType ->
+      false
+
 let isPrimitive (t : type_) =
   match t.t with
   | TInt | TInt16 | TReal | TBool | TFix16 ->
@@ -445,7 +455,7 @@ let runtime (stmts : prog) =
   in
   let uses_large_array = uses_array (fun size _ -> size >= 32) in
   let uses_object_array =
-    uses_array (fun size elem_t -> size >= 32 && not (isPrimitive elem_t))
+    uses_array (fun size elem_t -> hasLists elem_t || (size >= 32 && not (isPrimitive elem_t)))
     || Usage.existsExp
          (fun e ->
            match e.e with ECall {path= "initializeArray"; args= init :: _} -> not (isPrimitive init.t) | _ -> false )
@@ -608,7 +618,10 @@ let print_object_array (elem_t : type_) (size : int) (init : Pla.t) =
     | TArray (_, inner) ->
         let base, dims = split inner in
         (base, dims ^ "[]")
-    | _ ->
+    (* Java does not have arrays of a generic class *)
+    | TList _ ->
+        (Pla.string "java.util.ArrayList", "")
+    | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TStruct _ | TTuple _ | TEmptyType ->
         (print_type_ t, "")
   in
   let base, dims = split elem_t in
@@ -814,7 +827,8 @@ let rec getInitValue (t : type_) =
   | TArray (size, elem_t) ->
       let elem_init = getInitValue elem_t in
       let elem_type = print_type_ elem_t in
-      if size < 32 then
+      if hasLists elem_t then print_object_array elem_t size elem_init
+      else if size < 32 then
         let elems = CCList.init size (fun _ -> elem_init) |> Pla.join_sep Pla.comma in
         {%pla|new <#elem_type#>[]{<#elems#>}|}
       else if isPrimitive elem_t then {%pla|makeArray(<#size#i>, <#elem_init#>)|}

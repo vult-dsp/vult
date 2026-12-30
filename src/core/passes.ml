@@ -925,8 +925,11 @@ module Canonize = struct
 
   let exp =
     Mapper.make
-    @@ fun env state e ->
+    @@ fun env state (e : exp) ->
     match e with
+    (* The operations of int16 saturate, so the order of the operands changes the result *)
+    | {t= {t= TInt16; _}; _} ->
+        (state, e)
     (* do not modify string addition *)
     | {e= EOp (OpAdd, {t= {t= TString; _}; _}, _); _} ->
         (state, e)
@@ -993,6 +996,14 @@ module Simplify = struct
         discardable_value base
     | _ ->
         false
+
+  (* The value of an operation when it does not fit in the type *)
+  let fitInteger (t : type_) (n : int) : int =
+    match t.t with
+    | TInt16 ->
+        CCInt.max (-32768) (CCInt.min 32767 n)
+    | TInt | TVoid _ | TReal | TString | TBool | TFix16 | TArray _ | TList _ | TStruct _ | TTuple _ | TEmptyType ->
+        int32 n
 
   let evaluate_op t op e1 e2 =
     match (e1, e2) with
@@ -1065,18 +1076,20 @@ module Simplify = struct
     | {e= EInt n1; _}, {e= EInt n2; _} -> (
       match op with
       | OpAdd ->
-          Some {e= EInt (int32 (n1 + n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (fitInteger e1.t (n1 + n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpMul ->
-          Some {e= EInt (int32 (n1 * n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (fitInteger e1.t (n1 * n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpSub ->
-          Some {e= EInt (int32 (n1 - n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (fitInteger e1.t (n1 - n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpDiv when n2 <> 0 ->
-          Some {e= EInt (int32 (n1 / n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+          Some {e= EInt (fitInteger e1.t (n1 / n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpMod when n1 >= 0 && n2 > 0 ->
           Some {e= EInt (n1 mod n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpLsh when n2 >= 0 && n2 < 32 ->
           Some
-            {e= EInt (Int32.to_int (Int32.shift_left (Int32.of_int n1) n2)); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
+            { e= EInt (fitInteger e1.t (Int32.to_int (Int32.shift_left (Int32.of_int n1) n2)))
+            ; t= e1.t
+            ; loc= Util.Loc.merge e1.loc e2.loc }
       | OpRsh when n2 >= 0 && n2 < 32 ->
           Some {e= EInt (n1 asr n2); t= e1.t; loc= Util.Loc.merge e1.loc e2.loc}
       | OpBand ->
@@ -1104,6 +1117,26 @@ module Simplify = struct
     | _ ->
         None
 
+  (* Whether 'a op (b op c)' is always '(a op b) op c' *)
+  let isAssociative (op : operator) (t : type_) : bool =
+    match (op, t.t) with
+    | (OpAdd | OpMul), TInt16 ->
+        false
+    | (OpAdd | OpMul | OpBand | OpBor | OpBxor | OpLand | OpLor), _ ->
+        true
+    | (OpSub | OpDiv | OpMod | OpLsh | OpRsh | OpEq | OpNe | OpLt | OpLe | OpGt | OpGe), _ ->
+        false
+
+  (* Whether a literal made by regrouping others has a value in the generated code *)
+  let isRepresentable (env : env) (e : exp) : bool =
+    match (e.e, env.args.real) with
+    | EFixed n, _ | EReal n, Fixed ->
+        n >= -32768.0 && n < 32768.0
+    | EReal n, Float ->
+        n = 0.0 || (Float.abs n >= 1.1754944e-38 && Float.abs n <= 3.4028234e38)
+    | _ ->
+        true
+
   let evaluate (env : env) t op e1 e2 =
     let isInvalid (e : exp) =
       match (e.e, env.args.real) with
@@ -1118,8 +1151,16 @@ module Simplify = struct
 
   let exp =
     Mapper.make
-    @@ fun env state e ->
+    @@ fun env state (e : exp) ->
     let evaluate = evaluate env in
+    let regroup t op e1 e2 = CCOption.filter (isRepresentable env) (evaluate t op e1 e2) in
+    let fold (e : exp) =
+      match e.e with
+      | EOp (op, e1, e2) -> (
+        match evaluate e.t op e1 e2 with Some e -> (reapply state, e) | None -> (state, e) )
+      | _ ->
+          (state, e)
+    in
     match e with
     (* -(n) -> -n *)
     | {e= EUnOp (UOpNeg, ({e= EReal n; _} as e1)); _} ->
@@ -1127,7 +1168,7 @@ module Simplify = struct
     | {e= EUnOp (UOpNeg, ({e= EFixed n; _} as e1)); _} ->
         (reapply state, {e1 with e= EFixed (-.n)})
     | {e= EUnOp (UOpNeg, ({e= EInt n; _} as e1)); _} ->
-        (reapply state, {e1 with e= EInt (int32 (-n))})
+        (reapply state, {e1 with e= EInt (fitInteger e1.t (-n))})
     (* not (b) -> b' *)
     | {e= EUnOp (UOpNot, ({e= EBool b; _} as e1)); _} ->
         (reapply state, {e1 with e= EBool (not b)})
@@ -1141,18 +1182,19 @@ module Simplify = struct
           EOp
             ( OpMul
             , ({e= EReal _ | EInt _ | EFixed _; loc= loc1; _} as k1)
-            , {e= EOp (OpAdd, ({e= EReal _ | EInt _ | EFixed _; _} as k2), e); loc= loc2; _} )
-      ; _ } ->
-        let loc = Util.Loc.merge loc1 loc2 in
-        let e1 = {e= EOp (OpMul, k1, k2); loc; t= k1.t} in
-        let e2 = {e= EOp (OpMul, k1, e); loc; t= k1.t} in
-        (reapply state, {e with e= EOp (OpAdd, e1, e2)})
-    | {e= EOp (op1, e1, {e= EOp (op2, e2, e3); _}); _} when op1 = op2 -> (
-      match evaluate e.t op1 e1 e2 with Some en -> (reapply state, {e with e= EOp (op1, en, e3)}) | None -> (state, e) )
-    | {e= EOp (op, e1, e2); _} -> (
-      match evaluate e.t op e1 e2 with Some e -> (reapply state, e) | None -> (state, e) )
+            , {e= EOp (OpAdd, ({e= EReal _ | EInt _ | EFixed _; _} as k2), e2); loc= loc2; _} )
+      ; t= {t= TInt | TReal | TFix16; _}
+      ; _ } -> (
+      match regroup k1.t OpMul k1 k2 with
+      | Some product ->
+          let loc = Util.Loc.merge loc1 loc2 in
+          (reapply state, {e with e= EOp (OpAdd, product, {e= EOp (OpMul, k1, e2); loc; t= k1.t})})
+      | None ->
+          fold e )
+    | {e= EOp (op1, e1, {e= EOp (op2, e2, e3); _}); _} when op1 = op2 && isAssociative op1 e.t -> (
+      match regroup e.t op1 e1 e2 with Some en -> (reapply state, {e with e= EOp (op1, en, e3)}) | None -> (state, e) )
     | _ ->
-        (state, e)
+        fold e
 
   (* A bind that stores a value where it already is, or discards one that costs
      nothing. Indexed locations are excluded: an index can have effects. *)
@@ -1484,13 +1526,13 @@ module StrengthReduction = struct
     | {e= EOp (OpMul, {e= EInt -1; _}, e2); _} ->
         (reapply state, {e with e= EUnOp (UOpNeg, e2)})
     (* x % 1 -> 0 *)
-    | {e= EOp (OpMod, _, {e= EInt 1; _}); loc; _} ->
-        (reapply state, C.eint ~loc 0)
+    | {e= EOp (OpMod, _, {e= EInt 1; _}); _} ->
+        (reapply state, {e with e= EInt 0})
     (* NOTE: x % 2^n -> x & (2^n - 1) optimization removed because Lua 5.1/LuaJIT
        doesn't support native bitwise operators, and modulo works correctly *)
     (* 0 / x -> 0 *)
-    | {e= EOp (OpDiv, {e= EInt 0; _}, _); loc; _} ->
-        (reapply state, C.eint ~loc 0)
+    | {e= EOp (OpDiv, {e= EInt 0; _}, _); _} ->
+        (reapply state, {e with e= EInt 0})
     (* ========== FLOATING POINT ARITHMETIC OPTIMIZATIONS ========== *)
     (* x * 0.0 -> 0.0, x * 1.0 -> x *)
     | {e= EOp (OpMul, _, {e= EReal 0.0; _}); _} | {e= EOp (OpMul, {e= EReal 0.0; _}, _); _} ->
@@ -1611,7 +1653,7 @@ module StrengthReduction = struct
         (reapply state, e2)
     (* x ^ x -> 0 *)
     | {e= EOp (OpBxor, e1, e2); _} when Compare.exp e1 e2 = 0 && isSimpleValue e1 ->
-        (reapply state, C.eint ~loc:e.loc 0)
+        (reapply state, {e with e= EInt 0})
     (* x << 0 -> x, x >> 0 -> x *)
     | {e= EOp (OpLsh, e1, {e= EInt 0; _}); _} ->
         (reapply state, e1)
@@ -1628,8 +1670,8 @@ module StrengthReduction = struct
     | {e= EOp (OpBand, {e= EInt -1; _}, e2); _} ->
         (reapply state, e2)
     (* ========== NEGATION OPTIMIZATIONS ========== *)
-    (* -(-x) -> x *)
-    | {e= EUnOp (UOpNeg, {e= EUnOp (UOpNeg, x); _}); _} ->
+    (* -(-x) -> x. The first negation of an int16 can saturate. *)
+    | {e= EUnOp (UOpNeg, {e= EUnOp (UOpNeg, x); _}); t= {t= TInt | TReal | TFix16; _}; _} ->
         (reapply state, x)
     (* not(not(x)) -> x *)
     | {e= EUnOp (UOpNot, {e= EUnOp (UOpNot, x); _}); _} ->

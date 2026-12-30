@@ -265,7 +265,7 @@ let rec print_exp e =
       let x = print_exp x in
       {%pla|<#x#>.length|}
   (* Each element needs its own array *)
-  | ECall {path= "initializeArray"; args= [({e= ECall {path= "initializeArray"; _}; _} as v); size]} ->
+  | ECall {path= "initializeArray"; args= [v; size]} when Common.isReference v.t ->
       let v = print_exp v in
       let size = print_exp size in
       {%pla|Array.from({length: <#size#>}, () => <#v#>)|}

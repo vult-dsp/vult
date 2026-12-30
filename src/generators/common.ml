@@ -162,3 +162,11 @@ let splitByFile (stmts : top_stmt list) =
   |> Util.Maps.Map.to_list
   |> CCList.sort (fun (_, (a, _)) (_, (b, _)) -> compare a b)
   |> CCList.map (fun (file, (_, stmts)) -> (file, CCList.rev stmts))
+
+(* Whether the variables of this type are references, so each element of an array needs its own value *)
+let isReference (t : type_) : bool =
+  match t.t with
+  | TStruct _ | TArray _ | TTuple _ | TList _ ->
+      true
+  | TInt | TInt16 | TReal | TFix16 | TBool | TString | TVoid _ | TEmptyType ->
+      false

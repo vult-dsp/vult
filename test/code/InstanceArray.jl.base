@@ -37,7 +37,7 @@ end
 
 function InstanceArray_test1_type_alloc()
    i_0 = Int32(0)
-   temp_1 = nothing
+   temp_1 = [InstanceArray_counter_type_alloc() for _ in 1:Int32(4)]
    _ctx = InstanceArray_test1_type()
    while (i_0 < Int32(4))
       begin

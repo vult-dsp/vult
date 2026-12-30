@@ -1,3 +1,6 @@
+
+// Runtime functions
+this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };
 this.InstanceArray_counter_type_alloc = function () {
    var _ctx = {};
    _ctx.total = 0.0;
@@ -6,7 +9,7 @@ this.InstanceArray_counter_type_alloc = function () {
 
 this.InstanceArray_test1_type_alloc = function () {
    var i_0 = (0|0);
-   var temp_1 = [];
+   var temp_1 = Array.from({length: (4|0)}, () => this.InstanceArray_counter_type_alloc());
    var _ctx = {};
    while ((i_0 < (4|0))) {
       {

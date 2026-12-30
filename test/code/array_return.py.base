@@ -130,7 +130,7 @@ def Array_return_foo6(_ctx):
 def Array_return_foo7(_ctx):
    d = initializeArray(0, 4)
    _ctx.Array_return_foo7_ret_0 = d[0]
-   s = [None] * 4
+   s = [Array_return_s1_alloc() for _ in range(4)]
    _ctx.Array_return_foo7_ret_1 = s[0]
    return None
 

@@ -1,0 +1,7 @@
+// The product of the constants does not fit in 32 bits
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+fun number(x : int) : int { return if abs(x) > 2000000000 then 3 else 2; }
+fun large_factors(x : int, y : int) : int {
+  val r = 1.0e30 * (1.0e30 * (real(number(x)) * 1.0e-30));
+  return same((if r > 1.0e30 && r < 4.0e30 then 1 else 0) + y, 1 + y);
+}

@@ -1,0 +1,28 @@
+// The operations that cannot be regrouped. The functions return 1 when their result is correct.
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+// The operations of int16 saturate
+fun saturated_sum(x : int, y : int) : int {
+  val a = int16(30000 + (abs(x) % 100));
+  return same(int((a + int16(10000)) - int16(10000)) + y, 22767 + y);
+}
+fun saturated_product(x : int, y : int) : int {
+  val a = int16(100 + (abs(x) % 100));
+  return same(int((a * int16(400)) * int16(0 - 1) + int16(5)) + y, 0 - 32762 + y);
+}
+fun saturated_negation(x : int, y : int) : int {
+  val a = int16(-32768 - abs(x));
+  return same(int(-(-a)) + int(int16(-1) - a) + y, y);
+}
+fun saturated_factor(x : int, y : int) : int {
+  val a = int16(-20000 - (abs(x) % 100));
+  val b = int16(2) * (int16(20000) + a);
+  return same(int(b) + y, 0 - 2 * (abs(x) % 100) + y);
+}
+
+fun number(x : int) : int { return if abs(x) > 2000000000 then 3 else 2; }
+fun divisions(x : int, y : int) : int { return same(8 / (4 / number(x)) + y, 4 + y); }
+fun modulos(x : int, y : int) : int { return same(17 % (7 % (number(x) + 2)) + y, 2 + y); }
+fun shifts(x : int, y : int) : int { return same((1 << (2 << number(x))) + (64 >> (4 >> number(x))) + y, 288 + y); }
+fun real_divisions(x : int, y : int) : int { return same(int(8.0 / (4.0 / real(number(x)))) + y, 4 + y); }

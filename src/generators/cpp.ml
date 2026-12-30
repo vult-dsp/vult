@@ -327,6 +327,12 @@ and print_exp state (prec : operator option) (e : exp) =
       let e2 = print_exp state None e2 in
       let op = operator op in
       {%pla|(<#e1#> <#op#> <#e2#>)|}
+  (* The two literals were not joined because the result does not fit *)
+  | EOp (op, ({e= EReal _; _} as e1), ({e= EOp (op2, {e= EReal _; _}, _); _} as e2)) when op = op2 ->
+      let se1 = print_exp state None e1 in
+      let se2 = print_exp state None e2 in
+      let op = operator op in
+      if parenthesize prec (Some op2) then {%pla|(<#se1#> <#op#> (<#se2#>))|} else {%pla|<#se1#> <#op#> (<#se2#>)|}
   | EOp (op, e1, e2) ->
       let inner = Some op in
       let se1 = print_exp state inner e1 in

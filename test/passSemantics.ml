@@ -309,10 +309,7 @@ type known_bug = {title: string; source: string; expression: string}
 
 (* The programs with a wrong result that is not fixed yet. The test fails when the bug is gone, so that the
    list stays accurate. *)
-let known_bugs =
-  [ { title= "saturated_sum"
-    ; source= "fun test(a : int) : int { return int((int16(a) + int16(10000)) - int16(10000)); }"
-    ; expression= "Known.test(30000)" } ]
+let known_bugs : known_bug list = []
 
 let checkKnown ({title; source; expression} : known_bug) _ =
   match check ~reduces:false {name= "known.vult"; code= source; includes= []} [expression] with

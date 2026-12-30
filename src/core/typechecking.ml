@@ -978,6 +978,7 @@ and lexp (env : env) (e : Syntax.lexp) : env * lexp =
       let env, t = Env.fresh env (C.noreturn loc) in
       (env, {l= LWild; t; loc})
   | {l= SLId name; loc} ->
+      let () = Env.checkAssigned env name loc in
       let var = Env.lookVar env name loc in
       let t = var.t in
       let env, e =

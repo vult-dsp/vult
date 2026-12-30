@@ -150,6 +150,11 @@ let rec print_exp e =
     | "int16_to_float", [arg] ->
         let arg = print_exp arg in
         {%pla|Float32(<#arg#>)|}
+    (* Each element needs its own value *)
+    | "initializeArray", [value; size] when Common.isReference value.t ->
+        let value = print_exp value in
+        let size = print_exp size in
+        {%pla|[<#value#> for _ in 1:<#size#>]|}
     | "initializeArray", [value; size] ->
         let value = print_exp value in
         let size = print_exp size in

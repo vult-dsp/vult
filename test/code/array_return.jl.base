@@ -155,7 +155,7 @@ end
 function Array_return_foo7(_ctx)
    d = fill(Int32(0), Int32(4))
    _ctx.Array_return_foo7_ret_0 = @inbounds d[1]
-   s = nothing
+   s = [Array_return_s1_alloc() for _ in 1:Int32(4)]
    _ctx.Array_return_foo7_ret_1 = @inbounds s[1]
    return 
 end

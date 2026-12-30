@@ -1,0 +1,7 @@
+fun lists(x : int, y : int) : int {
+  val a : array(list(int), 2);
+  list_append(a[0], x);
+  list_append(a[1], y);
+  list_append(a[1], x);
+  return if list_size(a[0]) == 1 && list_size(a[1]) == 2 && list_get(a[1], 0) == y then 1 else 0;
+}

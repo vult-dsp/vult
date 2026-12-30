@@ -1,0 +1,20 @@
+// The counters of the 'iter' loops can have the name of other variables. The functions return 1 when they are correct.
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+fun nested(x : int, y : int) : int {
+  val t = 0;
+  iter (i, 3) { iter (i, 2) { t = t + i + x; } }
+  return same(t + y, 3 + 6 * x + y);
+}
+fun outer_after_inner(x : int, y : int) : int {
+  val t = 0;
+  iter (i, 3) { iter (i, i + 1) { t = t + 10 * i; } t = t + i; }
+  return same(t + x + y, 43 + x + y);
+}
+fun outer_variable(x : int, y : int) : int {
+  val i = x;
+  val t = 0;
+  iter (i, 3) { t = t + i; }
+  return same(t + i + y, 3 + x + y);
+}

@@ -80,7 +80,8 @@ let literal rng t =
   | Bool ->
       pick rng ["true"; "false"]
   | Int16 ->
-      sprintf "int16(%d)" (between rng (-300) 300)
+      if chance rng 0.2 then sprintf "int16(%s)" (pick rng ["32767"; "-32768"; "20000"; "-20000"])
+      else sprintf "int16(%d)" (between rng (-300) 300)
   | Array | Record | Matrix ->
       invalid_arg "literal"
 
@@ -126,6 +127,9 @@ and newExp rng scope t depth =
             ; (fun () -> sprintf "(%s * %s)" (same ()) (pick rng ["8"; "2"; "0"; "1"; "-1"; "-4"]))
             ; (fun () ->
                 sprintf "(%s %s %s)" (same ()) (pick rng ["/"; "%"]) (pick rng ["3"; "7"; "-4"; "8"; "2"; "1"; "64"]) )
+            ; (fun () ->
+                let positive = sprintf "((%s & 3) + 1)" (same ()) in
+                sprintf "(%d %s (9 / %s))" (between rng 10 40) (pick rng ["/"; "%"]) positive )
             ; (fun () -> sprintf "((%s + 1) %% %s)" (same ()) (pick rng ["64"; "20"; "4"]))
             ; (fun () -> sprintf "(%s << (%s & 3))" (same ()) (same ()))
             ; (fun () -> sprintf "(%s >> %s)" (same ()) (pick rng ["1"; "2"; "31"]))
@@ -161,7 +165,10 @@ and newExp rng scope t depth =
           ; (fun () -> sprintf "bool(%s)" (sub (pick rng [Int; Real]))) ]
       | Int16 ->
           common
-          @ [ (fun () -> op ["+"; "-"])
+          @ [ (fun () -> op ["+"; "-"; "*"])
+            ; (fun () ->
+                sprintf "(%s %s %s %s %s)" (same ()) (pick rng ["+"; "-"]) (same ()) (pick rng ["+"; "-"]) (same ()) )
+            ; (fun () -> sprintf "int16(%s)" (sub Int))
             ; (fun () -> sprintf "(%s * int16(%s))" (same ()) (pick rng ["3"; "-2"; "1"; "0"; "-1"]))
             ; (fun () -> sprintf "(%s %s int16(%s))" (same ()) (pick rng ["/"; "%"]) (pick rng ["3"; "-7"; "8"]))
             ; (fun () -> sprintf "int16(%s %% 300)" (sub Int))

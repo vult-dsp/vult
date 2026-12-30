@@ -1,3 +1,6 @@
+
+// Runtime functions
+this.initializeArray = function(v, size){ var a = new Array(size); for(var i=0;i<size;i++) a[i]=v; return a; };
 this.SaveState_counter_type_alloc = function () {
    var _ctx = {};
    _ctx.count = (0|0);
@@ -29,7 +32,7 @@ this.SaveState_main_type_alloc = function () {
    _ctx.p1 = this.SaveState_point_alloc();
    _ctx.p2 = this.SaveState_point_alloc();
    var i_0 = (0|0);
-   var temp_1 = [];
+   var temp_1 = Array.from({length: (3|0)}, () => this.SaveState_point_alloc());
    while ((i_0 < (3|0))) {
       {
          temp_1[i_0] = this.SaveState_point_alloc();

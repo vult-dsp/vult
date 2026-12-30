@@ -503,6 +503,21 @@ let operators =
          ; "list_of_records"
          ; "returned"
          ; "chosen" ] )
+  ; program ~expected:"1" "iter_counters.vult" (onInts ["nested"; "outer_after_inner"; "outer_variable"])
+  ; program ~expected:"1" "array_elements.vult" (onInts ["records"; "arrays_of_records"; "many_records"])
+  ; program ~expected:"1" "array_of_lists.vult" ~skip:[(Zig, "lists are not supported")] (onInts ["lists"])
+  ; program ~expected:"1" "assigned_parts.vult" (onInts ["member"; "element"; "whole"])
+  ; program ~expected:"1" "large_factors.vult" ~skip:[(CppFixed, "the numbers do not fit")] (onInts ["large_factors"])
+  ; program ~expected:"1" "operation_order.vult"
+      (onInts
+         [ "saturated_sum"
+         ; "saturated_product"
+         ; "saturated_negation"
+         ; "saturated_factor"
+         ; "divisions"
+         ; "modulos"
+         ; "shifts"
+         ; "real_divisions" ] )
   ; program ~expected:"1" "evaluation_order.vult"
       (onInts
          [ "selected_record"

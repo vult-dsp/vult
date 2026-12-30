@@ -1,0 +1,4 @@
+A variable with the name 'i' has already been declared at line 3, columns 9-10
+   val t = 0;
+   iter (i, 3) { val i = 5 + x; t = t + i; }
+                     ^

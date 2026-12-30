@@ -207,11 +207,7 @@ let runtime (args : Util.Args.args) (stmts : prog) =
     | "initializeArrayWith" ->
         Usage.existsExp
           (fun e ->
-            match e.e with
-            | ECall {path= "initializeArray"; args= {e= ECall {path= "initializeArray"; _}; _} :: _} ->
-                true
-            | _ ->
-                false )
+            match e.e with ECall {path= "initializeArray"; args= v :: _} -> Common.isReference v.t | _ -> false )
           stmts
     | _ ->
         uses name
@@ -404,7 +400,7 @@ let rec print_exp e =
         let x = print_exp x in
         {%pla|#(<#x#>)|}
     (* Each element needs its own array *)
-    | None, "initializeArray", [({e= ECall {path= "initializeArray"; _}; _} as v); size] ->
+    | None, "initializeArray", [v; size] when Common.isReference v.t ->
         let v = print_exp v in
         let size = print_exp size in
         {%pla|initializeArrayWith(function() return <#v#> end, <#size#>)|}

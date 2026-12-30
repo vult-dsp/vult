@@ -1,4 +1,9 @@
 
+# Runtime functions
+
+def initializeArray(v, size):
+    return [v for _ in range(size)]
+
 class InstanceArray_counter_type:
     __slots__ = ['total']
     def __init__(self, total=0.0):
@@ -23,7 +28,7 @@ def InstanceArray_counter_type_alloc():
 
 def InstanceArray_test1_type_alloc():
    i_0 = 0
-   temp_1 = [None] * 4
+   temp_1 = [InstanceArray_counter_type_alloc() for _ in range(4)]
    _ctx = InstanceArray_test1_type()
    while (i_0 < 4):
       temp_1[i_0] = InstanceArray_counter_type_alloc()

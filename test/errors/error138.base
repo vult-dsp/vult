@@ -1,0 +1,4 @@
+The counter 'i' of the 'iter' loop cannot be assigned
+   val i = 0;
+   iter (i, 3) { i = i + x; }
+                 ^

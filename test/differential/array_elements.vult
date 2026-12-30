@@ -1,0 +1,24 @@
+// The arrays without an initial value have their own elements. The functions return 1 when they are correct.
+
+type point { val x : int; val y : int; }
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+fun records(x : int, y : int) : int {
+  val a : array(point, 3);
+  a[1].x = x;
+  a[2].x = y;
+  return same(a[1].x - a[2].x, x - y);
+}
+fun arrays_of_records(x : int, y : int) : int {
+  val a : array(array(point, 2), 2);
+  a[0][1].y = x;
+  a[1][1].y = y;
+  return same(a[0][1].y - a[1][1].y, x - y);
+}
+fun many_records(x : int, y : int) : int {
+  val a : array(point, 40);
+  a[38].x = x;
+  a[39].x = y;
+  return same(a[38].x - a[39].x, x - y);
+}

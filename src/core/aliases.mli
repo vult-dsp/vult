@@ -35,3 +35,6 @@ val inFunction : t -> function_def -> t
 
 val canOverlap : t -> Effects.Place.t -> Effects.Place.t -> bool
 (** Whether changing one of the places can change the other *)
+
+val isPartOfAnother : t -> Effects.Place.t -> bool
+(** Whether the place can be a part of a different argument, or have it inside *)

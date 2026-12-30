@@ -27,9 +27,9 @@ open Util.Maps
 
 type code = Core.Prog.top_stmt list
 
-type env = {decl: (int option * type_) Map.t; dummy: int}
+type env = {decl: (int option * type_) Map.t; dummy: int; code: Util.Args.code}
 
-let default_env = {decl= Map.empty; dummy= 0}
+let default_env (args : Util.Args.args) : env = {decl= Map.empty; dummy= 0; code= args.code}
 
 type context = {ext_names: string Map.t; args: Util.Args.args}
 
@@ -45,7 +45,7 @@ let findRemove env n =
   | None ->
       (env, None)
 
-let rec getInitRHS (t : type_) =
+let rec getInitRHS (code : Util.Args.code) (t : type_) : exp option =
   match t.t with
   | TVoid _ ->
       Some C.eunit
@@ -62,9 +62,22 @@ let rec getInitRHS (t : type_) =
   | TBool ->
       Some (C.ebool false)
   | TArray (size, elem_t) ->
-      CCOption.map (fun elem -> C.ecall "initializeArray" [elem; C.eint size] t) (getInitRHS elem_t)
+      CCOption.map (fun elem -> C.ecall "initializeArray" [elem; C.eint size] t) (getInitElement code elem_t)
   | _ ->
       None
+
+(* The declaration of a record or a list creates it, but the one of an array does not create its elements in every
+   language *)
+and getInitElement (code : Util.Args.code) (t : type_) : exp option =
+  match (t.t, code) with
+  | TStruct {path; _}, (JSCode | LuaCode | PythonCode | JuliaCode) ->
+      Some (C.ecall (path ^ "_alloc") [] t)
+  | TList _, (JSCode | LuaCode | PythonCode | JuliaCode) ->
+      Some {e= EEmptyValue; t; loc= t.loc}
+  | (TStruct _ | TList _), (NoCode | CppCode | JavaCode | ZigCode) ->
+      None
+  | (TVoid _ | TInt | TInt16 | TReal | TFix16 | TString | TBool | TArray _ | TTuple _ | TEmptyType), _ ->
+      getInitRHS code t
 
 let generateInitializations env vars =
   let decl, env =
@@ -73,7 +86,9 @@ let generateInitializations env vars =
         match findRemove env var with env, None -> (acc, env) | env, Some (dim, t) -> ((var, dim, t) :: acc, env) )
       ([], env) vars
   in
-  let stmts = CCList.fold_left (fun acc (n, size, t) -> C.sdecl_init ~size n (getInitRHS t) t :: acc) [] decl in
+  let stmts =
+    CCList.fold_left (fun acc (n, size, t) -> C.sdecl_init ~size n (getInitRHS env.code t) t :: acc) [] decl
+  in
   (env, stmts)
 
 let getNecessaryDeclarations (env : env) (e : exp) =
@@ -99,7 +114,7 @@ let rec getIndexDeclarations (env : env) (l : lexp) =
         (env, []) elems
 
 let getPendingDeclarations (env : env) =
-  let stmts = Map.fold (fun n (size, t) acc -> C.sdecl_init ~size n (getInitRHS t) t :: acc) env.decl [] in
+  let stmts = Map.fold (fun n (size, t) acc -> C.sdecl_init ~size n (getInitRHS env.code t) t :: acc) env.decl [] in
   ({env with decl= Map.empty}, stmts)
 
 let rec getLDecl (env : env) (l : lexp) =
@@ -241,7 +256,7 @@ let rec stmt (context : context) (env : env) (s : stmt) : 'a * stmt list =
       | env, Initialize (n, size, t) ->
           (env, stmts @ [C.sdecl ~size ~init:rhs n t])
       | env, Declare (n, size, t) ->
-          (env, stmts @ [C.sdecl_init ~size n (getInitRHS t) t; C.sbind lhs rhs]) )
+          (env, stmts @ [C.sdecl_init ~size n (getInitRHS env.code t) t; C.sbind lhs rhs]) )
   | {s= StmtReturn e; _} ->
       let env, stmts = getPendingDeclarations env in
       (env, stmts @ [C.sreturn e])
@@ -360,7 +375,7 @@ let top_stmt (context : context) (top : Core.Prog.top_stmt) : top_stmt option =
   | {top= TopFunction (def, _); _} when Pparser.Ptags.has def.tags "placeholder" ->
       None
   | {top= TopFunction (def, body); loc} ->
-      let _, body = stmt context default_env body in
+      let _, body = stmt context (default_env context.args) body in
       let def = function_def context def in
       Some {top= TopFunction (def, createSwitch (makeBlock body)); loc}
   | {top= TopType descr; loc} ->

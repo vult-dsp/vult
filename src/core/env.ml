@@ -635,8 +635,28 @@ let checkDuplicatedMem (env : env) (context : context option) (name : string) (l
         ^ Loc.to_string_readable found.loc )
         loc
 
+(* The counter of the enclosing 'iter' loop that was written with the given name *)
+let findLoopCounter (scopes : scopes) (name : string) : local option =
+  let addCounter _ (local : local) found =
+    match local.declaration with
+    | LoopCounter written when String.equal written name ->
+        Some local
+    | LoopCounter _ | Argument | Variable _ ->
+        found
+  in
+  CCList.find_map (fun scope -> Map.fold addCounter None scope) (allScopes scopes)
+
 (* Helper: Check if a val variable with the same name already exists in any scope *)
 let checkDuplicatedVal (scopes : scopes) (name : string) (loc : Loc.t) : unit =
+  let () =
+    match findLoopCounter scopes name with
+    | None ->
+        ()
+    | Some {var; _} ->
+        Error.raiseError
+          ("A variable with the name '" ^ name ^ "' has already been declared at " ^ Loc.to_string_readable var.loc)
+          loc
+  in
   CCList.iter
     (fun (scope : local Map.t) ->
       match Map.find name scope with
@@ -796,6 +816,14 @@ let setDeclarations (env : env) (stmts : Pparser.Syntax.top_stmt list) : env =
 let addLoopCounter (env : env) ~(counter : string) ~(written : string) : env =
   {env with loop_counters= Map.add counter written env.loop_counters}
 
+(* The counter of an 'iter' loop can only be read *)
+let checkAssigned (env : env) (name : string) (loc : Loc.t) : unit =
+  match findLoopCounter (getCurrentFunction env).scopes name with
+  | None ->
+      ()
+  | Some _ ->
+      Error.raiseError ("The counter '" ^ name ^ "' of the 'iter' loop cannot be assigned") loc
+
 (* Changes the innermost local variable with the given name *)
 let updateLocal (env : env) (name : string) (update : local -> local) : env =
   let f = getCurrentFunction env in
@@ -858,7 +886,7 @@ let isUnused (local : local) : bool =
 (* Whether the variable is an argument whose assignment changes the variable of the caller *)
 let changesCaller (env : env) (local : local) : bool =
   match (local.declaration, (Subst.walk env.subst local.var.t).tx) with
-  | Argument, TEComposed ("array", _) ->
+  | Argument, TEComposed (("array" | "list"), _) ->
       local.assigned
   | Argument, TEId path ->
       local.assigned && not (CCList.mem ~eq:String.equal path.id ["int"; "int16"; "real"; "fix16"; "bool"; "string"])
