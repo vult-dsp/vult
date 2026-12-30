@@ -88,23 +88,89 @@ let foldMapChildren (f : 'a -> exp -> 'a * exp) (acc : 'a) (e : exp) : 'a * exp 
       in
       (acc, {e with e= ERecord {path; elems}})
 
-(* Places of the memory. Joining them takes constant time, since it is done for every expression. *)
-type places = NoPlace | Place of Effects.Place.t | Join of places * places
+module Map = Util.Maps.Map
+module Set = Util.Maps.Set
+
+(* A place of the memory. [container] is the type of the smallest array or record that has all of it, which is its own
+   type when it is one of them. *)
+type region = {place: Effects.Place.t; container: type_; is_whole: bool  (** the container is the place *)}
+
+(* Joining the places takes constant time, since it is done for every expression *)
+type places = NoPlace | Place of region | Join of places * places
 
 let join (a : places) (b : places) : places =
   match (a, b) with NoPlace, places | places, NoPlace -> places | _ -> Join (a, b)
 
-let rec existsPlace (f : Effects.Place.t -> bool) (places : places) : bool =
+let rec existsPlace (f : region -> bool) (places : places) : bool =
   match places with NoPlace -> false | Place place -> f place | Join (a, b) -> existsPlace f a || existsPlace f b
 
-let overlap (a : places) (b : places) : bool =
-  match (a, b) with
-  | NoPlace, _ | _, NoPlace ->
-      false
-  | _ ->
-      existsPlace (fun place -> existsPlace (Effects.Place.overlaps place) b) a
+(* What is known about the functions, and about the one that is being changed *)
+type program =
+  { pure: Effects.pure_functions
+  ; signatures: Effects.signatures
+  ; inside: Set.t Lazy.t Map.t  (** the arrays and records that are part of each type of record *)
+  ; arguments: Set.t  (** the arrays and records that the function receives *) }
 
-let placeOf (e : exp) : places = match Effects.Place.of_exp e with Some place -> Place place | None -> NoPlace
+let rec typeKey (t : type_) : string =
+  match t.t with
+  | TStruct {path; _} ->
+      path
+  | TArray (size, t) ->
+      Printf.sprintf "%s[%i]" (typeKey t) size
+  | TList t ->
+      typeKey t ^ "[]"
+  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TTuple _ | TEmptyType ->
+      Pla.print (Print.print_type_ t)
+
+let rec addInside (types : member list Map.t) (found : Set.t) (t : type_) : Set.t =
+  let key = typeKey t in
+  if Set.mem key found then found
+  else
+    match t.t with
+    | TStruct {path; members} ->
+        Map.get_or ~default:members path types
+        |> CCList.fold_left (fun found (_, t, _, _) -> addInside types found t) (Set.add key found)
+    | TArray (_, t) | TList t ->
+        addInside types (Set.add key found) t
+    | TTuple elems ->
+        CCList.fold_left (addInside types) (Set.add key found) elems
+    | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
+        found
+
+let rec isInside (program : program) ~(outer : type_) (inner : string) : bool =
+  String.equal (typeKey outer) inner
+  ||
+  match outer.t with
+  | TStruct {path; _} ->
+      Option.fold ~none:true ~some:(fun inside -> Set.mem inner (Lazy.force inside)) (Map.find_opt path program.inside)
+  | TArray (_, t) | TList t ->
+      isInside program ~outer:t inner
+  | TTuple elems ->
+      CCList.exists (fun outer -> isInside program ~outer inner) elems
+  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
+      false
+
+(* Two arguments can be the same variable, or one can be a part of the other *)
+let canBeSame (program : program) (a : region) (b : region) : bool =
+  let has (a : region) (b : region) = a.is_whole && isInside program ~outer:a.container (typeKey b.container) in
+  (not (String.equal a.place.root b.place.root))
+  && Set.mem a.place.root program.arguments && Set.mem b.place.root program.arguments
+  && (has a b || has b a)
+
+let overlap (program : program) (a : places) (b : places) : bool =
+  let overlaps a b = Effects.Place.overlaps a.place b.place || canBeSame program a b in
+  match (a, b) with NoPlace, _ | _, NoPlace -> false | _ -> existsPlace (fun a -> existsPlace (overlaps a) b) a
+
+let rec containerOf (e : exp) : type_ =
+  if Effects.isAggregate e.t then e.t
+  else match e.e with EMember (e, _) | EIndex {e; _} | ETMember (e, _) -> containerOf e | _ -> e.t
+
+let placeOf (e : exp) : places =
+  match Effects.Place.of_exp e with
+  | Some place ->
+      Place {place; container= containerOf e; is_whole= Effects.isAggregate e.t}
+  | None ->
+      NoPlace
 
 let placesOf (elems : exp list) : places = CCList.fold_left (fun places e -> join places (placeOf e)) NoPlace elems
 
@@ -117,9 +183,6 @@ type summary =
   ; reorders: bool  (** the passes would change the order of evaluation *)
   ; reads: places
   ; writes: places }
-
-(* What is known about the functions *)
-type program = {pure: Effects.pure_functions; signatures: Effects.signatures}
 
 let nothing : summary =
   { hoists= false
@@ -182,10 +245,14 @@ let storedArguments (program : program) (e : exp) : bool list =
   | _ ->
       []
 
+(* Whether the passes always compute the expression before the statement. They replace an if-expression by one of its
+   branches when the condition is constant, which is not known yet. *)
+let isAlwaysHoisted (e : exp) : bool = match e.e with EIf _ -> false | _ -> isHoisted e
+
 (* Whether an expression has to be computed before the ones that follow it *)
 let isOvertaken (e : exp) (first : summary) (later : summary) : bool =
   later.hoists
-  && (not (isHoisted e))
+  && (not (isAlwaysHoisted e))
   && ((not (first.pure || later.pure)) || (first.changes && not later.isolated) || (later.changes && not first.isolated))
 
 (* Whether the operands of the expression can be evaluated in any order: the passes sort the ones of the sums and
@@ -194,10 +261,12 @@ let hasUnorderedOperands (parent : exp) : bool =
   match parent.e with EOp ((OpLand | OpLor), _, _) | EIf _ -> false | _ -> true
 
 (* Whether one of the operands changes what the other one uses, so the first one has to be computed before *)
-let isDisturbed (parent : exp) (e : exp) (first : summary) (later : summary) : bool =
+let isDisturbed (program : program) (parent : exp) (e : exp) (first : summary) (later : summary) : bool =
   hasUnorderedOperands parent
-  && (not (isHoisted e))
-  && (overlap first.writes later.reads || overlap first.reads later.writes || overlap first.writes later.writes)
+  && (not (isAlwaysHoisted e))
+  && ( overlap program first.writes later.reads
+     || overlap program first.reads later.writes
+     || overlap program first.writes later.writes )
 
 let sequence (first : summary) (later : summary) : summary =
   { hoists= first.hoists || later.hoists
@@ -232,7 +301,7 @@ and child = {node: node; summary: summary; stored: bool  (** its parent needs it
 let summarize (program : program) (e : exp) (children : child list) : summary =
   let add (child : child) later =
     let all = sequence child.summary later in
-    let is_disturbed = isDisturbed e child.node.exp child.summary later in
+    let is_disturbed = isDisturbed program e child.node.exp child.summary later in
     { all with
       hoists= all.hoists || is_disturbed
     ; reorders= all.reorders || is_disturbed || isOvertaken child.node.exp child.summary later }
@@ -339,13 +408,13 @@ let branches (node : node) : branches option =
       None
 
 (* Adds the statements to run before using the resulting expression *)
-let rec exp (state : state) (node : node) : state * exp =
+let rec exp (program : program) (state : state) (node : node) : state * exp =
   match branches node with
   | _ when not node.summary.reorders ->
       (state, node.exp)
   | Some _ ->
       let state, l, temp = declareTemp state node.exp.t node.exp.loc in
-      (assign (fun e -> StmtBind (l, e)) state node, temp)
+      (assign program (fun e -> StmtBind (l, e)) state node, temp)
   | None ->
       (* Each child with what is evaluated after it *)
       let _, children =
@@ -359,9 +428,12 @@ let rec exp (state : state) (node : node) : state * exp =
         | [] ->
             ((state, []), child)
         | ({node; summary; stored}, later) :: rest ->
-            let state, value = exp state node in
+            let state, value = exp program state node in
+            (* The value of an if-expression with branches is already in a variable *)
+            let is_stored = Option.is_some (branches node) in
             let state, value =
-              if stored || isOvertaken child summary later || isDisturbed parent child summary later then
+              if is_stored then (state, value)
+              else if stored || isOvertaken child summary later || isDisturbed program parent child summary later then
                 settle state value
               else (state, value)
             in
@@ -371,11 +443,11 @@ let rec exp (state : state) (node : node) : state * exp =
       (state, e)
 
 (* Adds the statement that uses the value, or one in each branch *)
-and assign (use : exp -> stmt_d) (state : state) (node : node) : state =
+and assign (program : program) (use : exp -> stmt_d) (state : state) (node : node) : state =
   let loc = node.exp.loc in
   match branches node with
   | None ->
-      let state, e = exp state node in
+      let state, e = exp program state node in
       push state {s= use e; loc}
   | Some {cond; if_true; if_false} ->
       let branch state branch =
@@ -385,11 +457,11 @@ and assign (use : exp -> stmt_d) (state : state) (node : node) : state =
           | Decided value ->
               push inner {s= use {node.exp with e= EBool value}; loc}
           | Evaluated node ->
-              assign use inner node
+              assign program use inner node
         in
         ({state with next= inner.next}, toBlock loc inner)
       in
-      let state, cond = exp state cond in
+      let state, cond = exp program state cond in
       let state, then_ = branch state if_true in
       let state, else_ = branch state if_false in
       push state {s= StmtIf (cond, then_, Some else_); loc}
@@ -403,7 +475,7 @@ let rec lexp (program : program) (state : state) (l : lexp) : state * lexp =
       (state, {l with l= LMember (l1, name)})
   | LIndex {e; index} ->
       let state, e = lexp program state e in
-      let state, index = exp state (examine program index) in
+      let state, index = exp program state (examine program index) in
       (state, {l with l= LIndex {e; index}})
   | LTuple elems ->
       let state, elems = CCList.fold_left_map (lexp program) state elems in
@@ -411,7 +483,7 @@ let rec lexp (program : program) (state : state) (l : lexp) : state * lexp =
 
 let rec stmt (program : program) (state : state) (s : stmt) : state =
   let add state sd = push state {s with s= sd} in
-  let value state e = exp state (examine program e) in
+  let value state e = exp program state (examine program e) in
   match s.s with
   | StmtDecl (_, None) ->
       push state s
@@ -421,10 +493,10 @@ let rec stmt (program : program) (state : state) (s : stmt) : state =
   | StmtBind (l, e) ->
       let state, l = lexp program state l in
       let node = examine program e in
-      if node.summary.reorders then assign (fun e -> StmtBind (l, e)) state node else add state (StmtBind (l, e))
+      if node.summary.reorders then assign program (fun e -> StmtBind (l, e)) state node else add state (StmtBind (l, e))
   | StmtReturn e ->
       let node = examine program e in
-      if node.summary.reorders then assign (fun e -> StmtReturn e) state node else push state s
+      if node.summary.reorders then assign program (fun e -> StmtReturn e) state node else push state s
   | StmtBlock stmts ->
       let inner = CCList.fold_left (stmt program) {state with before= []} stmts in
       add {state with next= inner.next} (StmtBlock (CCList.rev inner.before))
@@ -438,7 +510,7 @@ let rec stmt (program : program) (state : state) (s : stmt) : state =
       if node.summary.hoists then
         (* The condition is computed again at the end of each iteration *)
         let state, l, temp = declareTemp state cond.t cond.loc in
-        let update state = assign (fun e -> StmtBind (l, e)) state node in
+        let update state = assign program (fun e -> StmtBind (l, e)) state node in
         let state = update state in
         let inner = update (stmt program {state with before= []} body) in
         let body = {s= StmtBlock (CCList.rev inner.before); loc= s.loc} in
@@ -468,13 +540,34 @@ and nestedOption (program : program) (state : state) (s : stmt option) : state *
       let state, s = nested program state s in
       (state, Some s)
 
+let insideTypes (prog : prog) : Set.t Lazy.t Map.t =
+  let types =
+    CCList.fold_left
+      (fun types (top : top_stmt) ->
+        match top.top with
+        | TopType {path; members} ->
+            Map.add path members types
+        | TopFunction _ | TopExternal _ | TopAlias _ | TopConstant _ ->
+            types )
+      Map.empty prog
+  in
+  let inside members = CCList.fold_left (fun found (_, t, _, _) -> addInside types found t) Set.empty members in
+  Map.map (fun members -> lazy (inside members)) types
+
 let run (prog : prog) : prog =
-  let program = {pure= Effects.pureFunctions prog; signatures= Effects.signatures prog} in
+  let program =
+    { pure= Effects.pureFunctions prog
+    ; signatures= Effects.signatures prog
+    ; inside= insideTypes prog
+    ; arguments= Set.empty }
+  in
   CCList.map
     (fun (top : top_stmt) ->
       match top.top with
       | TopFunction (def, body) ->
-          let _, body = nested program {next= 0; before= []} body in
+          let references = CCList.filter (fun (param : param) -> Effects.isAggregate param.t) def.args in
+          let arguments = Set.of_list (CCList.map (fun (param : param) -> param.name) references) in
+          let _, body = nested {program with arguments} {next= 0; before= []} body in
           {top with top= TopFunction (def, body)}
       | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
           top )

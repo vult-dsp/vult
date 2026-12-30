@@ -136,3 +136,44 @@ fun same_instance(x:int, y:int) : int {
   val r = c:count() * 10 - c:count() * 3;
   return same(r + x + y, 4 + x + y);
 }
+
+// The condition is constant, so only the call remains
+fun read_after_constant_if(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = (if y * 0 == 0 then move(p) else y) + p.x * 10;
+  return same(r, (x + 1) * 11);
+}
+
+fun constant_if_before_if(x:int, y:int) : int {
+  c:reset();
+  val r = (if y * 0 == 0 then c:count() else y) * 100 + (if x > y then c:count() * 10 else c:count() + 1);
+  return same(r, if x > y then 120 else 103);
+}
+
+// The two arguments can be the same variable, or one can be a part of the other
+type segment { val a : point; val b : point; }
+
+fun move_and_read(p:point, q:point) : int { return move(p) + q.x * 10; }
+fun same_argument(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = move_and_read(p, p) + y;
+  return same(r, (x + 1) * 11 + y);
+}
+
+fun move_part(l:segment, q:point) : int { return move(q) + l.a.x * 10; }
+fun part_of_argument(x:int, y:int) : int {
+  val l : segment;
+  l.a.x = x;
+  val r = move_part(l, l.a) + y;
+  return same(r, (x + 1) * 11 + y);
+}
+
+fun increase(a:array(int, 2)) : int { a[0] = a[0] + 1; return a[0]; }
+fun increase_and_read(a:array(int, 2), b:array(int, 2)) : int { return increase(a) * 3 - b[0] * 10; }
+fun same_array(x:int, y:int) : int {
+  val a = [x, y];
+  val r = increase_and_read(a, a);
+  return same(r + y, (x + 1) * -7 + y);
+}

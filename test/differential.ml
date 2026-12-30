@@ -494,7 +494,12 @@ let operators =
          ; "read_then_call"
          ; "read_in_arguments"
          ; "read_in_condition"
-         ; "same_instance" ] )
+         ; "same_instance"
+         ; "read_after_constant_if"
+         ; "constant_if_before_if"
+         ; "same_argument"
+         ; "part_of_argument"
+         ; "same_array" ] )
   ; program "instance_arrays.vult" (onInts ["separate"; "in_loop"])
   ; program ~expected:"1" "call_results.vult"
       (onInts
