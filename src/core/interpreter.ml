@@ -1214,6 +1214,14 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
   | ECall {path= "irandom"; args= []} ->
       (* A non-negative integer, like the rand() of the C++ runtime *)
       CDynamic (fun _fr -> DInt (Random.bits ()))
+  (* The passes replace it by a comparison, unless they are skipped *)
+  | ECall {path= "not"; args= [a]} -> (
+    match compileExp ctx a with
+    | CConstant (DBool b) ->
+        CConstant (dbool (not b))
+    | a ->
+        let f = to_closure a in
+        CDynamic (fun fr -> match f fr with DBool b -> dbool (not b) | _ -> error "Type mismatch in not") )
   (* Type conversion functions *)
   (* The explicit conversions are used by the lookups of the wavetables *)
   | ECall {path= "real" | "fix_to_float"; args= [a]} ->

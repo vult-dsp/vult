@@ -1726,6 +1726,7 @@ let suite =
        ; InterpretPerf.get perf_files
        ; Interpret.get interpreter
        ; Differential.get Differential.known_bugs (Differential.operators @ Differential.selfChecking interpreter)
+       ; PassSemantics.get (Differential.operators @ Differential.selfChecking interpreter)
        ; EvalGenericTest.get ()
        ; RenderTest.get ()
        ; LspTest.get ()

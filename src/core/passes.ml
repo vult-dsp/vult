@@ -1969,12 +1969,26 @@ module DeadCodeElimination = struct
         List.filter (fun s -> Set.mem (nameOfTopStmt s) reachable_set) prog
 end
 
-let passes (real : Util.Args.real_format) =
-  Location.mapper |> Mapper.seq Markers.mapper |> Mapper.seq Canonize.mapper |> Mapper.seq ConstantPropagation.mapper
-  |> Mapper.seq StrengthReduction.mapper |> Mapper.seq Simplify.mapper |> Mapper.seq FoldBuiltins.mapper
-  |> Mapper.seq CircularBuffers.mapper |> Mapper.seq IfExpressions.mapper |> Mapper.seq Tuples.mapper
-  |> Mapper.seq (Cast.mapper real)
-  |> Mapper.seq LiteralArrays.mapper |> Mapper.seq LiteralRecords.mapper
+(* The rewrites that only make the code better, by the name used in the flag -skip-pass. The program has to
+   give the same results without any of them. *)
+let optional_rewrites =
+  [ ("canonize", Canonize.mapper)
+  ; ("constants", ConstantPropagation.mapper)
+  ; ("strength", StrengthReduction.mapper)
+  ; ("simplify", Simplify.mapper)
+  ; ("builtins", FoldBuiltins.mapper)
+  ; ("circular", CircularBuffers.mapper) ]
+
+(* The rewrites that the generators and the interpreter need *)
+let required_rewrites (real : Util.Args.real_format) =
+  [IfExpressions.mapper; Tuples.mapper; Cast.mapper real; LiteralArrays.mapper; LiteralRecords.mapper]
+
+let isSkipped (args : Util.Args.args) (name : string) : bool = CCList.mem ~eq:String.equal name args.skip_passes
+
+let passes (args : Util.Args.args) =
+  let optional = CCList.filter (fun (name, _) -> not (isSkipped args name)) optional_rewrites in
+  let rewrites = (Markers.mapper :: CCList.map snd optional) @ required_rewrites args.real in
+  CCList.fold_left (fun first next -> Mapper.seq next first) Location.mapper rewrites
 
 (* Number of expressions in a top statement. Some rewrites simplify one nesting level per
    application, so the number of repetitions a statement needs grows with its size. *)
@@ -2009,30 +2023,45 @@ let rec apply passes env state prog n limit =
 let fix16ToReal (prog : prog) : prog = Fix16ToReal.run prog
 
 let applyPasses args (prog : prog) : prog =
-  snd
-    (apply (passes args.Util.Args.real) (default_env args)
-       (Mapper.defaultState (default_data ()))
-       prog 0 (repeatLimit prog) )
+  snd (apply (passes args) (default_env args) (Mapper.defaultState (default_data ())) prog 0 (repeatLimit prog))
 
-(* The stages of the optimization, in order. The flag -stop-after names the last one to run. *)
-let stages (args : Util.Args.args) : (string * (prog -> prog)) list =
-  [ ("apply1", fun prog -> applyPasses args (Evaluation_order.run prog))
-  ; ("floor", NonnegativeFloor.run)
-  ; ("local", Local_optimization.run)
-  ; ("apply2", applyPasses args)
-  ; ("sort", Sort.run args)
-  ; ("dce", DeadCodeElimination.run args)
-  ; ("copies", Copies.run)
-  ; ("const", Constness.run) ]
+type necessity = Required | Optional
+
+(* The stages of the optimization, in order. The flag -stop-after names the last one to run, and -skip-pass
+   can remove the optional ones. *)
+let stages (args : Util.Args.args) : (string * necessity * (prog -> prog)) list =
+  [ ("apply1", Required, fun prog -> applyPasses args (Evaluation_order.run prog))
+  ; ("floor", Optional, NonnegativeFloor.run)
+  ; ("local", Optional, Local_optimization.run)
+  ; ("apply2", Required, applyPasses args)
+  ; ("sort", Required, Sort.run args)
+  ; ("dce", Optional, DeadCodeElimination.run args)
+  ; ("copies", Required, Copies.run)
+  ; ("const", Required, Constness.run) ]
+
+let optional : string list =
+  let optionalStage (name, necessity, _) = match necessity with Optional -> Some name | Required -> None in
+  CCList.map fst optional_rewrites @ CCList.filter_map optionalStage (stages Util.Args.default_arguments)
+
+let checkSkipped (args : Util.Args.args) : unit =
+  match CCList.find_opt (fun name -> not (CCList.mem ~eq:String.equal name optional)) args.skip_passes with
+  | None ->
+      ()
+  | Some name ->
+      Util.Error.raiseErrorMsg
+        (Printf.sprintf "The pass '%s' cannot be skipped. The valid options are: %s" name (String.concat ", " optional))
 
 let run ?(observe = fun _ _ -> ()) (args : Util.Args.args) (prog : prog) : prog =
   let rec loop prog stages =
     match stages with
     | [] ->
         prog
-    | (name, stage) :: rest ->
+    | (name, Optional, _) :: rest when isSkipped args name ->
+        loop prog rest
+    | (name, (Required | Optional), stage) :: rest ->
         let prog = stage prog in
         observe name prog ;
         if Option.equal String.equal args.stop_after (Some name) then prog else loop prog rest
   in
+  checkSkipped args ;
   loop prog (stages args)

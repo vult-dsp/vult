@@ -29,6 +29,10 @@ open Prog
    the result of every stage. *)
 val run : ?observe:(string -> prog -> unit) -> Util.Args.args -> prog -> prog
 
+(* The names of the passes that can be skipped with [Util.Args.skip_passes]. They only make the code better:
+   the results of the program are the same without them. *)
+val optional : string list
+
 (* Rewrites every fix16 type, literal and cast to its real equivalent, for backends that have
    no fixed-point representation. Run before generating table code, so the lookups are
    generated in the target precision. *)

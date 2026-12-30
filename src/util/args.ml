@@ -60,6 +60,7 @@ type args =
   ; mutable dprog: bool
   ; mutable dtoprog: bool (* Dumps the program right after the conversion to Prog, before the passes *)
   ; mutable stop_after: string option (* Stops the optimization passes after the given stage *)
+  ; mutable skip_passes: string list (* The optional passes that are not run *)
   ; mutable verify: bool (* Checks that the program is well formed after every stage *)
   ; mutable dtables: bool (* Dumps the program after the generation of the tables *)
   ; mutable dcode: bool
@@ -103,6 +104,7 @@ let default_arguments : args =
   ; dprog= false
   ; dtoprog= false
   ; stop_after= None
+  ; skip_passes= []
   ; verify= false
   ; dtables= false
   ; dcode= false
@@ -254,6 +256,11 @@ let flags result =
   ; { flag= "-stop-after"
     ; action= Arg.String (fun s -> result.stop_after <- Some s)
     ; comment= "stage Stops the optimization passes after a stage: apply1, floor, local, apply2, sort, dce" }
+  ; { flag= "-skip-pass"
+    ; action= Arg.String (fun s -> result.skip_passes <- s :: result.skip_passes)
+    ; comment=
+        "name Skips an optimization, to find bugs in it: canonize, constants, strength, simplify, builtins, circular, \
+         floor, local, dce" }
   ; { flag= "-verify"
     ; action= Arg.Unit (fun () -> result.verify <- true)
     ; comment= " Checks the program after every stage of the compiler, to find bugs in it (default: off)" }

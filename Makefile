@@ -59,6 +59,17 @@ test-update:
 	dune build test/test.exe src/vult.bc src/vult.exe $(FORMAT)
 	./_build/default/test/test.exe -update true -internal true
 
+# Compares the results of random programs with and without the optional passes. Use another SEED to try new
+# programs: make fuzz-passes SEED=12 PROGRAMS=5000
+SEED ?= 1
+PROGRAMS ?= 2000
+TEST_EXE = ./_build/default/test/test.exe
+
+fuzz-passes:
+	dune build test/test.exe $(FORMAT)
+	$(TEST_EXE) -shards 4 -pass-seed $(SEED) -pass-programs $(PROGRAMS) \
+	  $$($(TEST_EXE) -list-test | grep pass_semantics | sed 's/^/-only-test /')
+
 coverage:
 	dune build test/test.exe src/vult.bc src/vult.exe $(FORMAT) --instrument-with bisect_ppx --force
 	./_build/default/test/test.exe -internal true
