@@ -40,6 +40,9 @@ val unknown_program : pure_functions
 
 val pureFunctions : prog -> pure_functions
 
+val joinPure : pure_functions -> pure_functions -> pure_functions
+(** The pure functions of two parts of a program *)
+
 val isPureCall : pure_functions -> string -> bool
 (** Whether the function with the given name is pure *)
 

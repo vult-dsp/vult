@@ -512,7 +512,12 @@ let operators =
          ; "constant_if_before_if"
          ; "same_argument"
          ; "part_of_argument"
-         ; "same_array" ] )
+         ; "same_array"
+         ; "unused_argument"
+         ; "conditional_argument"
+         ; "argument_changes_member"
+         ; "body_changes_argument"
+         ; "local_with_effects" ] )
   ; program "instance_arrays.vult" (onInts ["separate"; "in_loop"])
   ; program ~expected:"1" "call_results.vult"
       (onInts

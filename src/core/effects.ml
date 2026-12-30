@@ -161,6 +161,8 @@ let pureFunctions (prog : prog) : pure_functions =
   let impure = addCallers Set.empty (CCList.map fst (CCList.filter hasUnknownCall calls)) in
   Set.diff names impure
 
+let joinPure : pure_functions -> pure_functions -> pure_functions = Set.union
+
 let isPureCall (pure_functions : pure_functions) (path : string) : bool =
   pure_builtin path || Set.mem path pure_functions
 

@@ -177,3 +177,37 @@ fun same_array(x:int, y:int) : int {
   val r = increase_and_read(a, a);
   return same(r + y, (x + 1) * -7 + y);
 }
+
+// The small functions are replaced by their body in the interpreter
+fun tick() : int { mem n : int; n = n + 1; return n; }
+
+fun ignore_first(_a:int, b:int) : int { return b; }
+fun unused_argument(x:int, y:int) : int {
+  val r = ignore_first(c:tick(), x) + y;
+  return same(r * 10 + (c:tick()), (x + y) * 10 + 2);
+}
+
+fun both(a:bool, b:bool) : bool { return a && b; }
+fun conditional_argument(x:int, y:int) : int {
+  val r = both(x > 100000, c:tick() > 0);
+  return if r then 0 else same((c:tick()) + y, 2 + y);
+}
+
+fun add_member(p:point, a:int) : int { return p.x * 10 + a; }
+fun argument_changes_member(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = add_member(p, move(p));
+  return same(r + y, (x + 1) * 11 + y);
+}
+
+fun move_and_add(p:point, a:int) : int { return move(p) * 10 + a; }
+fun body_changes_argument(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = move_and_add(p, p.x);
+  return same(r + y, (x + 1) * 10 + x + y);
+}
+
+fun unused_local(a:int) : int { val _t = c:tick(); return a + (c:tick()); }
+fun local_with_effects(x:int, y:int) : int { return same(unused_local(x) + y, x + 2 + y); }

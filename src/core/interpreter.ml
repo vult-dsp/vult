@@ -171,6 +171,7 @@ type iprog =
   ; mutable constant_names: int Map.t (* Constant name -> index mapping *)
   ; mutable external_functions: Set.t (* External function names *)
   ; mutable inlinable: (string list * exp) Map.t (* Function name -> (param_names, body_exp) for inlining *)
+  ; mutable pure_functions: Effects.pure_functions
   ; runtime: runtime }
 
 (* ---- Compilation Context ----
@@ -221,6 +222,7 @@ let createEmptyProgram () : iprog =
   ; constant_names= Map.empty
   ; external_functions= Set.empty
   ; inlinable= Map.empty
+  ; pure_functions= Effects.unknown_program
   ; runtime= {depth= 0; call_names= Array.make max_call_depth ""; sample_rate= None} }
 
 (* Adds a compiled function to the iprog, resizing the array as needed *)
@@ -930,6 +932,24 @@ let rec countProgIdUses (name : string) (exp : exp) : int =
       CCList.fold_left (fun acc e1 -> acc + countProgIdUses name e1) 0 elems
   | ERecord {elems; _} ->
       CCList.fold_left (fun acc (_, e1) -> acc + countProgIdUses name e1) 0 elems
+
+(* Checks if evaluating the expression later gives the same value, even when the program has changed the memory. The
+   arrays and records are references. *)
+let rec isStableProgExp (exp : exp) : bool =
+  match exp.e with
+  | EMember (e, _) ->
+      Effects.isAggregate exp.t && isStableProgExp e
+  | EIndex {e; index} ->
+      Effects.isAggregate exp.t && isStableProgExp e && isSimpleProgExp index
+  | EId _ | EUnit | EEmptyValue | EBool _ | EInt _ | EReal _ | EFixed _ | EString _ ->
+      true
+  | EUnOp _ | EOp _ | EIf _ | ETMember _ | ECall _ | EArray _ | ETuple _ | ERecord _ ->
+      false
+
+(* Checks if the value can be written in the places of the body that use it. There it can be evaluated in another order,
+   only in some cases, or never. *)
+let canSubstitute (pure : Effects.pure_functions) (value : exp) ~(body : exp) : bool =
+  isStableProgExp value || (Effects.isPure pure value && Effects.isPure pure body)
 
 (* A literal gives a new value every time, since the program can change it *)
 let fresh (v : dvalue) : compiled_result = CDynamic (fun _fr -> copyValue v)
@@ -1851,7 +1871,7 @@ and compileListSet (ctx : compile_ctx) (l : exp) (i : exp) (v : exp) : compiled_
 and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled_result =
   (* Check for inlining *)
   match Map.find_opt path ctx.prog.inlinable with
-  | Some (param_names, body_exp) when shouldInline param_names body_exp args ->
+  | Some (param_names, body_exp) when shouldInline ctx.prog.pure_functions param_names body_exp args ->
       let subst = List.fold_left2 (fun m name arg -> Map.add name arg m) Map.empty param_names args in
       compileExp ctx (substituteProgExp subst body_exp)
   | _ -> (
@@ -1894,9 +1914,10 @@ and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled
           error ("Function not found during compilation: " ^ path) ) )
 
 (* Checks if a function call should be inlined *)
-and shouldInline (param_names : string list) (body_exp : exp) (args : exp list) : bool =
+and shouldInline (pure : Effects.pure_functions) (param_names : string list) (body_exp : exp) (args : exp list) : bool =
   progExpSize body_exp <= 30
   && (not (CCList.exists (fun pn -> containsProgCall pn body_exp) param_names))
+  && CCList.for_all (canSubstitute pure ~body:body_exp) args
   &&
   (* For params used >1 time, the arg must be simple *)
   let pairs = try List.combine param_names args with Invalid_argument _ -> [] in
@@ -2267,7 +2288,10 @@ let processStatement (prog : iprog) (stmt : top_stmt) : unit =
             prog.inlinable <- Map.add def.name (param_names, ret_exp) prog.inlinable
       | StmtBlock [{s= StmtDecl ({d= DId (let_name, _); _}, Some init_exp); _}; {s= StmtReturn ret_exp; _}] ->
           let param_names = CCList.map (fun (p : param) -> p.name) def.args in
-          if not (CCList.mem ~eq:String.equal let_name param_names) then begin
+          if
+            (not (CCList.mem ~eq:String.equal let_name param_names))
+            && canSubstitute prog.pure_functions init_exp ~body:ret_exp
+          then begin
             let subst = Map.singleton let_name init_exp in
             let expanded = substituteProgExp subst ret_exp in
             if progExpSize expanded <= 30 && not (containsProgCall def.name expanded) then
@@ -2335,6 +2359,7 @@ let rec callsInStmt (acc : string list) (s : stmt) : string list =
    but constant initializers may call functions, so the functions a constant needs are
    compiled on demand (transitively) before the constant is evaluated. *)
 let processStatements (prog : iprog) (stmts : top_stmt list) : unit =
+  prog.pure_functions <- Effects.joinPure prog.pure_functions (Effects.pureFunctions stmts) ;
   let addPending pending (stmt : top_stmt) =
     match stmt.top with TopFunction (def, body) -> Map.add def.name (def, body) pending | _ -> pending
   in
