@@ -488,7 +488,12 @@ let operators =
          ; "loop_condition_array"
          ; "loop_condition_call"
          ; "compared_calls"
-         ; "matched_tuples" ] )
+         ; "matched_tuples"
+         ; "read_after_call"
+         ; "read_then_call"
+         ; "read_in_arguments"
+         ; "read_in_condition"
+         ; "same_instance" ] )
   ; program "instance_arrays.vult" (onInts ["separate"; "in_loop"])
   ; program ~expected:"1" "call_results.vult"
       (onInts

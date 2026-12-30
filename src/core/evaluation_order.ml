@@ -88,18 +88,48 @@ let foldMapChildren (f : 'a -> exp -> 'a * exp) (acc : 'a) (e : exp) : 'a * exp 
       in
       (acc, {e with e= ERecord {path; elems}})
 
+(* Places of the memory. Joining them takes constant time, since it is done for every expression. *)
+type places = NoPlace | Place of Effects.Place.t | Join of places * places
+
+let join (a : places) (b : places) : places =
+  match (a, b) with NoPlace, places | places, NoPlace -> places | _ -> Join (a, b)
+
+let rec existsPlace (f : Effects.Place.t -> bool) (places : places) : bool =
+  match places with NoPlace -> false | Place place -> f place | Join (a, b) -> existsPlace f a || existsPlace f b
+
+let overlap (a : places) (b : places) : bool =
+  match (a, b) with
+  | NoPlace, _ | _, NoPlace ->
+      false
+  | _ ->
+      existsPlace (fun place -> existsPlace (Effects.Place.overlaps place) b) a
+
+let placeOf (e : exp) : places = match Effects.Place.of_exp e with Some place -> Place place | None -> NoPlace
+
+let placesOf (elems : exp list) : places = CCList.fold_left (fun places e -> join places (placeOf e)) NoPlace elems
+
 type summary =
   { hoists: bool  (** a part of it is computed before the statement *)
   ; pure: bool
   ; changes: bool  (** it can change the memory, which the functions only receive as an aggregate *)
   ; isolated: bool  (** it does not read the memory. A reference to an aggregate does not read it. *)
   ; safe: bool  (** it can be evaluated when its value is not needed: it always ends and cannot fail *)
-  ; reorders: bool  (** the passes would change the order of evaluation *) }
+  ; reorders: bool  (** the passes would change the order of evaluation *)
+  ; reads: places
+  ; writes: places }
 
 (* What is known about the functions *)
 type program = {pure: Effects.pure_functions; signatures: Effects.signatures}
 
-let nothing : summary = {hoists= false; pure= true; changes= false; isolated= true; safe= true; reorders= false}
+let nothing : summary =
+  { hoists= false
+  ; pure= true
+  ; changes= false
+  ; isolated= true
+  ; safe= true
+  ; reorders= false
+  ; reads= NoPlace
+  ; writes= NoPlace }
 
 let rec isLiteral (e : exp) : bool =
   match e.e with
@@ -158,13 +188,26 @@ let isOvertaken (e : exp) (first : summary) (later : summary) : bool =
   && (not (isHoisted e))
   && ((not (first.pure || later.pure)) || (first.changes && not later.isolated) || (later.changes && not first.isolated))
 
+(* Whether the operands of the expression can be evaluated in any order: the passes sort the ones of the sums and
+   products, and C++ does not define the order of the others *)
+let hasUnorderedOperands (parent : exp) : bool =
+  match parent.e with EOp ((OpLand | OpLor), _, _) | EIf _ -> false | _ -> true
+
+(* Whether one of the operands changes what the other one uses, so the first one has to be computed before *)
+let isDisturbed (parent : exp) (e : exp) (first : summary) (later : summary) : bool =
+  hasUnorderedOperands parent
+  && (not (isHoisted e))
+  && (overlap first.writes later.reads || overlap first.reads later.writes || overlap first.writes later.writes)
+
 let sequence (first : summary) (later : summary) : summary =
   { hoists= first.hoists || later.hoists
   ; pure= first.pure && later.pure
   ; changes= first.changes || later.changes
   ; isolated= first.isolated && later.isolated
   ; safe= first.safe && later.safe
-  ; reorders= first.reorders || later.reorders }
+  ; reorders= first.reorders || later.reorders
+  ; reads= join first.reads later.reads
+  ; writes= join first.writes later.writes }
 
 (* The right side of a logical operator is not evaluated when the left side decides the result *)
 let needsBranch (right : summary) : bool = right.hoists && not right.safe
@@ -189,7 +232,10 @@ and child = {node: node; summary: summary; stored: bool  (** its parent needs it
 let summarize (program : program) (e : exp) (children : child list) : summary =
   let add (child : child) later =
     let all = sequence child.summary later in
-    {all with reorders= all.reorders || isOvertaken child.node.exp child.summary later}
+    let is_disturbed = isDisturbed e child.node.exp child.summary later in
+    { all with
+      hoists= all.hoists || is_disturbed
+    ; reorders= all.reorders || is_disturbed || isOvertaken child.node.exp child.summary later }
   in
   let all = CCList.fold_right add children nothing in
   let all = {all with hoists= all.hoists || isHoisted e; safe= all.safe && isSafe e} in
@@ -199,13 +245,24 @@ let summarize (program : program) (e : exp) (children : child list) : summary =
   | ECall {path; args}, _ ->
       let is_pure = Effects.isPureCall program.pure path in
       let changes = (not is_pure) && CCList.exists (fun (arg : exp) -> Effects.isAggregate arg.t) args in
-      {all with pure= all.pure && is_pure; changes= all.changes || changes}
+      let aggregates = CCList.filter (fun (arg : exp) -> Effects.isAggregate arg.t) args in
+      let changed =
+        CCList.combine args (Effects.changesArgument program.signatures path (CCList.length args))
+        |> CCList.filter_map (fun ((arg : exp), is_changed) ->
+            if is_changed && Effects.isAggregate arg.t then Some arg else None )
+      in
+      { all with
+        pure= all.pure && is_pure
+      ; changes= all.changes || changes
+      ; reads= join all.reads (placesOf aggregates)
+      ; writes= join all.writes (placesOf changed) }
   (* The aggregates are copied *)
   | (EIf _ | EArray _ | ETuple _ | ERecord _), _ ->
-      let copies = CCList.exists (fun (child : child) -> Effects.isAggregate child.node.exp.t) children in
-      {all with isolated= all.isolated && not copies}
+      let copied = CCList.map (fun (child : child) -> child.node.exp) children in
+      let copied = CCList.filter (fun (e : exp) -> Effects.isAggregate e.t) copied in
+      {all with isolated= all.isolated && CCList.is_empty copied; reads= join all.reads (placesOf copied)}
   | (EMember _ | EIndex _ | ETMember _), _ ->
-      {all with isolated= all.isolated && Effects.isAggregate e.t}
+      if Effects.isAggregate e.t then all else {all with isolated= false; reads= join all.reads (placeOf e)}
   | _ ->
       all
 
@@ -296,6 +353,7 @@ let rec exp (state : state) (node : node) : state * exp =
           (fun (child : child) (later, children) -> (sequence child.summary later, (child, later) :: children))
           node.children (nothing, [])
       in
+      let parent = node.exp in
       let visit (state, children) (child : exp) =
         match children with
         | [] ->
@@ -303,7 +361,9 @@ let rec exp (state : state) (node : node) : state * exp =
         | ({node; summary; stored}, later) :: rest ->
             let state, value = exp state node in
             let state, value =
-              if stored || isOvertaken child summary later then settle state value else (state, value)
+              if stored || isOvertaken child summary later || isDisturbed parent child summary later then
+                settle state value
+              else (state, value)
             in
             ((state, rest), value)
       in

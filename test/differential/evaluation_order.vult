@@ -102,3 +102,37 @@ fun matched_tuples(x:int, y:int) : int {
   }
   return same(r, 2);
 }
+
+// The call changes what the other operands read
+fun read_after_call(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = move(p) + p.x * 10 - y;
+  return same(r, (x + 1) * 11 - y);
+}
+
+fun read_then_call(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = (p.x * 10 - move(p)) + p.x * 100;
+  return same(r + y, x * 10 + (x + 1) * 99 + y);
+}
+
+fun read_in_arguments(x:int, y:int) : int {
+  mem p : point;
+  p.x = x;
+  return same(max(move(p), p.x * 2) + y, max(x + 1, (x + 1) * 2) + y);
+}
+
+fun read_in_condition(x:int, y:int) : int {
+  val p : point;
+  p.x = x;
+  val r = if x > y && move(p) == p.x then p.x else 0;
+  return same(r, if x > y then x + 1 else 0);
+}
+
+fun same_instance(x:int, y:int) : int {
+  c:reset();
+  val r = c:count() * 10 - c:count() * 3;
+  return same(r + x + y, 4 + x + y);
+}
