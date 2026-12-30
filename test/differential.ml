@@ -313,8 +313,9 @@ let prepare backend dir base modname calls : string =
       Printf.sprintf "javac -nowarn -d . %s.java Driver.java && java -cp . Driver" modname
   | Zig ->
       write "driver.zig" (zigDriver (readAll (in_dir (base ^ ".zig"))) modname calls) ;
-      (* std.debug.print writes to stderr *)
-      "zig build-exe driver.zig && ./driver 2>&1"
+      (* std.debug.print writes to stderr. Zig never deletes the object files it leaves in the cache, by
+         default the global one, so they are placed here and removed. *)
+      "zig build-exe --cache-dir .zig-cache driver.zig && rm -rf .zig-cache && ./driver 2>&1"
 
 (* Relative above 1.0 and absolute below. C++, Java and Zig compute with 32-bit floats, and the
    fixed-point functions are approximations. *)

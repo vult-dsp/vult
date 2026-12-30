@@ -330,11 +330,15 @@ let runZig vultfile =
     let output = Filename.chop_extension (Filename.basename vultfile) in
     Sys.chdir tmp_dir ;
     generateZig vultfile output ;
+    (* Zig never deletes the object files it leaves in the cache, by default the global one *)
+    let cache = ".zig-cache-" ^ output in
+    let compile = Printf.sprintf "zig build-exe -O ReleaseFast --cache-dir %s %s.zig" cache output in
+    let compiled = Sys.command compile = 0 in
+    ignore (Sys.command ("rm -rf " ^ cache)) ;
     (* Compilation failures are reported as a warning and skipped instead of aborting the whole
        benchmark run. *)
-    let compile = Printf.sprintf "zig build-exe -O ReleaseFast %s.zig" output in
     let measurements =
-      if Sys.command compile = 0 then runBenchmark ("./" ^ output)
+      if compiled then runBenchmark ("./" ^ output)
       else (
         Printf.eprintf "Warning: Zig compilation failed for %s\n%!" output ;
         [] )
