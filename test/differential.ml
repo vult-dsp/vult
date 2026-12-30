@@ -492,6 +492,17 @@ let operators =
       (onInts
          ["same_record"; "same_array"; "part_of_record"; "record_with_part"; "element_of_array"; "changed_by_call"] )
   ; program ~expected:"1" "large_exponents.vult" (onInts ["small_exp"; "large_tanh"; "large_cosh"; "large_sinh"])
+  ; program ~expected:"1" "list_arguments.vult"
+      ~skip:[(Zig, "lists are not supported")]
+      (onInts
+         [ "appended"
+         ; "in_memory"
+         ; "assigned"
+         ; "assigned_to_itself"
+         ; "same_list"
+         ; "list_of_records"
+         ; "returned"
+         ; "chosen" ] )
   ; program ~expected:"1" "hidden_arguments.vult" (onInts ["hidden"])
   ; program ~expected:"1" "evaluation_order.vult"
       (onInts

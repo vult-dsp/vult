@@ -343,6 +343,9 @@ let rec print_stmt (s : stmt) =
   | StmtDecl (({t= {t= TArray (size, _); _}; _} as lhs), None) ->
       let lhs = print_dexp lhs in
       {%pla|<#lhs#> = [None] * <#size#i>|}
+  | StmtDecl (({t= {t= TList _; _}; _} as lhs), None) ->
+      let lhs = print_dexp lhs in
+      {%pla|<#lhs#> = []|}
   (* declaration without value - initialize to None *)
   | StmtDecl (lhs, None) ->
       let lhs = print_dexp lhs in

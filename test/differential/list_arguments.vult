@@ -1,0 +1,80 @@
+// The lists are passed by reference, like the arrays and records: a function that changes a list argument changes the
+// one of the caller. The functions return 1 when their result is correct.
+
+type point { val x : int; val y : int; }
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+fun sum(l : list(int)) : int {
+  val total = 0;
+  iter(i, list_size(l)) { total = total * 3 + list_get(l, i); }
+  return total;
+}
+
+fun add(l : list(int), x : int) { list_append(l, x); }
+fun add_twice(l : list(int), x : int) { add(l, x); add(l, x + 1); }
+fun appended(x : int, y : int) : int {
+  val l : list(int);
+  add(l, y);
+  add_twice(l, x);
+  return same(sum(l), (y * 3 + x) * 3 + x + 1);
+}
+
+fun in_memory(x : int, y : int) : int {
+  mem l : list(int);
+  list_clear(l);
+  add(l, x);
+  add(l, y);
+  return same(sum(l), x * 3 + y);
+}
+
+fun replace(a : list(int), b : list(int)) { a = b; list_append(a, 5); }
+fun assigned(x : int, y : int) : int {
+  val a : list(int);
+  val b : list(int);
+  add(a, 100);
+  add(b, x);
+  add(b, y);
+  replace(a, b);
+  return same(sum(a) + sum(b), (x * 3 + y) * 3 + 5 + x * 3 + y);
+}
+
+fun assigned_to_itself(x : int, y : int) : int {
+  val a : list(int);
+  add(a, x);
+  replace(a, a);
+  return same(sum(a) + y, x * 3 + 5 + y);
+}
+
+fun change_first(a : list(int), b : list(int)) : int { val old = b; list_set(a, 0, 7); return sum(old); }
+fun same_list(x : int, y : int) : int {
+  val a : list(int);
+  add(a, x);
+  val r = change_first(a, a);
+  return same(r * 3 + sum(a) + y, x * 3 + 7 + y);
+}
+
+fun set_points(a : list(point), b : list(point)) {
+  a = b;
+  list_set(b, 0, point {x = 0, y = 0});
+}
+fun list_of_records(x : int, y : int) : int {
+  val a : list(point);
+  val b : list(point);
+  list_append(b, point {x = x, y = y});
+  set_points(a, b);
+  return same(list_get(a, 0).x * 3 + list_get(a, 0).y + list_get(b, 0).x, x * 3 + y);
+}
+
+fun make(x : int) : list(int) { val l : list(int); add(l, x); return l; }
+fun add_and_sum(l : list(int), x : int) : int { add(l, x); return sum(l); }
+fun returned(x : int, y : int) : int { return same(add_and_sum(make(x), y), x * 3 + y); }
+
+fun choose(a : list(int), b : list(int), c : bool) { a = if c then b else make(4); }
+fun chosen(x : int, y : int) : int {
+  val a : list(int);
+  val b = make(x);
+  choose(a, b, true);
+  val first = sum(a);
+  choose(a, b, false);
+  return same(first * 3 + sum(a) + y, x * 3 + 4 + y);
+}

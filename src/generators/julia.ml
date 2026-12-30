@@ -279,6 +279,10 @@ let rec print_stmt (s : stmt) =
   | StmtDecl (({t= {t= TStruct {path; _}; _}; _} as lhs), None) ->
       let lhs = print_dexp lhs in
       {%pla|<#lhs#> = <#path#s>_alloc()|}
+  | StmtDecl (({t= {t= TList _; _} as t; _} as lhs), None) ->
+      let lhs = print_dexp lhs in
+      let empty = print_exp {e= EEmptyValue; t; loc= t.loc} in
+      {%pla|<#lhs#> = <#empty#>|}
   | StmtDecl (lhs, None) ->
       let lhs = print_dexp lhs in
       {%pla|<#lhs#> = nothing|}

@@ -22,7 +22,7 @@
    THE SOFTWARE.
 *)
 
-(* The arrays and records are passed by reference, so assigning one to an argument changes the variable of the
+(* The arrays, records and lists are passed by reference, so assigning one to an argument changes the variable of the
    caller. In most of the languages that assignment only makes the argument refer to another value. This stage
    replaces it by the assignment of each element or member. *)
 

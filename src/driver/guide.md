@@ -129,9 +129,9 @@ is `not(x)`. There is no `!=`, `!x`, `+=`, `++`, `for`, `switch` or `? :`.
 The integers have 32 bits and wrap around in every target language. `int(x)` rounds towards zero. The
 C++ code has to be compiled with `-fwrapv` if it depends on the wrapping.
 
-Records and arrays are values: after `val q = p;`, changing `q` does not change `p`. The arguments of a
-function are the exception: a function that changes an array or record argument changes the one of the
-caller.
+Records, arrays and lists are values: after `val q = p;`, changing `q` does not change `p`. The arguments
+of a function are the exception: a function that changes an array, record or list argument changes the one
+of the caller.
 
 ## Tests
 

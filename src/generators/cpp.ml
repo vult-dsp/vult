@@ -391,6 +391,9 @@ let print_arg state ({name; t; const; _} : param) =
   | TStruct {path; _} ->
       let path = addPrefix state path in
       {%pla|<#const#><#path#s>& <#name#s>|}
+  | TList _ ->
+      let t = print_type_ state t in
+      {%pla|<#const#><#t#>& <#name#s>|}
   | _ ->
       let t = print_type_ state t in
       {%pla|<#t#> <#name#s>|}

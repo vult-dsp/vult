@@ -35,47 +35,65 @@ let assignsReferences (code : Util.Args.code) : bool =
 
 let isReference (t : type_) : bool =
   match t.t with
-  | TArray _ | TStruct _ ->
+  | TArray _ | TStruct _ | TList _ ->
       true
-  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TList _ | TTuple _ | TEmptyType ->
+  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TTuple _ | TEmptyType ->
       false
 
 type env = {members: member list Map.t  (** of each type *); arguments: Set.t  (** not hidden by a local variable *)}
 
 (* Computes the value before any element is changed, since it can use them: 'a = [a[1], a[0]]'. A variable does not
-   need it, because each of its elements is only used for the same one of the argument. *)
+   need it, because each of its elements is only used for the same one of the argument, except in the lists, which are
+   cleared first and can be the same variable. *)
 let evaluate (next : int) (e : exp) : int * stmt list * exp =
-  match e.e with
-  | EId _ ->
+  match (e.e, e.t.t) with
+  | EId _, (TArray _ | TStruct _) ->
       (next, [], e)
   | _ ->
       let name = "_arg_temp_" ^ string_of_int next in
       (next + 1, [{s= StmtDecl (C.did ~loc:e.loc name e.t, Some e); loc= e.loc}], C.eid ~loc:e.loc name e.t)
 
-let assignElements (next : int) (l : lexp) (value : exp) (size : int) (t : type_) : int * stmt list =
-  let loc = value.loc in
+(* Runs [body] with each index that is less than [size] *)
+let forEachIndex (next : int) ~loc (size : exp) (body : exp -> stmt) : int * stmt list =
   let name = "_arg_index_" ^ string_of_int next in
   let index = C.eid ~loc name C.int_t in
-  let element = C.sbind ~loc (C.lindex ~loc l index t) (C.eindex ~loc value index t) in
   let advance = C.sbind ~loc (C.lid ~loc name C.int_t) (C.eadd ~loc index (C.eint ~loc 1)) in
   ( next + 1
   , [ {s= StmtDecl (C.did ~loc name C.int_t, Some (C.eint ~loc 0)); loc}
-    ; {s= StmtWhile (C.elt ~loc index (C.eint ~loc size), {s= StmtBlock [element; advance]; loc}); loc} ] )
+    ; {s= StmtWhile (C.elt ~loc index size, {s= StmtBlock [body index; advance]; loc}); loc} ] )
+
+let assignElements (next : int) (l : lexp) (value : exp) (size : int) (t : type_) : int * stmt list =
+  let loc = value.loc in
+  forEachIndex next ~loc (C.eint ~loc size) (fun index ->
+      C.sbind ~loc (C.lindex ~loc l index t) (C.eindex ~loc value index t) )
+
+let assignList (next : int) (name : string) (value : exp) (t : type_) : int * stmt list =
+  let loc = value.loc in
+  let list = C.eid ~loc name value.t in
+  let call name args = C.sbind_wild ~loc (C.ecall ~loc name args C.void_t) in
+  let next, append =
+    forEachIndex next ~loc (C.ecall ~loc "list_size" [value] C.int_t) (fun index ->
+        call "list_append" [list; C.ecall ~loc "list_get" [value; index] t] )
+  in
+  (next, call "list_clear" [list] :: append)
 
 let assignMembers (l : lexp) (value : exp) (members : member list) : stmt list =
   let loc = value.loc in
   CCList.map (fun (name, t, _, _) -> C.sbind ~loc (C.lmember ~loc l name t) (C.emember ~loc value name t)) members
 
-let assign (env : env) (next : int) (l : lexp) (e : exp) : int * stmt list =
+let assign (env : env) (next : int) (name : string) (e : exp) : int * stmt list =
+  let l = C.lid ~loc:e.loc name e.t in
   let next, before, value = evaluate next e in
   let next, stmts =
-    match l.t.t with
+    match e.t.t with
     | TArray (size, t) ->
         assignElements next l value size t
+    | TList t ->
+        assignList next name value t
     | TStruct {path; members} ->
         (next, assignMembers l value (Map.get_or ~default:members path env.members))
     (* They are not references *)
-    | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TList _ | TTuple _ | TEmptyType ->
+    | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TTuple _ | TEmptyType ->
         (next, [C.sbind ~loc:e.loc l value])
   in
   (next, before @ stmts)
@@ -85,8 +103,8 @@ let rec stmt (env : env) (next : int) (s : stmt) : int * stmt =
   match s.s with
   | StmtBind ({l= LId name; _}, {e= EId source; _}) when String.equal name source && Set.mem name env.arguments ->
       (next, {s with s= StmtBlock []})
-  | StmtBind (({l= LId name; _} as l), e) when Set.mem name env.arguments ->
-      let next, stmts = assign env next l e in
+  | StmtBind ({l= LId name; _}, e) when Set.mem name env.arguments ->
+      let next, stmts = assign env next name e in
       (next, {s with s= StmtBlock stmts})
   | StmtDecl _ | StmtBind _ | StmtReturn _ ->
       (next, s)
