@@ -1,0 +1,53 @@
+// The arrays and records are passed by reference, so two arguments can be the same variable. A copy of one of them does
+// not change with the other. The functions return 1 when their result is correct.
+
+type point { val x : int; val y : int; }
+type line { val a : point; val b : point; }
+
+fun same(a : int, b : int) : int { return if a == b then 1 else 0; }
+
+fun change_member(p : point, q : point) : int { val old = q; p.x = p.x + 9; return old.x; }
+fun same_record(x : int, y : int) : int {
+  val p = point {x = x, y = y};
+  val r = change_member(p, p);
+  return same(r * 3 + p.x, x * 4 + 9);
+}
+
+fun change_element(a : array(int, 2), b : array(int, 2)) : int { val old = b; a[0] = a[0] + 9; return old[0]; }
+fun same_array(x : int, y : int) : int {
+  val a = [x, y];
+  val r = change_element(a, a);
+  return same(r * 3 + a[0], x * 4 + 9);
+}
+
+fun change_part(l : line, p : point) : int { val old = p; l.a.x = l.a.x + 9; return old.x; }
+fun part_of_record(x : int, y : int) : int {
+  val p = point {x = x, y = y};
+  val l = line {a = p, b = p};
+  val r = change_part(l, l.a);
+  return same(r * 3 + l.a.x, x * 4 + 9);
+}
+
+fun change_container(p : point, l : line) : int { val old = l; p.x = p.x + 9; return old.b.x; }
+fun record_with_part(x : int, y : int) : int {
+  val p = point {x = x, y = y};
+  val l = line {a = p, b = p};
+  val r = change_container(l.b, l);
+  return same(r * 3 + l.b.x, x * 4 + 9);
+}
+
+fun change_item(p : point, a : array(point, 2)) : int { val old = a[1]; p.x = p.x + 9; return old.x; }
+fun element_of_array(x : int, y : int) : int {
+  val p = point {x = x, y = y};
+  val a = [p, p];
+  val r = change_item(a[1], a);
+  return same(r * 3 + a[1].x, x * 4 + 9);
+}
+
+fun increase(p : point) { p.x = p.x + 9; }
+fun change_in_call(p : point, q : point) : int { val old = q; increase(p); return old.x; }
+fun changed_by_call(x : int, y : int) : int {
+  val p = point {x = x, y = y};
+  val r = change_in_call(p, p);
+  return same(r * 3 + p.x, x * 4 + 9);
+}

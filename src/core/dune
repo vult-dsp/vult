@@ -21,6 +21,7 @@
   Constants
   Copies
   Assigned_arguments
+  Aliases
   Constness
   Effects
   Evaluation_order

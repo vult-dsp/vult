@@ -88,89 +88,26 @@ let foldMapChildren (f : 'a -> exp -> 'a * exp) (acc : 'a) (e : exp) : 'a * exp 
       in
       (acc, {e with e= ERecord {path; elems}})
 
-module Map = Util.Maps.Map
-module Set = Util.Maps.Set
-
-(* A place of the memory. [container] is the type of the smallest array or record that has all of it, which is its own
-   type when it is one of them. *)
-type region = {place: Effects.Place.t; container: type_; is_whole: bool  (** the container is the place *)}
-
 (* Joining the places takes constant time, since it is done for every expression *)
-type places = NoPlace | Place of region | Join of places * places
+type places = NoPlace | Place of Effects.Place.t | Join of places * places
 
 let join (a : places) (b : places) : places =
   match (a, b) with NoPlace, places | places, NoPlace -> places | _ -> Join (a, b)
 
-let rec existsPlace (f : region -> bool) (places : places) : bool =
+let rec existsPlace (f : Effects.Place.t -> bool) (places : places) : bool =
   match places with NoPlace -> false | Place place -> f place | Join (a, b) -> existsPlace f a || existsPlace f b
 
 (* What is known about the functions, and about the one that is being changed *)
-type program =
-  { pure: Effects.pure_functions
-  ; signatures: Effects.signatures
-  ; inside: Set.t Lazy.t Map.t  (** the arrays and records that are part of each type of record *)
-  ; arguments: Set.t  (** the arrays and records that the function receives *) }
-
-let rec typeKey (t : type_) : string =
-  match t.t with
-  | TStruct {path; _} ->
-      path
-  | TArray (size, t) ->
-      Printf.sprintf "%s[%i]" (typeKey t) size
-  | TList t ->
-      typeKey t ^ "[]"
-  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TTuple _ | TEmptyType ->
-      Pla.print (Print.print_type_ t)
-
-let rec addInside (types : member list Map.t) (found : Set.t) (t : type_) : Set.t =
-  let key = typeKey t in
-  if Set.mem key found then found
-  else
-    match t.t with
-    | TStruct {path; members} ->
-        Map.get_or ~default:members path types
-        |> CCList.fold_left (fun found (_, t, _, _) -> addInside types found t) (Set.add key found)
-    | TArray (_, t) | TList t ->
-        addInside types (Set.add key found) t
-    | TTuple elems ->
-        CCList.fold_left (addInside types) (Set.add key found) elems
-    | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
-        found
-
-let rec isInside (program : program) ~(outer : type_) (inner : string) : bool =
-  String.equal (typeKey outer) inner
-  ||
-  match outer.t with
-  | TStruct {path; _} ->
-      Option.fold ~none:true ~some:(fun inside -> Set.mem inner (Lazy.force inside)) (Map.find_opt path program.inside)
-  | TArray (_, t) | TList t ->
-      isInside program ~outer:t inner
-  | TTuple elems ->
-      CCList.exists (fun outer -> isInside program ~outer inner) elems
-  | TVoid _ | TInt | TInt16 | TReal | TString | TBool | TFix16 | TEmptyType ->
-      false
-
-(* Two arguments can be the same variable, or one can be a part of the other *)
-let canBeSame (program : program) (a : region) (b : region) : bool =
-  let has (a : region) (b : region) = a.is_whole && isInside program ~outer:a.container (typeKey b.container) in
-  (not (String.equal a.place.root b.place.root))
-  && Set.mem a.place.root program.arguments && Set.mem b.place.root program.arguments
-  && (has a b || has b a)
+type program = {pure: Effects.pure_functions; signatures: Effects.signatures; aliases: Aliases.t}
 
 let overlap (program : program) (a : places) (b : places) : bool =
-  let overlaps a b = Effects.Place.overlaps a.place b.place || canBeSame program a b in
-  match (a, b) with NoPlace, _ | _, NoPlace -> false | _ -> existsPlace (fun a -> existsPlace (overlaps a) b) a
+  match (a, b) with
+  | NoPlace, _ | _, NoPlace ->
+      false
+  | _ ->
+      existsPlace (fun a -> existsPlace (Aliases.canOverlap program.aliases a) b) a
 
-let rec containerOf (e : exp) : type_ =
-  if Effects.isAggregate e.t then e.t
-  else match e.e with EMember (e, _) | EIndex {e; _} | ETMember (e, _) -> containerOf e | _ -> e.t
-
-let placeOf (e : exp) : places =
-  match Effects.Place.of_exp e with
-  | Some place ->
-      Place {place; container= containerOf e; is_whole= Effects.isAggregate e.t}
-  | None ->
-      NoPlace
+let placeOf (e : exp) : places = match Effects.Place.of_exp e with Some place -> Place place | None -> NoPlace
 
 let placesOf (elems : exp list) : places = CCList.fold_left (fun places e -> join places (placeOf e)) NoPlace elems
 
@@ -540,34 +477,16 @@ and nestedOption (program : program) (state : state) (s : stmt option) : state *
       let state, s = nested program state s in
       (state, Some s)
 
-let insideTypes (prog : prog) : Set.t Lazy.t Map.t =
-  let types =
-    CCList.fold_left
-      (fun types (top : top_stmt) ->
-        match top.top with
-        | TopType {path; members} ->
-            Map.add path members types
-        | TopFunction _ | TopExternal _ | TopAlias _ | TopConstant _ ->
-            types )
-      Map.empty prog
-  in
-  let inside members = CCList.fold_left (fun found (_, t, _, _) -> addInside types found t) Set.empty members in
-  Map.map (fun members -> lazy (inside members)) types
-
 let run (prog : prog) : prog =
   let program =
-    { pure= Effects.pureFunctions prog
-    ; signatures= Effects.signatures prog
-    ; inside= insideTypes prog
-    ; arguments= Set.empty }
+    {pure= Effects.pureFunctions prog; signatures= Effects.signatures prog; aliases= Aliases.ofProgram prog}
   in
   CCList.map
     (fun (top : top_stmt) ->
       match top.top with
       | TopFunction (def, body) ->
-          let references = CCList.filter (fun (param : param) -> Effects.isAggregate param.t) def.args in
-          let arguments = Set.of_list (CCList.map (fun (param : param) -> param.name) references) in
-          let _, body = nested {program with arguments} {next= 0; before= []} body in
+          let program = {program with aliases= Aliases.inFunction program.aliases def} in
+          let _, body = nested program {next= 0; before= []} body in
           {top with top= TopFunction (def, body)}
       | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
           top )

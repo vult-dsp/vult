@@ -488,6 +488,9 @@ let operators =
          ; "from_tuple"
          ; "array_of_records"
          ; "kept_value" ] )
+  ; program ~expected:"1" "aliased_arguments.vult"
+      (onInts
+         ["same_record"; "same_array"; "part_of_record"; "record_with_part"; "element_of_array"; "changed_by_call"] )
   ; program ~expected:"1" "hidden_arguments.vult" (onInts ["hidden"])
   ; program ~expected:"1" "evaluation_order.vult"
       (onInts

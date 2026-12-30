@@ -41,6 +41,7 @@ let copy (e : exp) : exp = C.ecall ~loc:e.loc copy_name [e] e.t
 
 type env =
   { signatures: signatures
+  ; aliases: Aliases.t
   ; locals: Set.t  (** variables declared in the function *)
   ; assignments: int Map.t  (** number of times that each variable is assigned as a whole *)
   ; shared: Place.t Map.t  (** variables that refer to the storage of another *)
@@ -142,11 +143,11 @@ and nested (env : env) (s : stmt) (e : exp) : exp =
       {e with e= ETMember (nested e1, i)}
 
 (* Whether a place is changed while the variable is used *)
-let rec isChanged (places : Place.t list) ~(during : string) (rest : entry list) : bool =
+let rec isChanged (aliases : Aliases.t) (places : Place.t list) ~(during : string) (rest : entry list) : bool =
   match rest with
   | {used; used_after; changed; _} :: rest when Set.mem during used || Set.mem during used_after ->
-      CCList.exists (fun place -> CCList.exists (Place.overlaps place) places) (Lazy.force changed)
-      || isChanged places ~during rest
+      CCList.exists (fun place -> CCList.exists (Aliases.canOverlap aliases place) places) (Lazy.force changed)
+      || isChanged aliases places ~during rest
   | _ ->
       false
 
@@ -155,7 +156,7 @@ let canShare (env : env) (declared : Set.t) (name : string) (source : Place.t) (
   Set.mem name declared
   && Map.get_or ~default:0 name env.assignments = 1
   && (not (String.equal source.root name))
-  && not (isChanged [{root= name; steps= []}; source] ~during:name rest)
+  && not (isChanged env.aliases [{root= name; steps= []}; source] ~during:name rest)
 
 let rec stmt (env : env) (s : stmt) : stmt =
   match s.s with
@@ -233,12 +234,18 @@ let getLocals (body : stmt) : Set.t =
 
 let run (prog : prog) : prog =
   let signatures = Effects.signatures prog in
+  let aliases = Aliases.ofProgram prog in
   CCList.map
     (fun (t : top_stmt) ->
       match t.top with
       | TopFunction (def, body) ->
           let env =
-            {signatures; locals= getLocals body; assignments= countAssignments body; shared= Map.empty; live= Set.empty}
+            { signatures
+            ; aliases= Aliases.inFunction aliases def
+            ; locals= getLocals body
+            ; assignments= countAssignments body
+            ; shared= Map.empty
+            ; live= Set.empty }
           in
           {t with top= TopFunction (def, stmt env body)}
       | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
