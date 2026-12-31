@@ -165,7 +165,7 @@ Every file is a module with the name of the file: the function `smooth` in `util
 
 ```vult
 // Replaced by a table. Inputs outside of the range are clipped, unless it has 'bound_check = false'. The tables of
-// reals with 'order = 1' are not clipped: they continue with the slope of the last cell.
+// reals with 'order = 1' continue with the slope of the last cell, which is faster: use 'bound_check = true' to clip.
 fun sineTable(x : real) : real @[table(min = 0.0, max = 1.0, size = 128)] { return sin(2.0 * pi() * x); }
 
 fun sine(phase : real) : real { return sineTable(clip(phase, 0.0, 1.0)); }

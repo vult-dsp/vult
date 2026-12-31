@@ -31,13 +31,14 @@ fun wrong_low(x : real) : real { return square(clip(x, -0.5, 1.0)); }
 fun wrong_unchecked(x : real) : real { return unchecked(limit(x, 0.0, 2.0)); }
 fun wrong_fixed(x : real) : fix16 { return fixed(fix16(clip(x, 0.0, 3.0))); }
 
-// The tables of reals with 'order = 1' are not clipped: they continue with the slope of the last cell
+// The tables of reals with 'order = 1' continue with the slope of the last cell, unless they have
+// 'bound_check = true'
 fun line(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1)] { return 2.0 * x; }
 fun sloped(x : real) : real @[table(min = -4.0, max = 4.0, size = 64, order = 1)] { return tanh(x); }
 fun sloped_checked(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1, bound_check = true)] { return x * x; }
 fun valid_line(x : real) : real { return line(clip(x, -5.0, 5.0)) + sloped(clip(x, -5.0, 5.0)); }
 fun wrong_sloped(x : real) : real { return sloped(clip(x, -100.0, 100.0)); }
-fun wrong_checked(x : real) : real { return sloped_checked(clip(x, 0.0, 2.0)); }
+fun valid_checked(x : real) : real { return sloped_checked(clip(x, 0.0, 2.0)); }
 
 // Valid: the counters and the phases stay in the range
 fun counter() : real { mem n = n + 1; if (n > 100) n = 0; return square(real(n) / 100.0); }

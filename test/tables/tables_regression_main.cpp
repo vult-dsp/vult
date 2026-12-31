@@ -25,6 +25,22 @@ int main() {
    check("order1_nocheck(mid)", Tables_regression_order1_nocheck(0.5f), std::tanh(1.0f), 1e-2f);
    check("order2_nocheck(mid)", Tables_regression_order2_nocheck(0.5f), std::tanh(1.0f), 1e-3f);
 
+   /* The value of the end is held right after it and far from it, and the raw index 0 is the first fitted cell. */
+   const float outside[] = {1.0f, 1.01f, 1.24f, 1.26f, 100.0f, 1e6f};
+   for (float x : outside) {
+      check("order1_checked(above)", Tables_regression_order1_checked(x), std::tanh(2.0f), 1e-5f);
+      check("order1_checked(below)", Tables_regression_order1_checked(-x), std::tanh(-2.0f), 1e-5f);
+   }
+   /* The slope of the last cell is (1 - 0.75^2) / 0.25 */
+   check("order1_continued(above)", Tables_regression_order1_continued(3.0f), 4.5f, 1e-5f);
+   check("order1_continued(below)", Tables_regression_order1_continued(-3.0f), 4.5f, 1e-5f);
+   for (int i = 0; i < 8; i++) {
+      float x = -1.0f + 0.25f * (float)i;
+      float line = Tables_regression_order1_checked_raw_c0(i) + x * Tables_regression_order1_checked_raw_c1(i);
+      check("order1_checked(grid)", Tables_regression_order1_checked(x), std::tanh(2.0f * x), 1e-5f);
+      check("order1_checked(raw)", line, std::tanh(2.0f * x), 1e-5f);
+   }
+
    /* A bounds-checked table with a fix16 input and a real output must clamp inputs far outside
       the range instead of letting the index scaling wrap in fixed point. */
    check("mixed_checked(10000)", Tables_regression_mixed_checked(float_to_fix(10000.0f)), 1.0f, 1e-3f);

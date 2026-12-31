@@ -79,12 +79,13 @@ let makeCoefficientTableDecl loc fname precision coefficients =
    "index" already multiplied by the stride, so each coefficient is one constant offset away. *)
 let coefficientOffset index c = if c = 0 then index else C.eadd index (C.eint c)
 
-let generateRawAccessFunction loc full_name ~stride ~size c t =
+let generateRawAccessFunction loc full_name ~flat_start ~stride ~size c t =
   let n = string_of_int c in
   let table_name = coefficientTableName full_name in
   let function_name = full_name ^ "_raw_c" ^ n in
   let atype = makeArrayType t (size * stride) in
-  let offset = coefficientOffset (C.emul (C.eid "index" C.int_t) (C.eint stride)) c in
+  let first = if flat_start then stride else 0 in
+  let offset = coefficientOffset (C.emul (C.eid "index" C.int_t) (C.eint stride)) (first + c) in
   let r = C.eindex (C.eid table_name atype) offset t in
   let body = {s= StmtReturn r; loc} in
   let args = [C.param ~const:true "index" C.int_t] in
@@ -92,9 +93,10 @@ let generateRawAccessFunction loc full_name ~stride ~size c t =
   let info = {original_name= None; is_root= false} in
   {top= TopFunction ({name= function_name; args; t; tags= []; loc; info}, body); loc}
 
-(* One raw accessor per coefficient, all reading the shared interleaved table. *)
-let generateRawAccessFunctions loc full_name ~stride ~size t =
-  CCList.init stride (fun c -> generateRawAccessFunction loc full_name ~stride ~size c t)
+(* One raw accessor per coefficient, all reading the shared interleaved table. The index 0 is the first
+   fitted cell, also in the tables that start with a flat one. *)
+let generateRawAccessFunctions ?(flat_start = false) loc full_name ~stride ~size t =
+  CCList.init stride (fun c -> generateRawAccessFunction loc full_name ~flat_start ~stride ~size c t)
 
 (* The polynomials are fitted on the position within the cell, u in [0, 1], not on the absolute
    input. The polynomial is the same one either way, but expressed in u its coefficients stay on
@@ -204,7 +206,7 @@ let calculateIntIntTables loc iprog ~display name (int_type : type_) min max =
   in
   [makeIntTableDecl loc name "table" int_type data]
 
-let calculateTablesOrder1 loc iprog ~display ~centered name size min max precision =
+let calculateTablesOrder1 loc iprog ~display ~centered ~flat_start name size min max precision =
   let map x x0 x1 y0 y1 = ((x -. x0) *. (y1 -. y0) /. (x1 -. x0)) +. y0 in
   let map_x x = map x 0. (float_of_int size) min max in
   let fun_index = Util.Maps.Map.find name iprog.Core.Interpreter.ifunction_names in
@@ -227,7 +229,8 @@ let calculateTablesOrder1 loc iprog ~display ~centered name size min max precisi
      selects cell [size], which must return the endpoint instead of reading past the fitted
      cells. *)
   let y_end = snd data.(size) in
-  [makeCoefficientTableDecl loc name precision [acc0 @ [y_end]; acc1 @ [0.0]]]
+  let start0, start1 = if flat_start then ([snd data.(0)], [0.0]) else ([], []) in
+  [makeCoefficientTableDecl loc name precision [start0 @ acc0 @ [y_end]; start1 @ acc1 @ [0.0]]]
 
 let calculateTablesOrder1Fixed loc iprog ~display name size min max precision =
   let map x x0 x1 y0 y1 = ((x -. x0) *. (y1 -. y0) /. (x1 -. x0)) +. y0 in
@@ -361,18 +364,29 @@ let makeNewBody1 bound_check fname ~locals ~cells ~points in_precision t min max
   let return = C.sreturn (C.eadd (getCoeff 0) (C.emul u (getCoeff 1))) in
   C.sblock (index_stmts @ [return])
 
-(* The centred form of the real order-1 tables (see centerCoefficientsOrder1). With bound_check
-   only the cell number is clamped, an integer clip, and not the input: the builtin float clip
-   costs more than the rest of the lookup on FPUs without a min/max instruction. Past the edges
-   the result therefore continues the line of the edge cell instead of holding the endpoint. *)
-let makeNewBody1Centered bound_check fname ~locals ~cells ~points t min max input =
+(* What a real order-1 table does with the inputs beyond its range. By default the line of the edge
+   cell continues, because the builtin float clip costs more than the rest of the lookup on FPUs
+   without a min/max instruction. With 'bound_check = true' the table holds its endpoints: it has a flat
+   cell before the first one, besides the guard point at the end, and the cell number is clamped to
+   them. That still costs some cycles, since the number of cells is no longer a power of two. *)
+type edges = Unchecked | Continued | Held
+
+let edgesOf bound_check : edges =
+  match bound_check with Some (Tags.Bool false) -> Unchecked | Some (Tags.Bool true) -> Held | _ -> Continued
+
+(* The centred form of the real order-1 tables (see centerCoefficientsOrder1) *)
+let makeNewBody1Centered (edges : edges) fname ~locals ~cells ~points t min max input =
   let stride = 2 in
   let getCoeff = makeGetCoeff fname ~index:locals.index ~stride ~size:points t in
   let scale = float_of_int cells /. (max -. min) in
   let center = (min +. max) /. 2.0 in
-  let scaled = makeMul t (makeSub t input min) scale in
+  let first = match edges with Held -> min -. (1.0 /. scale) | Unchecked | Continued -> min in
+  let scaled = makeMul t (makeSub t input first) scale in
   let cell_expr = C.ecall (getCastIndexFunction t) [scaled] C.int_t in
-  let cell_expr = if bound_check then C.ecall "clip" [cell_expr; C.eint 0; C.eint (cells - 1)] C.int_t else cell_expr in
+  let clipCell last = C.ecall "clip" [cell_expr; C.eint 0; C.eint last] C.int_t in
+  let cell_expr =
+    match edges with Unchecked -> cell_expr | Continued -> clipCell (cells - 1) | Held -> clipCell (points - 1)
+  in
   let cell = C.eid locals.cell C.int_t in
   let offset = makeSub t input center in
   let return = C.sreturn (C.eadd (getCoeff 0) (C.emul offset (getCoeff 1))) in
@@ -486,6 +500,7 @@ let makeTable iprog (def : function_def) =
   let loc = def.loc in
   match Tags.getParameterList def.tags "table" params with
   | Tags.[Some (Int size); Some (Real min); Some (Real max); order; bound_check] -> (
+      let edges = edgesOf bound_check in
       let bound_check = getBoundCheckValue loc bound_check in
       let () = checkOrderValue loc order in
       let () = if size < 0 then Error.raiseError "The size of the table cannot be negative" loc in
@@ -510,16 +525,20 @@ let makeTable iprog (def : function_def) =
           let raw = generateRawAccessFunctions loc def.name ~stride:2 ~size:points out_precision in
           result @ raw @ [{top= TopFunction (def, new_body); loc}]
       | Some (Int 1), {t= TReal; _}, {t= TReal; _} ->
-          let points = size + 1 in
-          let result = calculateTablesOrder1 loc iprog ~display ~centered:true def.name size min max out_precision in
-          let new_body =
-            makeNewBody1Centered bound_check def.name ~locals ~cells:size ~points out_precision min max var
+          let flat_start = match edges with Held -> true | Unchecked | Continued -> false in
+          let points = if flat_start then size + 2 else size + 1 in
+          let result =
+            calculateTablesOrder1 loc iprog ~display ~centered:true ~flat_start def.name size min max out_precision
           in
-          let raw = generateRawAccessFunctions loc def.name ~stride:2 ~size:points out_precision in
+          let new_body = makeNewBody1Centered edges def.name ~locals ~cells:size ~points out_precision min max var in
+          let raw = generateRawAccessFunctions ~flat_start loc def.name ~stride:2 ~size:points out_precision in
           result @ raw @ [{top= TopFunction (def, new_body); loc}]
       | Some (Int 1), _, _ ->
           let points = size + 1 in
-          let result = calculateTablesOrder1 loc iprog ~display ~centered:false def.name size min max out_precision in
+          let result =
+            calculateTablesOrder1 loc iprog ~display ~centered:false ~flat_start:false def.name size min max
+              out_precision
+          in
           let new_body =
             makeNewBody1 bound_check def.name ~locals ~cells:size ~points in_precision out_precision min max var
           in

@@ -12,6 +12,16 @@ fun order2_nocheck(x) @[table(min = 0.0, max = 1.0, size = 8, order = 2, bound_c
   return tanh(2.0 * x);
 }
 
+// The tables of reals with order = 1 continue the line of the last cell by default, and hold the value of
+// their ends with bound_check = true
+fun order1_continued(x : real) @[table(min = -1.0, max = 1.0, size = 8, order = 1)] {
+  return x * x;
+}
+
+fun order1_checked(x) @[table(min = -1.0, max = 1.0, size = 8, order = 1, bound_check = true)] {
+  return tanh(2.0 * x);
+}
+
 // Mixed precision: a fix16 input with a real output. With bound checks enabled the raw input
 // must be clamped before it is scaled, otherwise the scaling wraps for large inputs and the
 // wrong edge of the table is returned.

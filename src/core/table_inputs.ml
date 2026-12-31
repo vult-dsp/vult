@@ -23,8 +23,9 @@
 *)
 
 (* A clipped table returns the value at the end of its range for the inputs that are beyond it, and the tables of reals
-   with 'order = 1' continue with the slope of the last cell. That is right for the functions that do the same, like
-   'tanh' when it is clipped, so the original function is evaluated there to know whether it has another value. *)
+   with 'order = 1' continue with the slope of the last cell, unless they have 'bound_check = true'. That is right for
+   the functions that do the same, like 'tanh' when it is clipped, so the original function is evaluated there to know
+   whether it has another value. *)
 
 open Prog
 module Tags = Pparser.Ptags
@@ -181,21 +182,19 @@ let warningOf (table : table) (call : Util.Loc.t) (excesses : excess list) : Uti
       (findWorst table excesses)
   in
   match (excesses, table.clipping) with
-  | [], _ ->
+  | [], _ | _, Requested ->
       None
   | _, Disabled ->
       Some
         (warning
            (describe table excesses ^ " and it has 'bound_check = false'.")
            "Clip the input, or remove 'bound_check = false'." )
-  | _, (Automatic | Requested) when table.continues ->
+  | _, Automatic when table.continues ->
       compared
-        "A table with 'order = 1' is not clipped: it continues with the slope of the last cell. Clip the input, or \
-         change the range of the table."
+        "A table with 'order = 1' continues with the slope of the last cell. Add 'bound_check = true' to hold the \
+         value at the end, clip the input, or change the range of the table."
   | _, Automatic ->
       compared "Change the range of the table, or add 'bound_check = true' to it if this is intended."
-  | _, Requested ->
-      None
 
 let comparePositions (a : Util.Error.warning) (b : Util.Error.warning) : int =
   let position (w : Util.Error.warning) = (Util.Loc.file w.loc, w.loc.start_pos.pos_cnum) in
