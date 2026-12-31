@@ -67,7 +67,12 @@ let any_real : value = {low= neg_infinity; high= infinity; nan= true}
 (* The largest fixed-point number *)
 let max_fix16 = 32768.0 -. (1.0 /. 65536.0)
 
-let anyOf (t : type_) : value =
+(* What to do with the bounds that are not known. The next constant of the program is a good guess for the ones that
+   grow, since it is verified, but it does not tell that the value can be reached. With [ToInfinity] every bound that is
+   not known is infinite, also when the numbers wrap around. *)
+type growth = ToConstants | ToInfinity
+
+let limitsOf (t : type_) : value =
   match t.t with
   | TInt ->
       any_int
@@ -79,6 +84,13 @@ let anyOf (t : type_) : value =
       {low= -32768.0; high= max_fix16; nan= false}
   | TReal | TVoid _ | TString | TArray _ | TList _ | TStruct _ | TTuple _ | TEmptyType ->
       any_real
+
+let anyOf (growth : growth) (t : type_) : value =
+  match (growth, t.t) with
+  | ToInfinity, (TInt | TInt16 | TFix16) ->
+      {any_real with nan= false}
+  | (ToConstants | ToInfinity), _ ->
+      limitsOf t
 
 let isWithin (a : value) (b : value) : bool = a.low >= b.low && a.high <= b.high
 
@@ -104,32 +116,43 @@ let roundUp (n : float) : float =
   let n = n +. (Float.abs n *. 2.4e-7) +. 1e-44 in
   if Float.is_nan n || n > max_float32 then infinity else n
 
-(* The result of an operation of the given type. The integers wrap around, and so can do the fixed-point numbers. *)
-let result (t : type_) ~(nan : bool) (low : float) (high : float) : value =
+(* The value of an operation with integers or fixed-point numbers, which wrap around *)
+let wrapped (growth : growth) (t : type_) (value : value) : value =
+  let limits = limitsOf t in
+  match growth with
+  | _ when isWithin value limits ->
+      value
+  | ToConstants ->
+      limits
+  | ToInfinity ->
+      { value with
+        low= (if value.low < limits.low then neg_infinity else value.low)
+      ; high= (if value.high > limits.high then infinity else value.high) }
+
+(* The result of an operation of the given type *)
+let result (growth : growth) (t : type_) ~(nan : bool) (low : float) (high : float) : value =
   match t.t with
   | TReal ->
       {low= (if isExact low then low else roundDown low); high= (if isExact high then high else roundUp high); nan}
   | TFix16 ->
-      let value = {low= low -. 0.0001; high= high +. 0.0001; nan= false} in
-      if isWithin value (anyOf t) then value else anyOf t
+      wrapped growth t {low= low -. 0.0001; high= high +. 0.0001; nan= false}
   | TInt | TInt16 | TBool | TVoid _ | TString | TArray _ | TList _ | TStruct _ | TTuple _ | TEmptyType ->
-      let value = {low; high; nan= false} in
-      if isWithin value (anyOf t) then value else anyOf t
+      wrapped growth t {low; high; nan= false}
 
-let corners (t : type_) ~(nan : bool) (op : float -> float -> float) (a : value) (b : value) : value =
+let corners (growth : growth) (t : type_) ~(nan : bool) (op : float -> float -> float) (a : value) (b : value) : value =
   let values = [op a.low b.low; op a.low b.high; op a.high b.low; op a.high b.high] in
-  result t ~nan (CCList.fold_left Float.min infinity values) (CCList.fold_left Float.max neg_infinity values)
+  result growth t ~nan (CCList.fold_left Float.min infinity values) (CCList.fold_left Float.max neg_infinity values)
 
 let negate (a : value) : value = {a with low= -.a.high; high= -.a.low}
 
-let add (t : type_) (a : value) (b : value) : value =
+let add (growth : growth) (t : type_) (a : value) (b : value) : value =
   let opposite = (a.low = neg_infinity && b.high = infinity) || (a.high = infinity && b.low = neg_infinity) in
-  result t ~nan:(a.nan || b.nan || opposite) (a.low +. b.low) (a.high +. b.high)
+  result growth t ~nan:(a.nan || b.nan || opposite) (a.low +. b.low) (a.high +. b.high)
 
-let multiply (t : type_) (a : value) (b : value) : value =
+let multiply (growth : growth) (t : type_) (a : value) (b : value) : value =
   let product x y = if x = 0.0 || y = 0.0 then 0.0 else x *. y in
   let nan = a.nan || b.nan || (isUnbounded a && contains b 0.0) || (isUnbounded b && contains a 0.0) in
-  corners t ~nan product a b
+  corners growth t ~nan product a b
 
 let isInteger (t : type_) : bool =
   match t.t with
@@ -138,18 +161,18 @@ let isInteger (t : type_) : bool =
   | TReal | TFix16 | TBool | TVoid _ | TString | TArray _ | TList _ | TStruct _ | TTuple _ | TEmptyType ->
       false
 
-let divide (t : type_) (a : value) (b : value) : value =
+let divide (growth : growth) (t : type_) (a : value) (b : value) : value =
   let quotient x y =
     let q = if Float.abs x = infinity && Float.abs y = infinity then 0.0 else x /. y in
     if isInteger t then Float.trunc q else q
   in
   let nan = a.nan || b.nan || (isUnbounded a && isUnbounded b) in
   (* The quotient of two infinite bounds can have any size. A zero can be negative, so it gives both infinities. *)
-  if contains b 0.0 || (isUnbounded a && isUnbounded b) then anyOf t else corners t ~nan quotient a b
+  if contains b 0.0 || (isUnbounded a && isUnbounded b) then anyOf growth t else corners growth t ~nan quotient a b
 
 (* The result has the sign of the dividend *)
-let modulo (t : type_) (a : value) (b : value) : value =
-  if b.low <= 0.0 || not (isInteger t) then anyOf t
+let modulo (growth : growth) (t : type_) (a : value) (b : value) : value =
+  if b.low <= 0.0 || not (isInteger t) then anyOf growth t
   else if a.low = a.high && b.low = b.high then point (Float.rem a.low b.low)
   else
     let largest = b.high -. 1.0 in
@@ -157,7 +180,7 @@ let modulo (t : type_) (a : value) (b : value) : value =
     ; high= (if a.high <= 0.0 then 0.0 else Float.min a.high largest)
     ; nan= false }
 
-let bitAnd (t : type_) (a : value) (b : value) : value =
+let bitAnd (growth : growth) (t : type_) (a : value) (b : value) : value =
   match (a.low >= 0.0, b.low >= 0.0) with
   | true, true ->
       {low= 0.0; high= Float.min a.high b.high; nan= false}
@@ -166,33 +189,33 @@ let bitAnd (t : type_) (a : value) (b : value) : value =
   | false, true ->
       {low= 0.0; high= b.high; nan= false}
   | false, false ->
-      anyOf t
+      anyOf growth t
 
-let operation (op : operator) (t : type_) (a : value) (b : value) : value =
+let operation (growth : growth) (op : operator) (t : type_) (a : value) (b : value) : value =
   match op with
   | OpAdd ->
-      add t a b
+      add growth t a b
   | OpSub ->
-      add t a (negate b)
+      add growth t a (negate b)
   | OpMul ->
-      multiply t a b
+      multiply growth t a b
   | OpDiv ->
-      divide t a b
+      divide growth t a b
   | OpMod ->
-      modulo t a b
+      modulo growth t a b
   | OpBand ->
-      bitAnd t a b
+      bitAnd growth t a b
   | OpRsh when b.low >= 0.0 && b.high < 32.0 ->
-      corners t ~nan:false (fun x y -> Float.floor (x /. Float.pow 2.0 y)) a b
+      corners growth t ~nan:false (fun x y -> Float.floor (x /. Float.pow 2.0 y)) a b
   | OpBor | OpBxor | OpLsh | OpRsh ->
-      anyOf t
+      anyOf growth t
   | OpLand | OpLor | OpEq | OpNe | OpLt | OpLe | OpGt | OpGe ->
       boolean
 
 (* The functions of the libraries can have an error in the last digits. The error of the ones of fixed-point numbers is
    not known. *)
-let monotonic (t : type_) (f : float -> float) (a : value) : value =
-  match t.t with TFix16 -> anyOf t | _ -> result t ~nan:a.nan (roundDown (f a.low)) (roundUp (f a.high))
+let monotonic (growth : growth) (t : type_) (f : float -> float) (a : value) : value =
+  match t.t with TFix16 -> anyOf growth t | _ -> result growth t ~nan:a.nan (roundDown (f a.low)) (roundUp (f a.high))
 
 (* The results between -1 and 1. The approximations of fixed-point numbers go a little beyond. *)
 let unitary (t : type_) ~(nan : bool) : value =
@@ -210,11 +233,11 @@ let clip (value : value) (low : value) (high : value) : value =
     ; nan= value.nan || low.nan || high.nan }
 
 (* The fixed-point numbers are rounded down in some cases, and the other ones towards zero *)
-let toInteger (t : type_) (from : type_ option) (a : value) : value =
+let toInteger (growth : growth) (t : type_) (from : type_ option) (a : value) : value =
   let low = match from with Some {t= TFix16; _} -> Float.floor a.low | Some _ | None -> Float.trunc a.low in
-  if a.nan then anyOf t else result t ~nan:false low (Float.trunc a.high)
+  if a.nan then anyOf growth t else result growth t ~nan:false low (Float.trunc a.high)
 
-let builtin (name : string) (from : type_ option) (t : type_) (args : value list) : value =
+let builtin (growth : growth) (name : string) (from : type_ option) (t : type_) (args : value list) : value =
   match (name, args) with
   | "clip", [value; low; high] ->
       clip value low high
@@ -227,28 +250,32 @@ let builtin (name : string) (from : type_ option) (t : type_) (args : value list
       let smallest = if contains a 0.0 then 0.0 else Float.min (Float.abs a.low) (Float.abs a.high) in
       (* The absolute value of the smallest number does not fit: it saturates in fixed-point *)
       let largest = match t.t with TFix16 -> Float.min largest max_fix16 | _ -> largest in
-      if largest > (anyOf t).high then anyOf t else {low= smallest; high= largest; nan= a.nan}
+      if largest > (anyOf growth t).high then anyOf growth t else {low= smallest; high= largest; nan= a.nan}
   | "floor", [a] ->
       {a with low= Float.floor a.low; high= Float.floor a.high}
   | "ceil", [a] ->
       let value = {a with low= Float.ceil a.low; high= Float.ceil a.high} in
-      if isWithin value (anyOf t) then value else anyOf t
+      if isWithin value (anyOf growth t) then value else anyOf growth t
   | ("sin" | "cos"), [a] ->
       unitary t ~nan:(a.nan || isUnbounded a)
   | "tanh", [a] ->
       unitary t ~nan:a.nan
   | "exp", [a] -> (
-      let value = monotonic t exp a in
+      let value = monotonic growth t exp a in
       match t.t with TFix16 -> value | _ -> {value with low= Float.max 0.0 value.low} )
   | "sqrt", [a] when a.low >= 0.0 ->
-      let value = monotonic t sqrt a in
+      let value = monotonic growth t sqrt a in
       {value with low= Float.max 0.0 value.low}
   | ("log" | "log10"), [a] when a.low > 0.0 ->
-      monotonic t (if String.equal name "log" then log else log10) a
+      monotonic growth t (if String.equal name "log" then log else log10) a
   | ("int" | "int16" | "float_to_int" | "fix_to_int"), [a] ->
-      toInteger t from a
+      toInteger growth t from a
   | "real", [a] -> (
-    match from with Some {t= TInt | TInt16 | TBool; _} -> result t ~nan:false a.low a.high | _ -> a )
+    match from with Some {t= TInt | TInt16 | TBool; _} -> result growth t ~nan:false a.low a.high | _ -> a )
+  | "fix16", [a] when not a.nan ->
+      let steps = 65536.0 in
+      wrapped growth t
+        {low= Float.floor (a.low *. steps) /. steps; high= Float.ceil (a.high *. steps) /. steps; nan= false}
   | "random", [] ->
       boolean
   | "irandom", [] ->
@@ -258,9 +285,12 @@ let builtin (name : string) (from : type_ option) (t : type_) (args : value list
   | "eps", [] ->
       {low= 0.0; high= 1.0; nan= false}
   | _ ->
-      anyOf t
+      anyOf growth t
 
 (* {1 The state of the execution} *)
+
+(* A call to a function replaced by a table *)
+type input = {table: function_def; call: Util.Loc.t; value: value}
 
 (* [leaf] is the cell of a member of a record. It receives the value when it can be seen by other functions, if the
    function changed it. *)
@@ -269,7 +299,7 @@ type variable = {value: value; leaf: string option; changed: bool}
 type variables = variable Map.t
 
 (* What is saved about the expressions, once the cells are known *)
-type records = Nothing | Checks | Ranges
+type records = Nothing | Checks | Ranges | Inputs
 
 type kind = Clip | MinMax | Index | Divisor
 
@@ -280,19 +310,25 @@ type flow =
   ; stored: value Map.t  (** the values stored in the cells *)
   ; sites: site Map.t
   ; ranges: value Map.t  (** the values of every expression *)
+  ; inputs: input Map.t
   ; records: records }
 
 type context =
   { cells: value Map.t  (** what was found before *)
   ; signatures: Effects.signatures
   ; functions: function_def Map.t
+  ; simple: stmt Map.t  (** the bodies that are evaluated again in every call *)
   ; inside: Set.t Map.t  (** the record types that are part of each one *)
   ; members: type_ Map.t  (** the type of the cell of each member that is a number or an array of them *)
   ; thresholds: float list
+  ; growth: growth
   ; certainty: certainty
   ; precision: precision
   ; repetitions: int  (** of a loop, before its bounds jump to infinity *)
   ; fn: string }
+
+let emptyFlow : flow =
+  {variables= None; stored= Map.empty; sites= Map.empty; ranges= Map.empty; inputs= Map.empty; records= Nothing}
 
 let cellOfVariable (fn : string) (name : string) : string = fn ^ "/" ^ name
 
@@ -387,7 +423,7 @@ let readVariable (context : context) (variables : variables) (name : string) (le
   | None, Some cell ->
       readMember context variables cell
   | None, None ->
-      anyOf t
+      anyOf context.growth t
 
 (* The members that can be the one that receives the value *)
 let updateMembers (variables : variables) (leaf : string option) (value : value) : variables =
@@ -423,7 +459,8 @@ let storeAnything (context : context) (stored : value Map.t) (t : type_) : value
   | TStruct {path; _} ->
       Map.fold
         (fun cell t stored ->
-          if isMemberInside context path cell then Map.add cell (checked context (anyOf t)) stored else stored )
+          if isMemberInside context path cell then Map.add cell (checked context (anyOf context.growth t)) stored
+          else stored )
         context.members stored
   | _ ->
       stored
@@ -531,7 +568,7 @@ let keyOfExp (fn : string) (e : exp) : string = Printf.sprintf "%s:%i:%s" fn e.l
 
 let addSite (context : context) (flow : flow) (kind : kind) (e : exp) (valid : bool) : flow =
   match flow.records with
-  | Nothing | Ranges ->
+  | Nothing | Ranges | Inputs ->
       flow
   | Checks ->
       let text = printExp e in
@@ -543,6 +580,22 @@ let addSite (context : context) (flow : flow) (kind : kind) (e : exp) (valid : b
             Some {site with valid= site.valid && valid}
       in
       {flow with sites= Map.update key update flow.sites}
+
+let addInput (context : context) (flow : flow) (e : exp) (table : function_def) (values : value list) : flow =
+  (* The function of a table calls the original functions, when the compiler evaluates it *)
+  let isTable (def : function_def) = Pparser.Ptags.has def.tags "table" in
+  let is_evaluated = CCOption.exists isTable (Map.find_opt context.fn context.functions) in
+  match (flow.records, values) with
+  | Inputs, [value] when isTable table && not is_evaluated ->
+      let update = function
+        | None ->
+            Some {table; call= e.loc; value}
+        | Some (input : input) ->
+            Some {input with value= join input.value value}
+      in
+      {flow with inputs= Map.update (keyOfExp context.fn e) update flow.inputs}
+  | (Nothing | Checks | Ranges | Inputs), _ ->
+      flow
 
 let isLiteral (e : exp) : bool = match e.e with EInt _ | EReal _ | EFixed _ | EBool _ -> true | _ -> false
 
@@ -580,6 +633,25 @@ let rec isLocal (e : exp) : bool =
   | _ ->
       isLiteral e
 
+let nextThreshold (context : context) (n : float) : float =
+  Option.value ~default:infinity (CCList.find_opt (fun threshold -> threshold >= n) context.thresholds)
+
+(* The bounds that grow jump to the next constant *)
+let widen (context : context) (previous : value) (next : value) : value =
+  { low= (if next.low < previous.low then -.nextThreshold context (-.next.low) else previous.low)
+  ; high= (if next.high > previous.high then nextThreshold context next.high else previous.high)
+  ; nan= previous.nan || next.nan }
+
+let sameVariables (a : variables option) (b : variables option) : bool =
+  let same (a : variable) (b : variable) = equal a.value b.value && Bool.equal a.changed b.changed in
+  Option.equal (Map.equal same) a b
+
+(* The number of times that the program is repeated before the bounds jump to infinity *)
+let max_repetitions = 40
+
+(* The inner loops start again in each iteration of the outer ones, so the time is multiplied in every level *)
+let innerRepetitions (repetitions : int) : int = repetitions / 5
+
 let rec eval (context : context) (flow : flow) (e : exp) : flow * value =
   let flow, value = evalExp context flow e in
   let value = checked context value in
@@ -587,7 +659,7 @@ let rec eval (context : context) (flow : flow) (e : exp) : flow * value =
   | Ranges, Some _ when isScalar e.t && not (isLiteral e) ->
       let update = function None -> Some value | Some previous -> Some (join previous value) in
       ({flow with ranges= Map.update (keyOfExp context.fn e) update flow.ranges}, value)
-  | (Nothing | Checks | Ranges), _ ->
+  | (Nothing | Checks | Ranges | Inputs), _ ->
       (flow, value)
 
 and evalList (context : context) (flow : flow) (elems : exp list) : flow * value list =
@@ -604,7 +676,7 @@ and evalExp (context : context) (flow : flow) (e : exp) : flow * value =
   | EFixed n ->
       (flow, literalFixed context.precision n)
   | EUnit | EEmptyValue | EString _ ->
-      (flow, anyOf e.t)
+      (flow, anyOf context.growth e.t)
   | EId _ | EMember _ | EIndex _ ->
       let flow = visitPlace context flow e in
       let flow = publishRecords context flow e.t in
@@ -612,7 +684,7 @@ and evalExp (context : context) (flow : flow) (e : exp) : flow * value =
   | EUnOp (UOpNeg, e1) ->
       let flow, value = eval context flow e1 in
       let value = negate value in
-      (flow, if isWithin value (anyOf e.t) then value else anyOf e.t)
+      (flow, if isWithin value (anyOf context.growth e.t) then value else anyOf context.growth e.t)
   | EUnOp (UOpNot, e1) ->
       let flow, _ = eval context flow e1 in
       (flow, boolean)
@@ -632,10 +704,10 @@ and evalExp (context : context) (flow : flow) (e : exp) : flow * value =
         | _ ->
             flow
       in
-      let value = operation op e.t a b in
+      let value = operation context.growth op e.t a b in
       let is_square = op = OpMul && Option.is_some (nameOfExp e1) && nameOfExp e1 = nameOfExp e2 in
       (* A product that wraps around can be negative *)
-      let wraps = match e.t.t with TReal -> false | _ -> equal value (anyOf e.t) in
+      let wraps = match e.t.t with TReal -> false | _ -> equal value (anyOf context.growth e.t) in
       (flow, if is_square && not wraps then {value with low= Float.max 0.0 value.low} else value)
   | EIf {cond; then_; else_} ->
       let flow, _ = eval context flow cond in
@@ -655,7 +727,7 @@ and evalExp (context : context) (flow : flow) (e : exp) : flow * value =
   | ETuple elems ->
       (fst (evalList context flow elems), any_real)
   | ETMember (e1, _) ->
-      (fst (eval context flow e1), anyOf (elementType e.t))
+      (fst (eval context flow e1), anyOf context.growth (elementType e.t))
   | ERecord {path; elems} ->
       let flow =
         CCList.fold_left
@@ -695,7 +767,7 @@ and read (context : context) (flow : flow) (e : exp) : value =
     | EId _, false, Some cell when Map.mem cell context.cells ->
         readCell context cell
     | EId _, false, _ ->
-        anyOf e.t
+        anyOf context.growth e.t
     | _ ->
         readVariable context variables name cell e.t )
   | variables, _ -> (
@@ -703,7 +775,7 @@ and read (context : context) (flow : flow) (e : exp) : value =
     | Some cell when isScalar (elementType e.t) ->
         readMember context (Option.value ~default:Map.empty variables) cell
     | _ ->
-        anyOf (elementType e.t) )
+        anyOf context.growth (elementType e.t) )
 
 and call (context : context) (flow : flow) (e : exp) (path : string) (args : exp list) : flow * value =
   let flow, values = evalList context flow args in
@@ -713,10 +785,23 @@ and call (context : context) (flow : flow) (e : exp) (path : string) (args : exp
       callBuiltin context flow e path args values
   | None ->
       let flow = callUnknown context flow path args in
-      ({flow with stored= storeAnything context flow.stored e.t}, anyOf t)
+      ({flow with stored= storeAnything context flow.stored e.t}, anyOf context.growth t)
   | Some def ->
+      let flow = addInput context flow e def values in
       let flow = storeArguments context (publishArguments context flow args) def args values in
-      (flow, if isScalar t then readCell context (cellOfResult path) else anyOf t)
+      (flow, if isScalar t then resultOf context def values else anyOf context.growth t)
+
+(* The result for the arguments of one call, when it can be found, or the one of all the calls *)
+and resultOf (context : context) (def : function_def) (values : value list) : value =
+  let result = cellOfResult def.name in
+  match Map.find_opt def.name context.simple with
+  | Some body when CCList.compare_lengths def.args values = 0 ->
+      let add variables (param : param) value = Map.add param.name {value; leaf= None; changed= false} variables in
+      let variables = CCList.fold_left2 add Map.empty def.args values in
+      let {stored; _} = stmt {context with fn= def.name} {emptyFlow with variables= Some variables} body in
+      Option.value ~default:(readCell context result) (Map.find_opt result stored)
+  | _ ->
+      readCell context result
 
 (* Stores the values that the function receives, and the elements that it stores in the arrays of the caller *)
 and storeArguments context flow (def : function_def) (args : exp list) (values : value list) : flow =
@@ -747,15 +832,15 @@ and callBuiltin context flow (e : exp) path args values : flow * value =
       (addSite context flow Clip e valid, clip value low high)
   | ("min" | "max"), _, [a; b] ->
       let is_decided = a.high <= b.low || b.high <= a.low in
-      (addSite context flow MinMax e ((not (a.nan || b.nan)) && is_decided), builtin path from e.t values)
+      (addSite context flow MinMax e ((not (a.nan || b.nan)) && is_decided), builtin context.growth path from e.t values)
   | ("list_append" | "list_insert" | "list_set"), list :: _, _ :: rest -> (
     match (cellOfExp context list, CCList.last_opt rest) with
     | Some cell, Some value when isScalar (elementType list.t) ->
-        (store flow cell value, anyOf e.t)
+        (store flow cell value, anyOf context.growth e.t)
     | _ ->
-        (flow, anyOf e.t) )
+        (flow, anyOf context.growth e.t) )
   | _ ->
-      (flow, builtin path from e.t values)
+      (flow, builtin context.growth path from e.t values)
 
 (* The other functions can read and change the members of the records that they receive *)
 and publishArguments (context : context) (flow : flow) (args : exp list) : flow =
@@ -772,7 +857,7 @@ and callUnknown (context : context) (flow : flow) (path : string) (args : exp li
       let flow = {flow with stored= storeAnything context flow.stored arg.t} in
       match cellOfExp context arg with
       | Some cell when (not (isScalar arg.t)) && isScalar (elementType arg.t) ->
-          store flow cell (anyOf (elementType arg.t))
+          store flow cell (anyOf context.growth (elementType arg.t))
       | _ ->
           flow )
     flow changed
@@ -829,12 +914,14 @@ and compareOutcomes context flow (variables : variables) op (e1 : exp) (e2 : exp
   ( assume op ~is_opposite:(isDifferent op)
   , match opposite op with Some op -> assume op ~is_opposite:(not (isEqual op)) | None -> Some variables )
 
-let rec assign (context : context) (flow : flow) (l : lexp) (value : value) : flow =
+and assign (context : context) (flow : flow) (l : lexp) (value : value) : flow =
   match (l.l, flow.variables) with
   | _, None | LWild, _ ->
       flow
   | LTuple elems, _ ->
-      CCList.fold_left (fun flow (l : lexp) -> assign context flow l (anyOf (elementType l.t))) flow elems
+      CCList.fold_left
+        (fun flow (l : lexp) -> assign context flow l (anyOf context.growth (elementType l.t)))
+        flow elems
   | (LId _ | LMember _ | LIndex _), Some variables -> (
       let flow = indices context flow l in
       match (nameOfLexp l, cellOfLexp context l) with
@@ -863,26 +950,7 @@ and indices (context : context) (flow : flow) (l : lexp) : flow =
       | _ ->
           flow )
 
-let nextThreshold (context : context) (n : float) : float =
-  Option.value ~default:infinity (CCList.find_opt (fun threshold -> threshold >= n) context.thresholds)
-
-(* The bounds that grow jump to the next constant *)
-let widen (context : context) (previous : value) (next : value) : value =
-  { low= (if next.low < previous.low then -.nextThreshold context (-.next.low) else previous.low)
-  ; high= (if next.high > previous.high then nextThreshold context next.high else previous.high)
-  ; nan= previous.nan || next.nan }
-
-let sameVariables (a : variables option) (b : variables option) : bool =
-  let same (a : variable) (b : variable) = equal a.value b.value && Bool.equal a.changed b.changed in
-  Option.equal (Map.equal same) a b
-
-(* The number of times that the program is repeated before the bounds jump to infinity *)
-let max_repetitions = 40
-
-(* The inner loops start again in each iteration of the outer ones, so the time is multiplied in every level *)
-let innerRepetitions (repetitions : int) : int = repetitions / 5
-
-let rec stmt (context : context) (flow : flow) (s : stmt) : flow =
+and stmt (context : context) (flow : flow) (s : stmt) : flow =
   match (flow.variables, s.s) with
   | None, _ ->
       flow
@@ -959,7 +1027,7 @@ and loop (context : context) (flow : flow) (cond : exp) (body : stmt) : flow =
     match stable.records with
     | Nothing ->
         stable
-    | Checks | Ranges ->
+    | Checks | Ranges | Inputs ->
         {(iterate stable) with variables= stable.variables}
   in
   let last, _ = eval context last cond in
@@ -985,7 +1053,7 @@ let runFunction (context : context) (flow : flow) (def : function_def) (body : s
 type program = {bodies: (function_def * stmt) list; initial: value Map.t}
 
 let step (context : context) (program : program) ~(records : records) : flow =
-  let start = {variables= None; stored= program.initial; sites= Map.empty; ranges= Map.empty; records} in
+  let start = {emptyFlow with stored= program.initial; records} in
   CCList.fold_left (fun flow (def, body) -> runFunction context flow def body) start program.bodies
 
 let isStable (cells : value Map.t) (stored : value Map.t) : bool =
@@ -1094,12 +1162,11 @@ let findBodies (prog : prog) : (function_def * stmt) list =
   CCList.filter_map bodyOf prog
 
 let constantCells (context : context) (prog : prog) : value Map.t =
-  let empty = {variables= None; stored= Map.empty; sites= Map.empty; ranges= Map.empty; records= Nothing} in
   CCList.fold_left
     (fun cells (top : top_stmt) ->
       match top.top with
       | TopConstant (name, _, _, e, _) when isScalar (elementType e.t) ->
-          let value = if isConstant e then snd (eval context empty e) else anyOf (elementType e.t) in
+          let value = if isConstant e then snd (eval context emptyFlow e) else anyOf context.growth (elementType e.t) in
           Map.add name value cells
       | TopConstant _ | TopFunction _ | TopExternal _ | TopType _ | TopAlias _ ->
           cells )
@@ -1110,20 +1177,49 @@ let entryCells (context : context) (cells : value Map.t) (def : function_def) : 
   let isState (param : param) = String.equal param.name Env.context_name in
   CCList.fold_left
     (fun cells (param : param) ->
-      let value = checked context (anyOf (elementType param.t)) in
+      let value = checked context (anyOf context.growth (elementType param.t)) in
       let cells = Map.add (cellOfVariable def.name param.name) value cells in
       if isState param then cells else storeAnything context cells param.t )
     cells def.args
 
-let analyze (certainty : certainty) (precision : precision) (records : records) (prog : prog) : flow =
+(* The functions that only use their arguments, which are numbers. The ones with loops or calls to other functions of the
+   program are not included, since the time would be multiplied in every level. *)
+let findSimple (bodies : (function_def * stmt) list) : stmt Map.t =
+  let functions = Set.of_list (CCList.map (fun ((def : function_def), _) -> def.name) bodies) in
+  let calls found (e : exp) = found || match e.e with ECall {path; _} -> Set.mem path functions | _ -> false in
+  let rec hasLoops (s : stmt) =
+    match s.s with
+    | StmtWhile _ ->
+        true
+    | StmtBlock stmts ->
+        CCList.exists hasLoops stmts
+    | StmtIf (_, then_, else_) ->
+        hasLoops then_ || CCOption.exists hasLoops else_
+    | StmtSwitch (_, cases, default) ->
+        CCList.exists (fun (_, body) -> hasLoops body) cases || CCOption.exists hasLoops default
+    | StmtDecl _ | StmtBind _ | StmtReturn _ ->
+        false
+  in
+  let isSimple ((def : function_def), body) =
+    isScalar (snd def.t)
+    && CCList.for_all (fun (param : param) -> isScalar param.t) def.args
+    && (not (hasLoops body))
+    && not (Effects.foldExpressions calls false body)
+  in
+  CCList.filter isSimple bodies |> CCList.map (fun ((def : function_def), body) -> (def.name, body)) |> Map.of_list
+
+let analyze ?(growth = ToConstants) (certainty : certainty) (precision : precision) (records : records) (prog : prog) :
+    flow =
   let bodies = findBodies prog in
   let context =
     { cells= Map.empty
     ; signatures= Effects.signatures prog
     ; functions= Map.of_list (CCList.map (fun ((def : function_def), _) -> (def.name, def)) bodies)
+    ; simple= findSimple bodies
     ; inside= findInside prog
     ; members= findMembers prog
-    ; thresholds= findThresholds bodies
+    ; thresholds= (match growth with ToConstants -> findThresholds bodies | ToInfinity -> [])
+    ; growth
     ; certainty
     ; precision
     ; repetitions= max_repetitions
@@ -1179,6 +1275,12 @@ let limit (prog : prog) : prog =
       | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
           top )
     prog
+
+(* {1 Inputs of the tables} *)
+
+let tableInputs (prog : prog) : input list =
+  let {inputs; _} = analyze ~growth:ToInfinity WithoutNan Single Inputs prog in
+  CCList.map snd (Map.to_list inputs)
 
 (* {1 Report} *)
 

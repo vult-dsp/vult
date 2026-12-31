@@ -1,0 +1,39 @@
+45:16: The argument 'x' is never used. If this is intended, rename it to '_x'.
+fun modulo() : real { mem n = (n + 1) % 100; return square(real(n) / 100.0); }
+fun phase_fixed(x : fix16) : fix16 { mem p = p + 0.01x; if (p > 1.0x) p = p - 1.0x; return fixed(p); }
+                ^
+
+28:41: The input of the table 'Table_inputs.ends_early' can be -8 or 8, but its range is -1.5 to 1.5: for -8 it returns -0.905148 instead of -1. Change the range of the table, or add 'bound_check = true' to it if this is intended.
+// Wrong
+fun wrong_tanh(x : real) : real { return ends_early(clip(x, -8.0, 8.0)); }
+                                         ^^^^^^^^^^
+
+29:36: The input of the table 'Table_inputs.square' can be 2, but its range is 0 to 1: for 2 it returns 1 instead of 4. Change the range of the table, or add 'bound_check = true' to it if this is intended.
+fun wrong_tanh(x : real) : real { return ends_early(clip(x, -8.0, 8.0)); }
+fun wrong_literal() : real { return square(2.0); }
+                                    ^^^^^^
+
+30:40: The input of the table 'Table_inputs.square' can be -0.5, but its range is 0 to 1: for -0.5 it returns 0 instead of 0.25. Change the range of the table, or add 'bound_check = true' to it if this is intended.
+fun wrong_literal() : real { return square(2.0); }
+fun wrong_low(x : real) : real { return square(clip(x, -0.5, 1.0)); }
+                                        ^^^^^^
+
+31:46: The input of the table 'Table_inputs.unchecked' can be 2, but its range is 0 to 1 and it has 'bound_check = false'. Clip the input, or remove 'bound_check = false'.
+fun wrong_low(x : real) : real { return square(clip(x, -0.5, 1.0)); }
+fun wrong_unchecked(x : real) : real { return unchecked(limit(x, 0.0, 2.0)); }
+                                              ^^^^^^^^^
+
+32:43: The input of the table 'Table_inputs.fixed' can be 3, but its range is 0 to 1: for 3 it returns 1 instead of 9. Change the range of the table, or add 'bound_check = true' to it if this is intended.
+fun wrong_unchecked(x : real) : real { return unchecked(limit(x, 0.0, 2.0)); }
+fun wrong_fixed(x : real) : fix16 { return fixed(fix16(clip(x, 0.0, 3.0))); }
+                                           ^^^^^
+
+39:43: The input of the table 'Table_inputs.sloped' can be -100 or 100, but its range is -4 to 4: for -100 it returns -1.14557 instead of -1. A table with 'order = 1' is not clipped: it continues with the slope of the last cell. Clip the input, or change the range of the table.
+fun valid_line(x : real) : real { return line(clip(x, -5.0, 5.0)) + sloped(clip(x, -5.0, 5.0)); }
+fun wrong_sloped(x : real) : real { return sloped(clip(x, -100.0, 100.0)); }
+                                           ^^^^^^
+
+40:44: The input of the table 'Table_inputs.sloped_checked' can be 2, but its range is 0 to 1: for 2 it returns 2.9375 instead of 4. A table with 'order = 1' is not clipped: it continues with the slope of the last cell. Clip the input, or change the range of the table.
+fun wrong_sloped(x : real) : real { return sloped(clip(x, -100.0, 100.0)); }
+fun wrong_checked(x : real) : real { return sloped_checked(clip(x, 0.0, 2.0)); }
+                                            ^^^^^^^^^^^^^^

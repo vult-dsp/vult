@@ -1,0 +1,53 @@
+// The inputs of the tables that are clipped, or not, when that changes the result
+
+fun saturates(x : real) : real @[table(min = -4.0, max = 4.0, size = 128)] { return tanh(x); }
+fun ends_early(x : real) : real @[table(min = -1.5, max = 1.5, size = 128)] { return tanh(x); }
+fun square(x : real) : real @[table(min = 0.0, max = 1.0, size = 128)] { return x * x; }
+fun intended(x : real) : real @[table(min = 0.0, max = 1.0, size = 128, bound_check = true)] { return x * x; }
+fun unchecked(x : real) : real @[table(min = 0.0, max = 1.0, size = 128, bound_check = false)] { return x * x; }
+fun fixed(x : fix16) : fix16 @[table(min = 0.0, max = 1.0, size = 128)] { return x * x; }
+
+fun limit(x : real, low : real, high : real) : real {
+   return if x > low then (if x < high then x else high) else low;
+}
+
+// Valid: the function has the same value outside, or the range is not known
+fun valid(x : real) : real {
+   mem phase = (phase + x) % 1.0;
+   mem smooth = smooth + (clip(x, 0.0, 1.0) - smooth) * 0.1;
+   val y = clip(x, -8.0, 8.0);
+   return saturates(y) + intended(y) + square(x) + saturates(x) + square(smooth) + square(1.0) + unchecked(phase);
+}
+
+// Valid: each call to 'limit' has its own range
+fun separate_calls(x : real) : real { return limit(x, -40.0, 40.0) + unchecked(limit(x, 0.0, 1.0)); }
+
+fun unknown_fixed(x : real) : fix16 { return fixed(fix16(x)); }
+
+// Wrong
+fun wrong_tanh(x : real) : real { return ends_early(clip(x, -8.0, 8.0)); }
+fun wrong_literal() : real { return square(2.0); }
+fun wrong_low(x : real) : real { return square(clip(x, -0.5, 1.0)); }
+fun wrong_unchecked(x : real) : real { return unchecked(limit(x, 0.0, 2.0)); }
+fun wrong_fixed(x : real) : fix16 { return fixed(fix16(clip(x, 0.0, 3.0))); }
+
+// The tables of reals with 'order = 1' are not clipped: they continue with the slope of the last cell
+fun line(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1)] { return 2.0 * x; }
+fun sloped(x : real) : real @[table(min = -4.0, max = 4.0, size = 64, order = 1)] { return tanh(x); }
+fun sloped_checked(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1, bound_check = true)] { return x * x; }
+fun valid_line(x : real) : real { return line(clip(x, -5.0, 5.0)) + sloped(clip(x, -5.0, 5.0)); }
+fun wrong_sloped(x : real) : real { return sloped(clip(x, -100.0, 100.0)); }
+fun wrong_checked(x : real) : real { return sloped_checked(clip(x, 0.0, 2.0)); }
+
+// Valid: the counters and the phases stay in the range
+fun counter() : real { mem n = n + 1; if (n > 100) n = 0; return square(real(n) / 100.0); }
+fun modulo() : real { mem n = (n + 1) % 100; return square(real(n) / 100.0); }
+fun phase_fixed(x : fix16) : fix16 { mem p = p + 0.01x; if (p > 1.0x) p = p - 1.0x; return fixed(p); }
+
+// Valid: the function of a table does not use the other table
+fun outer(x : real) : real @[table(min = -4.0, max = 4.0, size = 64)] { return tanh(square(x * 0.25)); }
+fun nested(x : real) : real { return outer(clip(x, -4.0, 4.0)); }
+
+// Valid: the function takes too long outside of the table
+fun slow(x : real) : real @[table(min = 0.0, max = 1.0, size = 16)] { val y = x; while (y > 1.0) { y = y - 0.000001; } return y; }
+fun valid_slow(x : real) : real { return slow(clip(x, 3.0, 9.0)); }

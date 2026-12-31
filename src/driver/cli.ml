@@ -111,10 +111,20 @@ let isSuccess (output : output) : bool =
 (* With the flag -verify, reports the bugs of the stage of the compiler that produced the program *)
 let verify (args : args) (stage : string) (prog : Prog.top_stmt list) : unit = if args.verify then Verify.run stage prog
 
+let checkTableInputs (args : args) iprog (stmts : Prog.top_stmt list) : output list =
+  if args.tables && (args.check || args.code <> NoCode) then
+    match Util.Profile.time "Check table inputs" (fun () -> Table_inputs.check iprog stmts) with
+    | [] ->
+        []
+    | warnings ->
+        [Warnings warnings]
+  else []
+
 let generateCode args (stmts, iprog, acc) =
   let stmts = Constants.evaluate iprog stmts in
   (* The tables that are created next use the runtime of the target, so this is the last check *)
   verify args "constants" stmts ;
+  let original = stmts in
   (* Before the tables are generated, so their lookups are built in the target's precision. *)
   let has_fixed =
     match args.code with
@@ -132,6 +142,8 @@ let generateCode args (stmts, iprog, acc) =
     if args.tables && not args.check then Util.Profile.time "Generate Tables" (fun () -> Tables.create args iprog stmts)
     else stmts
   in
+  (* After the tables are created, because it runs their functions, which can use random numbers *)
+  let acc = checkTableInputs args iprog original @ acc in
   let acc = if args.dranges then acc @ [Message (Value_ranges.report stmts)] else acc in
   let acc = if args.dtables then acc @ [Prog (Pla.print (Prog.Print.print_prog stmts))] else acc in
   (* -check runs every stage that can report an error, but does not generate code *)
@@ -175,8 +187,9 @@ let reportRuntimeErrors (f : unit -> 'a) : 'a =
       Error.raiseErrorMsg "Runtime error: Integer division by zero"
 
 (* Compiles the program for the interpreter *)
-let compileForInterpreter (args : args) (prog : Prog.top_stmt list) : Interpreter.iprog =
-  Interpreter.transformProgram (Tables.expandWaves args prog)
+let compileForInterpreter ?(limit : Interpreter.limit option) (args : args) (prog : Prog.top_stmt list) :
+    Interpreter.iprog =
+  Interpreter.transformProgram ?limit (Tables.expandWaves args prog)
 
 let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog * output list =
   let env, stmts = Toprog.convert args env stmts in
@@ -207,6 +220,16 @@ let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog
         []
   in
   (prog, iprog, eval_out @ render_out @ prog_out)
+
+(* The iterations and calls to find the values of the constants, which may never end while the program is edited *)
+let max_constant_steps = 1_000_000
+
+(* The warnings that need the whole program, for the tools that do not generate code *)
+let findTableWarnings (args : args) env stmts : Error.warning list =
+  let _, stmts = Toprog.convert args env stmts in
+  let prog = Passes.run args stmts in
+  let iprog = compileForInterpreter ~limit:(Remaining max_constant_steps) args prog in
+  Table_inputs.check iprog (Constants.evaluate iprog prog)
 
 (* The names of the files given by the user, without the modules they use *)
 let inputNames (args : args) : string list = CCList.map (function File name | Code (name, _) -> name) args.files

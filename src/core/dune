@@ -36,7 +36,8 @@
   Mistakes
   Verify
   Ranges
-  Value_ranges)
+  Value_ranges
+  Table_inputs)
  (libraries util pparser pla)
  (flags
   (:standard -w -30))

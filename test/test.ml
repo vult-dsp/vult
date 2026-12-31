@@ -123,7 +123,8 @@ let parser_files =
   ; "new_type_spec.vult"
   ; "unbound.vult" ]
 
-let warnings_files = ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"; "deep.vult"]
+let warnings_files =
+  ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"; "deep.vult"; "table_inputs.vult"]
 
 let errors_files =
   [ "error1.vult"
@@ -1476,13 +1477,47 @@ module LspTest = struct
       ~printer:(fun l -> String.concat ", " (CCList.map string_of_int l))
       [L.Diagnostics.severity_warning] (CCList.map severity diagnostics)
 
+  let test_table_warning _ =
+    let codes text =
+      L.Diagnostics.get_diagnostics text "table.vult"
+      |> CCList.map (fun d -> Yojson.Safe.Util.(d |> member "code" |> to_string))
+    in
+    let table body = "fun f(x : real) : real @[table(min = 0.0, max = 1.0, size = 16)] { " ^ body ^ " }\n" in
+    let check expected text = assert_equal ~printer:(String.concat ", ") expected (codes text) in
+    let call = "fun g(x : real) : real { return f(clip(x, 0.0, 1.0e20)); }" in
+    check ["table-input"] (table "return x * x;" ^ call) ;
+    check [] (table "return clip(x, 0.0, 1.0);" ^ call) ;
+    (* The function would run for too long outside of the table *)
+    check [] (table "val y = x; while (y > 1.0) { y = y - 0.5; } return y;" ^ call) ;
+    (* The value of the constant is never found *)
+    let endless = "fun wait(n : int) : int { val i = 0; val k = 0; while (i < n) { k = k + 1; } return k; }\n" in
+    let found = codes (endless ^ "constant c = wait(3);\n" ^ table "return x * real(c);" ^ call) in
+    assert_bool "table-input" (not (CCList.mem ~eq:String.equal "table-input" found))
+
+  let test_keep _ =
+    let diagnostic line : Yojson.Safe.t =
+      let position = `Assoc [("line", `Int line); ("character", `Int 0)] in
+      `Assoc [("range", `Assoc [("start", position); ("end", position)])]
+    in
+    let check msg expected current =
+      let kept = L.Diagnostics.keep ~previous:"a\nb\nc" ~current (CCList.map diagnostic [0; 1; 2]) in
+      assert_equal ~msg ~printer:Yojson.Safe.to_string (`List (CCList.map diagnostic expected)) (`List kept)
+    in
+    check "same" [0; 1; 2] "a\nb\nc" ;
+    check "changed line" [0; 2] "a\nx\nc" ;
+    check "new line" [0; 1; 3] "a\nb\nx\nc" ;
+    check "removed line" [0; 1] "a\nc" ;
+    check "everything changed" [] "x"
+
   let get () =
     "lsp"
     >::: [ "uri" >:: test_uri
          ; "normalize" >:: test_normalize
          ; "utf16" >:: test_utf16
          ; "identifier" >:: test_identifier
-         ; "unused_warning" >:: test_unused_warning ]
+         ; "unused_warning" >:: test_unused_warning
+         ; "table_warning" >:: test_table_warning
+         ; "keep" >:: test_keep ]
 end
 
 (* The options made for the tools that use the compiler: -run-tests, -sig, -format json and -guide *)

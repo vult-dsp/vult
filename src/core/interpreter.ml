@@ -115,10 +115,14 @@ let dbool (b : bool) : dvalue = if b then dtrue else dfalse
    around. The entry points reset it. A runtime error leaves depth unchanged, so the call stack
    at the point of the error can be reported by the entry point.
 *)
+(* The iterations and calls that can still run *)
+type limit = Unlimited | Remaining of int
+
 type runtime =
   { mutable depth: int (* Number of active calls *)
   ; call_names: string array (* call_names.(i) is the function running at depth i + 1 *)
-  ; mutable sample_rate: float option (* Sample rate from CLI args *) }
+  ; mutable sample_rate: float option (* Sample rate from CLI args *)
+  ; mutable limit: limit }
 
 let max_call_depth = 50
 
@@ -201,6 +205,15 @@ let callStackInfo (rt : runtime) : string =
     let lines = CCList.init rt.depth (fun i -> Printf.sprintf "  %d. %s" (i + 1) rt.call_names.(rt.depth - 1 - i)) in
     "\nCall stack:\n" ^ String.concat "\n" lines
 
+let countStep (rt : runtime) : unit =
+  match rt.limit with
+  | Unlimited ->
+      ()
+  | Remaining 0 ->
+      error "Too many steps"
+  | Remaining n ->
+      rt.limit <- Remaining (n - 1)
+
 (* Runs an evaluation from its entry point, adding the call stack to runtime errors *)
 let runWithCallStack (rt : runtime) (sample_rate : float option) (f : unit -> 'a) : 'a =
   rt.depth <- 0 ;
@@ -213,7 +226,7 @@ let runWithCallStack (rt : runtime) (sample_rate : float option) (f : unit -> 'a
       raise (Runtime_error ("Integer division by zero" ^ callStackInfo rt))
 
 (* Creates an empty iprog for incremental building *)
-let createEmptyProgram () : iprog =
+let createEmptyProgram ?(limit = Unlimited) () : iprog =
   { ifunction_names= Map.empty
   ; compiled_functions= [||]
   ; iconstants= [||]
@@ -223,7 +236,7 @@ let createEmptyProgram () : iprog =
   ; external_functions= Set.empty
   ; inlinable= Map.empty
   ; pure_functions= Effects.unknown_program
-  ; runtime= {depth= 0; call_names= Array.make max_call_depth ""; sample_rate= None} }
+  ; runtime= {depth= 0; call_names= Array.make max_call_depth ""; sample_rate= None; limit} }
 
 (* Adds a compiled function to the iprog, resizing the array as needed *)
 let addCompiledFunction (prog : iprog) (func_idx : int) (cfunc : compiled_func) : unit =
@@ -1898,6 +1911,7 @@ and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled
             done ;
             let depth = rt.depth in
             if depth >= max_call_depth then error "Maximum call depth exceeded" ;
+            countStep rt ;
             Array.unsafe_set rt.call_names depth cfunc.cf_name ;
             rt.depth <- depth + 1 ;
             let result = runFrame cfunc callee_fr in
@@ -1995,11 +2009,13 @@ and compileStmt (ctx : compile_ctx) (stmt : stmt) : compiled_stmt =
   | StmtWhile (cond, body) ->
       let fcond = to_closure (compileExp ctx cond) in
       let fbody = compileStmt ctx body in
+      let rt = ctx.prog.runtime in
       fun fr ->
         let rec loop () : exec_result =
           match fcond fr with
           | DBool true -> (
-            match fbody fr with Continue -> loop () | Return _ as result -> result )
+              countStep rt ;
+              match fbody fr with Continue -> loop () | Return _ as result -> result )
           | _ ->
               Continue
         in
@@ -2404,8 +2420,8 @@ let registerFunctions (iprog : iprog) (prog : top_stmt list) : unit =
 
 (* Full pipeline from Prog AST to compiled iprog.
    Two-pass: first register all function names, then process everything. *)
-let transformProgram (prog : top_stmt list) : iprog =
-  let iprog = createEmptyProgram () in
+let transformProgram ?(limit : limit option) (prog : top_stmt list) : iprog =
+  let iprog = createEmptyProgram ?limit () in
   (* First pass: register all function names so forward references work *)
   registerFunctions iprog prog ;
   (* Second pass: process all statements *)
@@ -2543,3 +2559,11 @@ let renderAudioExpression (args : Util.Args.args) (env : Env.in_top) (iprog : ip
 (* External API: call a compiled function by index. *)
 let callFunctionEntry (prog : iprog) (func_idx : int) (args : dvalue list) : dvalue =
   callCompiledFunctionByIdx prog None func_idx args
+
+(* Same as callFunctionEntry, but it is a runtime error to run more iterations and calls than the given steps *)
+let callFunctionWithLimit (prog : iprog) ~(steps : int) (func_idx : int) (args : dvalue list) : dvalue =
+  let limit = prog.runtime.limit in
+  prog.runtime.limit <- Remaining steps ;
+  Fun.protect
+    ~finally:(fun () -> prog.runtime.limit <- limit)
+    (fun () -> callCompiledFunctionByIdx prog None func_idx args)

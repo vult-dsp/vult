@@ -24,6 +24,14 @@
 
 (* Finds the values that the variables of the whole program can have, to know which checks are not necessary *)
 
+type value = {low: float; high: float; nan: bool}
+
+(** A call to a function replaced by a table, and the numbers that it receives *)
+type input = {table: Prog.function_def; call: Util.Loc.t; value: value}
+
+val tableInputs : Prog.prog -> input list
+(** The inputs of the tables. A bound is infinite when it is not known. *)
+
 val report : Prog.prog -> string
 (** Lists the calls to 'clip', 'min' and 'max' that never change their value, and the indices and divisors that are
     always valid. It assumes that the state is only changed by the functions of the program. *)

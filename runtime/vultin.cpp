@@ -171,11 +171,14 @@ fix16_t fix_sqrt(fix16_t inValue) {
 
 #ifndef VULT_NO_RANDOM
 
-float float_random() { return (float)rand() / (float)RAND_MAX; }
+// The largest numbers are rounded to 1.0, which is not included
+float float_random() {
+  float value = (float)rand() / ((float)RAND_MAX + 1.0f);
+  return value < 1.0f ? value : 0.99999994f;
+}
 
 fix16_t fix_random() {
-  float temp = ((float)rand() / (float)RAND_MAX) * 0x00010000;
-  return (fix16_t)temp;
+  return (fix16_t)(float_random() * 0x00010000);
 }
 
 int int_random() { return (int)rand(); }

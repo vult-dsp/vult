@@ -36,6 +36,7 @@ type code =
   | UnknownAttribute
   | MemoryReset
   | IndexOutOfRange
+  | TableInput
   | MissingReturn
   | DivisionByZero
   | ShiftCount
@@ -89,6 +90,8 @@ let codeName (code : code) : string =
       "memory-reset"
   | IndexOutOfRange ->
       "index-out-of-range"
+  | TableInput ->
+      "table-input"
   | MissingReturn ->
       "missing-return"
   | DivisionByZero ->

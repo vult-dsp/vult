@@ -25,7 +25,8 @@
 (* Vult Language Server - JSON-RPC transport and dispatch of the LSP messages.
 
    The server state is immutable: every handler returns the new state together with its reply.
-   Diagnostics are published for the changed document and for every open document importing it.
+   Diagnostics are published for the changed document and for every open document importing it. The ones
+   that take longer are added when the client stops sending messages.
 
    Diagnostic messages are written to stderr only when VULT_LSP_VERBOSE is set; errors always are. *)
 
@@ -43,12 +44,25 @@ let log_error fmt = Printf.ksprintf prerr_endline fmt
 type phase = AwaitingInitialize | Running | ShutdownRequested
 
 module State = struct
+  (** The diagnostics that take longer to find, and the content of the document that they belong to *)
+  type slow_diagnostics = {content: string; diagnostics: Yojson.Safe.t list}
+
   type t =
     { phase: phase
     ; workspace: L.Workspace.t
-    ; analyses: L.Analysis.t Map.t (* path of an open document -> its last analysis *) }
+    ; analyses: L.Analysis.t Map.t (* path of an open document -> its last analysis *)
+    ; slow_diagnostics: slow_diagnostics Map.t (* the ones published for each open document *)
+    ; incomplete: string list (* the documents whose slow diagnostics are not up to date *) }
 
-  let empty : t = {phase= AwaitingInitialize; workspace= L.Workspace.create (); analyses= Map.empty}
+  let empty : t =
+    { phase= AwaitingInitialize
+    ; workspace= L.Workspace.create ()
+    ; analyses= Map.empty
+    ; slow_diagnostics= Map.empty
+    ; incomplete= [] }
+
+  let set_slow (state : t) (path : string) (content : string) (diagnostics : Yojson.Safe.t list) : t =
+    {state with slow_diagnostics= Map.add path {content; diagnostics} state.slow_diagnostics}
 
   (** Analysis of an open document, redone when any of the files it read has changed *)
   let analysis (state : t) (path : string) : t * L.Analysis.t option =
@@ -270,20 +284,51 @@ end
 
 (** Notification handlers return the new state and the notifications to send *)
 module NotificationHandlers = struct
-  (** Publishes the diagnostics of the given open documents *)
+  let diagnostics_notification (uri : string) (diagnostics : Yojson.Safe.t list) : Yojson.Safe.t =
+    Message.notification "textDocument/publishDiagnostics"
+      (`Assoc [("uri", `String uri); ("diagnostics", `List diagnostics)])
+
+  (** Publishes the diagnostics of the given open documents. The ones that take longer are still the previous ones. *)
   let publish_diagnostics (state : State.t) (paths : string list) : State.t * Yojson.Safe.t list =
     let publish (state, notifications) path =
       match (L.Workspace.find_document state.State.workspace path, State.analysis state path) with
       | Some document, (state, Some analysis) ->
-          let diagnostics = L.Diagnostics.of_analysis analysis document.content in
+          let current = document.content in
+          let slow =
+            match Map.find_opt path state.slow_diagnostics with
+            | Some {content; diagnostics} ->
+                L.Diagnostics.keep ~previous:content ~current diagnostics
+            | None ->
+                []
+          in
+          let state = State.set_slow state path current slow in
+          let diagnostics = L.Diagnostics.of_analysis analysis current @ slow in
           log "%d diagnostics for %s" (CCList.length diagnostics) path ;
-          let params = `Assoc [("uri", `String document.uri); ("diagnostics", `List diagnostics)] in
-          (state, Message.notification "textDocument/publishDiagnostics" params :: notifications)
+          (state, diagnostics_notification document.uri diagnostics :: notifications)
       | _, (state, _) ->
           (state, notifications)
     in
     let state, notifications = CCList.fold_left publish (state, []) paths in
-    (state, CCList.rev notifications)
+    let others = CCList.filter (fun path -> not (CCList.mem ~eq:String.equal path paths)) state.incomplete in
+    ({state with incomplete= paths @ others}, CCList.rev notifications)
+
+  (** Finds the slow diagnostics of one document, and publishes all of them if they are not the previous ones *)
+  let complete_diagnostics (state : State.t) : State.t * Yojson.Safe.t list =
+    match state.incomplete with
+    | [] ->
+        (state, [])
+    | path :: incomplete -> (
+        let state = {state with incomplete} in
+        match (L.Workspace.find_document state.workspace path, State.analysis state path) with
+        | Some {uri; content; _}, (state, Some analysis) ->
+            let previous = Map.find_opt path state.slow_diagnostics in
+            let slow = L.Diagnostics.of_tables analysis content in
+            let is_same = CCOption.exists (fun (p : State.slow_diagnostics) -> p.diagnostics = slow) previous in
+            let state = State.set_slow state path content slow in
+            let diagnostics = L.Diagnostics.of_analysis analysis content @ slow in
+            (state, if is_same then [] else [diagnostics_notification uri diagnostics])
+        | _, (state, _) ->
+            (state, []) )
 
   (** Updates the content of a document and publishes the diagnostics of the documents it affects *)
   let set_document (state : State.t) (uri : string) (content : string) : State.t * Yojson.Safe.t list =
@@ -309,13 +354,13 @@ module NotificationHandlers = struct
     let path = L.Workspace.path_of_uri uri in
     let dependents = CCList.filter (fun p -> not (String.equal p path)) (State.affected_documents state path) in
     let state =
-      {state with workspace= L.Workspace.close_document state.workspace uri; analyses= Map.remove path state.analyses}
+      { state with
+        workspace= L.Workspace.close_document state.workspace uri
+      ; analyses= Map.remove path state.analyses
+      ; slow_diagnostics= Map.remove path state.slow_diagnostics }
     in
     let state, notifications = publish_diagnostics state dependents in
-    let cleared =
-      Message.notification "textDocument/publishDiagnostics" (`Assoc [("uri", `String uri); ("diagnostics", `List [])])
-    in
-    (state, cleared :: notifications)
+    (state, diagnostics_notification uri [] :: notifications)
 
   let find (method_ : string) : (State.t -> Yojson.Safe.t -> State.t * Yojson.Safe.t list) option =
     match method_ with
@@ -360,7 +405,7 @@ let handle_request (state : State.t) (id : Yojson.Safe.t) (method_ : string) (pa
   | Running, "initialize" ->
       (state, Message.error id InvalidRequest "The server is already initialized")
   | Running, "shutdown" ->
-      ({state with phase= ShutdownRequested}, Message.response id `Null)
+      ({state with phase= ShutdownRequested; incomplete= []}, Message.response id `Null)
   | Running, _ -> (
     match RequestHandlers.find method_ with
     | Some handler ->
@@ -405,10 +450,54 @@ let handle_message (state : State.t) (content : string) : outcome =
 
 (** LSP Communication Module *)
 module Communication = struct
+  (** The input is not a channel of the standard library because they do not tell if they have more data *)
+  type input = {descriptor: Unix.file_descr; bytes: Bytes.t; mutable start: int; mutable stop: int}
+
+  let input_of (descriptor : Unix.file_descr) : input = {descriptor; bytes= Bytes.create 65536; start= 0; stop= 0}
+
+  (** Whether there is something to read, including the end of the file, before the given seconds *)
+  let has_input (input : input) (seconds : float) : bool =
+    input.start < input.stop
+    ||
+    match Unix.select [input.descriptor] [] [] seconds with
+    | ready, _, _ ->
+        not (CCList.is_empty ready)
+    | exception Unix.Unix_error (Unix.EINTR, _, _) ->
+        true
+
+  let rec fill (input : input) : unit =
+    match Unix.read input.descriptor input.bytes 0 (Bytes.length input.bytes) with
+    | 0 ->
+        raise End_of_file
+    | n ->
+        input.start <- 0 ;
+        input.stop <- n
+    | exception Unix.Unix_error (Unix.EINTR, _, _) ->
+        fill input
+
+  let read_string (input : input) (length : int) : string =
+    let result = Bytes.create length in
+    let rec loop position =
+      if position < length then (
+        if input.start >= input.stop then fill input ;
+        let n = min (length - position) (input.stop - input.start) in
+        Bytes.blit input.bytes input.start result position n ;
+        input.start <- input.start + n ;
+        loop (position + n) )
+    in
+    loop 0 ; Bytes.unsafe_to_string result
+
+  let read_line (input : input) : string =
+    let line = Buffer.create 64 in
+    let rec loop () =
+      match read_string input 1 with "\n" -> Buffer.contents line | c -> Buffer.add_string line c ; loop ()
+    in
+    loop ()
+
   (** Read LSP header and content. A message without a valid Content-Length cannot be read. *)
-  let read_lsp_message ic : (string, string) result =
+  let read_lsp_message (input : input) : (string, string) result =
     let rec read_headers acc =
-      let line = String.trim (input_line ic) in
+      let line = String.trim (read_line input) in
       if line = "" then acc
       else
         match String.split_on_char ':' line with
@@ -424,7 +513,7 @@ module Communication = struct
     | Some len -> (
       match int_of_string_opt len with
       | Some content_length when content_length >= 0 ->
-          Ok (really_input_string ic content_length)
+          Ok (read_string input content_length)
       | _ ->
           Error ("Invalid Content-Length header: " ^ len) )
 
@@ -435,11 +524,25 @@ module Communication = struct
     flush oc
 end
 
+(** The time without messages before looking for the diagnostics that take longer *)
+let idle_seconds = 0.4
+
 (** Main server loop *)
 let run () =
   log "Vult Language Server starting" ;
+  let input = Communication.input_of Unix.stdin in
+  let send = CCList.iter (Communication.write_lsp_response stdout) in
   let rec loop (state : State.t) =
-    match Communication.read_lsp_message stdin with
+    if CCList.is_empty state.incomplete || Communication.has_input input idle_seconds then receive state
+    else complete state
+  (* Completes the documents until there are more messages *)
+  and complete (state : State.t) =
+    if CCList.is_empty state.incomplete || Communication.has_input input 0.0 then loop state
+    else
+      let state, messages = NotificationHandlers.complete_diagnostics state in
+      send messages ; complete state
+  and receive (state : State.t) =
+    match Communication.read_lsp_message input with
     | exception End_of_file ->
         log "Client disconnected" ;
         exit (exit_code state.phase)
@@ -450,7 +553,6 @@ let run () =
       | Exit code ->
           exit code
       | Continue (state, messages) ->
-          CCList.iter (Communication.write_lsp_response stdout) messages ;
-          loop state )
+          send messages ; loop state )
   in
   loop State.empty

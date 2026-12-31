@@ -328,6 +328,7 @@ module Analysis = struct
           (* the document and its imports. When parsing fails, the files of the previous analysis are kept *)
     ; errors: Error.t list
     ; warnings: Error.warning list
+    ; table_warnings: Error.warning list Lazy.t (* they need the whole program, so they take longer *)
     ; typed: Core.Typed.top_stmt list option Lazy.t (* elaborated program, [None] if it has errors *) }
 
   let digest (content : string option) : Digest.t option = Option.map Digest.string content
@@ -360,8 +361,25 @@ module Analysis = struct
     | exception exn ->
         ([internal_error exn], [])
 
-  let elaborate (args : Args.args) (files : Pparser.Parse.parsed_file list) : Core.Typed.top_stmt list option =
-    match Core.Typechecking.typecheck_and_elaborate args files with _, stmts -> Some stmts | exception _ -> None
+  type elaborated = {env: Core.Env.env; stmts: Core.Typed.top_stmt list}
+
+  let elaborate (args : Args.args) (files : Pparser.Parse.parsed_file list) : elaborated option =
+    match Core.Typechecking.typecheck_and_elaborate args files with
+    | env, stmts ->
+        Some {env; stmts}
+    | exception _ ->
+        None
+
+  (** The warnings about the inputs of the tables. A problem in the stages after the type inference is only
+      reported by the compiler. *)
+  let table_warnings (args : Args.args) (elaborated : elaborated option) : Error.warning list =
+    match Option.map (fun {env; stmts} -> Driver.Cli.findTableWarnings args env stmts) elaborated with
+    | Some warnings ->
+        warnings
+    | None ->
+        []
+    | exception _ ->
+        []
 
   (** Analyzes the document at [path]. [previous] provides the files to keep when parsing fails. *)
   let analyze ?(previous : t option) (workspace : Workspace.t) (path : string) : t =
@@ -389,10 +407,13 @@ module Analysis = struct
     match loaded with
     | Ok files ->
         let errors, warnings = typecheck args files in
-        {path; sources; files; errors; warnings; typed= lazy (elaborate args files)}
+        let elaborated = lazy (elaborate args files) in
+        let table_warnings = lazy (table_warnings args (Lazy.force elaborated)) in
+        let typed = lazy (Option.map (fun {stmts; _} -> stmts) (Lazy.force elaborated)) in
+        {path; sources; files; errors; warnings; table_warnings; typed}
     | Error errors ->
         let files = match previous with Some analysis -> analysis.files | None -> [] in
-        {path; sources; files; errors; warnings= []; typed= lazy None}
+        {path; sources; files; errors; warnings= []; table_warnings= lazy []; typed= lazy None}
 
   (** The parsed file of the analyzed document *)
   let own_files (analysis : t) : Pparser.Parse.parsed_file list =
@@ -473,11 +494,51 @@ module Diagnostics = struct
     let text = Text.of_string content in
     CCList.map (of_error analysis.path text) analysis.errors @ of_warnings analysis.path text analysis.warnings
 
+  (** The diagnostics that take longer to find *)
+  let of_tables (analysis : Analysis.t) (content : string) : Yojson.Safe.t list =
+    match analysis.errors with
+    | [] ->
+        of_warnings analysis.path (Text.of_string content) (Lazy.force analysis.table_warnings)
+    | _ ->
+        []
+
+  let rec common_prefix (a : string list) (b : string list) : int =
+    match (a, b) with x :: a, y :: b when String.equal x y -> 1 + common_prefix a b | _ -> 0
+
+  let rec move (lines : int) (json : Yojson.Safe.t) : Yojson.Safe.t =
+    let field = function
+      | "line", `Int line ->
+          ("line", `Int (line + lines))
+      | name, value ->
+          (name, move lines value)
+    in
+    match json with `Assoc fields -> `Assoc (CCList.map field fields) | json -> json
+
+  (** The diagnostics of the previous content that are in lines that did not change, in their new position *)
+  let keep ~(previous : string) ~(current : string) (diagnostics : Yojson.Safe.t list) : Yojson.Safe.t list =
+    let before = String.split_on_char '\n' previous and after = String.split_on_char '\n' current in
+    let size_before = CCList.length before and size_after = CCList.length after in
+    let first_changed = common_prefix before after in
+    let unchanged_end =
+      min (common_prefix (CCList.rev before) (CCList.rev after)) (min size_before size_after - first_changed)
+    in
+    let line field diagnostic =
+      Yojson.Safe.Util.(diagnostic |> member "range" |> member field |> member "line" |> to_int)
+    in
+    let keep_one diagnostic =
+      if line "end" diagnostic < first_changed then Some diagnostic
+      else if line "start" diagnostic >= size_before - unchanged_end then
+        Some (move (size_after - size_before) diagnostic)
+      else None
+    in
+    CCList.filter_map keep_one diagnostics
+
   (** Diagnostics of a document that is not part of a workspace *)
   let get_diagnostics (content : string) (filename : string) : Yojson.Safe.t list =
     let workspace = Workspace.open_document (Workspace.create ()) filename content in
     let path = Workspace.path_of_uri filename in
-    of_analysis (Analysis.analyze workspace path) content
+    let analysis = Analysis.analyze workspace path in
+    of_analysis analysis content @ of_tables analysis content
 end
 
 (** Completion module *)
