@@ -65,10 +65,12 @@ let isSmall stmts =
   let size = loop 0 stmts in
   size <= threshold
 
+(* The shift that is the same as multiplying by the fixed-point constant. The logarithm of zero is
+   infinite, which is equal to its floor. *)
 let isPowerOfTwo f =
   let n = f *. float_of_int 0x00010000 in
   let l = Float.log2 n in
-  if l = floor l then Some (int_of_float (floor l) - 16) else None
+  if n > 0.0 && l = floor l then Some (int_of_float l - 16) else None
 
 let rec isBuiltinType (t : type_) =
   match t.t with

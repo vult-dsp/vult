@@ -508,6 +508,7 @@ let operators =
   ; program ~expected:"1" "array_of_lists.vult" ~skip:[(Zig, "lists are not supported")] (onInts ["lists"])
   ; program ~expected:"1" "assigned_parts.vult" (onInts ["member"; "element"; "whole"])
   ; program ~expected:"1" "large_factors.vult" ~skip:[(CppFixed, "the numbers do not fit")] (onInts ["large_factors"])
+  ; program ~expected:"1" "zero_factors.vult" (onInts ["positive"; "negative"; "counted"])
   ; program ~expected:"1" "operation_order.vult"
       (onInts
          [ "saturated_sum"

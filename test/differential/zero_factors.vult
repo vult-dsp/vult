@@ -1,0 +1,21 @@
+// The products by a zero that is found after the other factor became a call
+
+fun limit(x : real, low : real, high : real) : real { return if x > low then (if x < high then x else high) else low; }
+
+fun product(x : real) : real { return real(int(-0.638) % 5) * limit(x, -200.0, 200.0); }
+
+fun positive(a : int, b : int) : int { return if product(150.0 + real(a % 8)) == 0.0 then 1 else 0; }
+
+fun negative(a : int, b : int) : int { return if product(-150.0 - real(b % 8)) == 0.0 then 1 else 0; }
+
+fun count(x : real) : real {
+   mem n = n + 1.0;
+   return if x > 1000.0 then x else n;
+}
+
+// The call is not removed, since it changes the counter
+fun counted(a : int, b : int) : int {
+   val before = n:count(0.0);
+   val zero = real(int(-0.638) % 5) * n:count(0.0);
+   return if zero == 0.0 && n:count(0.0) == before + 2.0 then 1 else 0;
+}
