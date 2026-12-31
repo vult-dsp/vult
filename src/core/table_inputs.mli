@@ -28,3 +28,6 @@ val check : Interpreter.iprog -> Prog.prog -> Util.Error.warning list
 (** The inputs beyond the range of a table where its function has another value, and all the ones of the tables without
     'bound_check'. The inputs with an unknown range are not reported. The tables cannot be created yet in the program,
     since the calls and the original functions are needed. *)
+
+val monitor : Interpreter.iprog -> Prog.function_def -> Interpreter.monitor option
+(** Finds the same problem in the inputs of an evaluation, which uses the original function instead of the table *)

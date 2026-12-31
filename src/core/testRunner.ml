@@ -51,17 +51,32 @@ let compareWith (expectation : UnitTest.expectation) (value : Interpreter.dvalue
   | (IsTrue | EqualsBool _ | EqualsInt _ | EqualsString _ | EqualsReal _), _ ->
       failed "a value of the same type as 'expected'"
 
-(** Runs a test with a new state. An error during the execution is a failure of the test. *)
-let run (args : Args.args) (program : Interpreter.iprog) (test : UnitTest.test) : Args.test_result =
+(** The program that runs the tests, and the slower one that finds the place of the problems *)
+type programs = {fast: Interpreter.iprog; traced: Interpreter.iprog Lazy.t}
+
+(* An error during the execution is a failure of the test *)
+let findFailure (args : Args.args) (program : Interpreter.iprog) (test : UnitTest.test) : string option =
+  match Interpreter.callEntryPoint args program (Toprog.path test.path) with
+  | value ->
+      compareWith test.expectation value
+  | exception Interpreter.Runtime_error failure ->
+      Some ("runtime error: " ^ Interpreter.describeFailure failure)
+  | exception Stack_overflow ->
+      Some "runtime error: too many nested calls"
+
+let addNanOrigin (origin : Interpreter.nan_origin option) (failure : string) : string =
+  Option.fold ~none:failure ~some:(fun origin -> failure ^ ". " ^ Interpreter.describeNan origin) origin
+
+(** Runs a test with a new state. When there is a problem it runs again in the traced program, which keeps the findings. *)
+let run (args : Args.args) ({fast; traced} : programs) (test : UnitTest.test) : Args.test_result =
+  let random = Random.get_state () in
+  let runTraced () =
+    let traced = Lazy.force traced in
+    Random.set_state random ;
+    let failure = findFailure args traced test in
+    Option.map (addNanOrigin (Interpreter.takeNanOrigin traced)) failure
+  in
   let failure =
-    match Interpreter.callEntryPoint args program (Toprog.path test.path) with
-    | value ->
-        compareWith test.expectation value
-    | exception Interpreter.Runtime_error msg ->
-        Some ("runtime error: " ^ msg)
-    | exception Division_by_zero ->
-        Some "runtime error: Integer division by zero"
-    | exception Stack_overflow ->
-        Some "runtime error: too many nested calls"
+    match (findFailure args fast test, Interpreter.takeFindings fast) with None, [] -> None | _ -> runTraced ()
   in
   {test= displayName test.path; loc= test.loc; failure}

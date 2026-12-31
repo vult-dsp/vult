@@ -118,13 +118,30 @@ let dbool (b : bool) : dvalue = if b then dtrue else dfalse
 (* The iterations and calls that can still run *)
 type limit = Unlimited | Remaining of int
 
+(* The place of a call, and the name in the source of the function that is called *)
+type call = {callee: string; call_loc: Util.Loc.t}
+
+(* An operation that gives NaN from operands that are numbers *)
+type nan_origin = {operation: string; nan_loc: Util.Loc.t; nan_calls: call list}
+
+(* A result of a table that is different in the generated code. The size tells which one is the worst of a call. *)
+type finding = {size: float; describe: Util.Loc.t -> Util.Error.note list -> Util.Error.warning}
+
+(* Compares the result of a function with the one of the generated code, for the inputs that are not in a range *)
+type monitor = {low: float; high: float; compare: input:float -> result:float -> finding option}
+
 type runtime =
   { mutable depth: int (* Number of active calls *)
-  ; call_names: string array (* call_names.(i) is the function running at depth i + 1 *)
+  ; calls: call array (* calls.(i) is the call that is running at depth i + 1 *)
   ; mutable sample_rate: float option (* Sample rate from CLI args *)
-  ; mutable limit: limit }
+  ; mutable limit: limit
+  ; mutable nan_origin: nan_origin option (* The first one, when the program is traced *)
+  ; mutable findings: (float * Util.Error.warning) Map.t (* The worst one of each monitored call *) }
 
 let max_call_depth = 50
+
+(* The programs that are traced find the first NaN and have all the calls in their errors, but they are slower *)
+type mode = Fast | Traced
 
 (* Statement execution returns either Continue (fall through) or Return with a value.
    This replaces exception-based control flow for better performance. *)
@@ -176,6 +193,10 @@ type iprog =
   ; mutable external_functions: Set.t (* External function names *)
   ; mutable inlinable: (string list * exp) Map.t (* Function name -> (param_names, body_exp) for inlining *)
   ; mutable pure_functions: Effects.pure_functions
+  ; mutable display_names: string Map.t (* Function name -> name in the source *)
+  ; mutable monitors: monitor Map.t (* Function name -> monitor of its calls *)
+  ; make_monitor: iprog -> function_def -> monitor option
+  ; mode: mode
   ; runtime: runtime }
 
 (* ---- Compilation Context ----
@@ -191,19 +212,53 @@ type compile_ctx =
   ; constant_names: int Map.t (* Constant name -> index *)
   ; function_names: int Map.t (* Function name -> index *)
   ; external_functions: Set.t (* External function names *)
+  ; is_monitored: bool (* Whether the calls to the functions with a monitor are compared *)
   ; prog: iprog (* Back-reference to the program being built *) }
 
 (* Exceptions *)
-exception Runtime_error of string
+type failure = {msg: string; loc: Util.Loc.t option; calls: call list  (** the innermost first *)}
 
-let error (msg : string) : 'a = raise (Runtime_error msg)
+exception Runtime_error of failure
 
-(* Describes the active calls, innermost first *)
-let callStackInfo (rt : runtime) : string =
-  if rt.depth = 0 then ""
-  else
-    let lines = CCList.init rt.depth (fun i -> Printf.sprintf "  %d. %s" (i + 1) rt.call_names.(rt.depth - 1 - i)) in
-    "\nCall stack:\n" ^ String.concat "\n" lines
+let error (msg : string) : 'a = raise (Runtime_error {msg; loc= None; calls= []})
+
+let indexError (loc : Util.Loc.t) ~(size : int) (index : int) : 'a =
+  let msg = Printf.sprintf "The index is %i here, out of range: the size of the array is %i." index size in
+  raise (Runtime_error {msg; loc= Some loc; calls= []})
+
+(* The code made by the compiler can have no location *)
+let isKnownLoc (loc : Util.Loc.t) : bool = Util.Loc.line loc > 0
+
+(* The active calls above a depth, the innermost first *)
+let activeCalls (rt : runtime) ~(above : int) : call list =
+  CCList.init (rt.depth - above) (fun i -> rt.calls.(rt.depth - 1 - i))
+
+let callNotes (calls : call list) : Util.Error.note list =
+  let note {callee; call_loc} : Util.Error.note =
+    {note_loc= call_loc; note= Printf.sprintf "'%s' is called here." callee}
+  in
+  CCList.filter (fun call -> isKnownLoc call.call_loc) calls |> CCList.take 5 |> CCList.map note
+
+(* The places of a problem in one line, from the operation to the first call *)
+let describePlaces (loc : Util.Loc.t option) (calls : call list) : string =
+  let place loc = Printf.sprintf "%s:%i" (Util.Loc.file loc) (Util.Loc.line loc) in
+  let callers = CCList.map (fun (note : Util.Error.note) -> place note.note_loc) (callNotes calls) in
+  match (CCOption.filter isKnownLoc loc, callers) with
+  | None, [] ->
+      ""
+  | Some loc, [] ->
+      Printf.sprintf " (%s)" (place loc)
+  | Some loc, _ :: _ ->
+      Printf.sprintf " (%s, called from %s)" (place loc) (String.concat ", " callers)
+  | None, _ :: _ ->
+      Printf.sprintf " (called from %s)" (String.concat ", " callers)
+
+let describeFailure ({msg; loc; calls} : failure) : string =
+  match describePlaces loc calls with
+  | "" ->
+      msg
+  | places ->
+      CCString.chop_suffix ~suf:"." msg |> Option.value ~default:msg |> fun msg -> msg ^ places
 
 let countStep (rt : runtime) : unit =
   match rt.limit with
@@ -214,19 +269,27 @@ let countStep (rt : runtime) : unit =
   | Remaining n ->
       rt.limit <- Remaining (n - 1)
 
-(* Runs an evaluation from its entry point, adding the call stack to runtime errors *)
+(* Runs an evaluation from its entry point, adding the calls to the runtime errors. A monitor can start one during another
+   evaluation, so the state of the runtime is restored. *)
 let runWithCallStack (rt : runtime) (sample_rate : float option) (f : unit -> 'a) : 'a =
-  rt.depth <- 0 ;
+  let depth = rt.depth in
+  let previous_rate = rt.sample_rate in
+  let calls () = activeCalls rt ~above:depth in
   rt.sample_rate <- sample_rate ;
-  try f () with
-  | Runtime_error msg ->
-      raise (Runtime_error (msg ^ callStackInfo rt))
-  (* The specialized integer operations divide directly *)
-  | Division_by_zero ->
-      raise (Runtime_error ("Integer division by zero" ^ callStackInfo rt))
+  Fun.protect
+    ~finally:(fun () ->
+      rt.depth <- depth ;
+      rt.sample_rate <- previous_rate )
+    (fun () ->
+      try f () with
+      | Runtime_error failure ->
+          raise (Runtime_error {failure with calls= calls ()})
+      (* The specialized integer operations divide directly *)
+      | Division_by_zero ->
+          raise (Runtime_error {msg= "Integer division by zero"; loc= None; calls= calls ()}) )
 
 (* Creates an empty iprog for incremental building *)
-let createEmptyProgram ?(limit = Unlimited) () : iprog =
+let createEmptyProgram ?(limit = Unlimited) ?(mode = Fast) ?(make_monitor = fun _ _ -> None) () : iprog =
   { ifunction_names= Map.empty
   ; compiled_functions= [||]
   ; iconstants= [||]
@@ -236,7 +299,17 @@ let createEmptyProgram ?(limit = Unlimited) () : iprog =
   ; external_functions= Set.empty
   ; inlinable= Map.empty
   ; pure_functions= Effects.unknown_program
-  ; runtime= {depth= 0; call_names= Array.make max_call_depth ""; sample_rate= None; limit} }
+  ; display_names= Map.empty
+  ; monitors= Map.empty
+  ; make_monitor
+  ; mode
+  ; runtime=
+      { depth= 0
+      ; calls= Array.make max_call_depth {callee= ""; call_loc= Util.Loc.default}
+      ; sample_rate= None
+      ; limit
+      ; nan_origin= None
+      ; findings= Map.empty } }
 
 (* Adds a compiled function to the iprog, resizing the array as needed *)
 let addCompiledFunction (prog : iprog) (func_idx : int) (cfunc : compiled_func) : unit =
@@ -360,24 +433,18 @@ let rec defaultValue (typ : type_) : dvalue =
       DList (ref [])
 
 (* Retrieves an element from an array using an index *)
-let getArrayElement (arr : dvalue) (idx : dvalue) : dvalue =
+let getArrayElement (loc : Util.Loc.t) (arr : dvalue) (idx : dvalue) : dvalue =
   match (arr, idx) with
   | DArray elems, DInt i when i >= 0 && i < Array.length elems ->
       elems.(i)
   | DArray elems, DInt i ->
-      error
-        ( "getArrayElement: Invalid array access. size = "
-        ^ string_of_int (Array.length elems)
-        ^ " index = " ^ string_of_int i )
+      indexError loc ~size:(Array.length elems) i
   | DList list_ref, DInt i -> (
-    match CCList.nth_opt !list_ref i with
+    match if i >= 0 then CCList.nth_opt !list_ref i else None with
     | Some v ->
         v
     | None ->
-        error
-          ( "getArrayElement: List index out of bounds. size = "
-          ^ string_of_int (CCList.length !list_ref)
-          ^ " index = " ^ string_of_int i ) )
+        indexError loc ~size:(CCList.length !list_ref) i )
   | _ ->
       error "getArrayElement: Invalid array access. This is not an array or list"
 
@@ -965,6 +1032,41 @@ let canSubstitute (pure : Effects.pure_functions) (value : exp) ~(body : exp) : 
   isStableProgExp value || (Effects.isPure pure value && Effects.isPure pure body)
 
 (* A literal gives a new value every time, since the program can change it *)
+(* Whether an operation with numbers can give NaN *)
+let canGiveNan (functions : int Map.t) (exp : exp) : bool =
+  isRealType exp.t
+  &&
+  match exp.e with
+  | EOp ((OpAdd | OpSub | OpMul | OpDiv | OpMod), _, _) ->
+      true
+  | ECall {path; args= _ :: _} ->
+      not (Map.mem path functions)
+  | _ ->
+      false
+
+let describeOperation (exp : exp) (operands : dvalue list) : string =
+  let print = function DReal n -> Printf.sprintf "%g" n | value -> printDvalue value in
+  match (exp.e, operands) with
+  | EOp (op, _, _), [a; b] ->
+      Printf.sprintf "%s %s %s" (print a) (Pla.print (Print.print_operator op)) (print b)
+  | ECall {path; _}, _ ->
+      Printf.sprintf "%s(%s)" path (String.concat ", " (CCList.map print operands))
+  | _ ->
+      "This operation"
+
+let isNan (value : dvalue) : bool = match value with DReal n -> Float.is_nan n | _ -> false
+
+let rec containsNan (value : dvalue) : bool =
+  match value with
+  | DReal n ->
+      Float.is_nan n
+  | DArray values | DStruct values ->
+      Array.exists containsNan values
+  | DList values ->
+      CCList.exists containsNan !values
+  | DVoid | DInt _ | DInt16 _ | DBool _ | DString _ ->
+      false
+
 let fresh (v : dvalue) : compiled_result = CDynamic (fun _fr -> copyValue v)
 
 (* ---- Core Compilation: compileExp ----
@@ -974,6 +1076,48 @@ let fresh (v : dvalue) : compiled_result = CDynamic (fun _fr -> copyValue v)
    inlineExp (Phase 2b), foldConstantsExp (Phase 2c), and compileIexp (Phase 3).
 *)
 let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
+  match ctx.prog.mode with
+  | Traced when canGiveNan ctx.function_names exp ->
+      compileTraced ctx exp
+  | Traced | Fast ->
+      compileNode ctx exp
+
+(* Places the value of an expression in a slot of the frame, and gives the expression that reads it *)
+and compileToTemporary (ctx : compile_ctx) (exp : exp) : (dvalue array -> unit) * exp * compiled_exp =
+  let name = Printf.sprintf "$%i" ctx.next_index in
+  let index = addVar ctx name in
+  let f = to_closure (compileExp ctx exp) in
+  ((fun fr -> Array.unsafe_set fr index (f fr)), {exp with e= EId name}, fun fr -> Array.unsafe_get fr index)
+
+(* Remembers the first operation that gives NaN when its operands are numbers *)
+and compileTraced (ctx : compile_ctx) (exp : exp) : compiled_result =
+  let operands = match exp.e with EOp (_, a, b) -> [a; b] | ECall {args; _} -> args | _ -> [] in
+  let temporaries = CCList.map (compileToTemporary ctx) operands in
+  let e =
+    match (exp.e, CCList.map (fun (_, e, _) -> e) temporaries) with
+    | EOp (op, _, _), [a; b] ->
+        EOp (op, a, b)
+    | ECall {path; _}, args ->
+        ECall {path; args}
+    | e, _ ->
+        e
+  in
+  let f = to_closure (compileNode ctx {exp with e}) in
+  let rt = ctx.prog.runtime in
+  CDynamic
+    (fun fr ->
+      CCList.iter (fun (evaluate, _, _) -> evaluate fr) temporaries ;
+      let result = f fr in
+      let () =
+        if isNan result && Option.is_none rt.nan_origin then
+          let values = CCList.map (fun (_, _, read) -> read fr) temporaries in
+          if not (CCList.exists containsNan values) then
+            rt.nan_origin <-
+              Some {operation= describeOperation exp values; nan_loc= exp.loc; nan_calls= activeCalls rt ~above:0}
+      in
+      result )
+
+and compileNode (ctx : compile_ctx) (exp : exp) : compiled_result =
   match exp.e with
   (* -- Literals: always CConstant -- *)
   | EUnit ->
@@ -1319,7 +1463,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       CDynamic (fun _fr -> error ("External evaluations are not possible: " ^ name))
   (* User function calls with inlining *)
   | ECall {path; args} ->
-      compileCall ctx path args
+      compileCall ctx exp.loc path args
   (* -- Conditional with dead branch elimination -- *)
   | EIf {cond; then_; else_} -> (
       let rc = compileExp ctx cond in
@@ -1386,7 +1530,7 @@ let rec compileExp (ctx : compile_ctx) (exp : exp) : compiled_result =
       | _ ->
           let fe = to_closure re in
           let fi = to_closure ri in
-          CDynamic (fun fr -> getArrayElement (fe fr) (fi fr)) )
+          CDynamic (fun fr -> getArrayElement index.loc (fe fr) (fi fr)) )
   (* -- Array literal -- *)
   | EArray elems ->
       let relems = CCList.map (compileExp ctx) elems in
@@ -1853,8 +1997,8 @@ and compileListGet (ctx : compile_ctx) (l : exp) (i : exp) : compiled_result =
   CDynamic
     (fun fr ->
       match (fl fr, fi fr) with
-      | DList list_ref, DInt index -> (
-        match CCList.nth_opt !list_ref index with Some v -> v | None -> error "list_get: index out of bounds" )
+      | (DList _ as list), (DInt _ as index) ->
+          getArrayElement i.loc list index
       | _ ->
           error "list_get: invalid arguments" )
 
@@ -1875,16 +2019,52 @@ and compileListSet (ctx : compile_ctx) (l : exp) (i : exp) (v : exp) : compiled_
                 list_ref := before @ [fv fr] @ rest ;
                 DVoid
             | [] ->
-                error "list_set: index out of bounds"
-          else error "list_set: index out of bounds"
+                indexError i.loc ~size:len index
+          else indexError i.loc ~size:len index
       | _ ->
           error "list_set: invalid arguments" )
 
 (* Function call compilation with inlining support *)
-and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled_result =
+and compileCall (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (args : exp list) : compiled_result =
+  match (Map.find_opt path ctx.prog.monitors, args) with
+  | Some monitor, [arg] when ctx.is_monitored ->
+      compileMonitored ctx loc path monitor arg
+  | _ ->
+      compilePlainCall ctx loc path args
+
+(* Keeps the worst finding of the monitor in this call *)
+and compileMonitored (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (monitor : monitor) (arg : exp) :
+    compiled_result =
+  let evaluate, arg, read = compileToTemporary ctx arg in
+  let f = to_closure (compilePlainCall ctx loc path [arg]) in
+  let key = path ^ " " ^ Util.Loc.to_string_readable loc in
+  let rt = ctx.prog.runtime in
+  let keep {size; describe} =
+    match Map.find_opt key rt.findings with
+    | Some (worst, _) when worst >= size ->
+        ()
+    | Some _ | None ->
+        let warning = describe loc (callNotes (activeCalls rt ~above:0)) in
+        rt.findings <- Map.add key (size, warning) rt.findings
+  in
+  CDynamic
+    (fun fr ->
+      evaluate fr ;
+      let result = f fr in
+      let () =
+        match (read fr, result) with
+        | DReal input, DReal result when input < monitor.low || input > monitor.high ->
+            Option.iter keep (monitor.compare ~input ~result)
+        | _ ->
+            ()
+      in
+      result )
+
+and compilePlainCall (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (args : exp list) : compiled_result =
   (* Check for inlining *)
   match Map.find_opt path ctx.prog.inlinable with
-  | Some (param_names, body_exp) when shouldInline ctx.prog.pure_functions param_names body_exp args ->
+  | Some (param_names, body_exp)
+    when ctx.prog.mode = Fast && shouldInline ctx.prog.pure_functions param_names body_exp args ->
       let subst = List.fold_left2 (fun m name arg -> Map.add name arg m) Map.empty param_names args in
       compileExp ctx (substituteProgExp subst body_exp)
   | _ -> (
@@ -1894,6 +2074,7 @@ and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled
         let n_args = Array.length fargs in
         let prog = ctx.prog in
         let rt = prog.runtime in
+        let call = {callee= Option.value ~default:path (Map.find_opt path prog.display_names); call_loc= loc} in
         CDynamic
           (fun fr ->
             let cfunc =
@@ -1912,7 +2093,7 @@ and compileCall (ctx : compile_ctx) (path : string) (args : exp list) : compiled
             let depth = rt.depth in
             if depth >= max_call_depth then error "Maximum call depth exceeded" ;
             countStep rt ;
-            Array.unsafe_set rt.call_names depth cfunc.cf_name ;
+            Array.unsafe_set rt.calls depth call ;
             rt.depth <- depth + 1 ;
             let result = runFrame cfunc callee_fr in
             rt.depth <- depth ;
@@ -2091,6 +2272,8 @@ and compileBind (ctx : compile_ctx) (lexp : lexp) (rhs : exp) : compiled_stmt =
           ( match (Array.unsafe_get fr var_idx, fi fr) with
           | DArray arr, DInt i when i >= 0 && i < Array.length arr ->
               arr.(i) <- val_
+          | DArray arr, DInt i ->
+              indexError index_exp.loc ~size:(Array.length arr) i
           | _ ->
               error "Invalid array assignment" ) ;
           Continue
@@ -2117,6 +2300,8 @@ and compileBind (ctx : compile_ctx) (lexp : lexp) (rhs : exp) : compiled_stmt =
               ( match (arr, fi fr) with
               | DArray a, DInt i when i >= 0 && i < Array.length a ->
                   a.(i) <- val_
+              | DArray a, DInt i ->
+                  indexError index_exp.loc ~size:(Array.length a) i
               | _ ->
                   error "Invalid array assignment" ) ;
               Continue
@@ -2166,6 +2351,8 @@ and compileLexpAsRvalue (ctx : compile_ctx) (lexp : lexp) : compiled_exp =
         match (fe fr, fi fr) with
         | DArray arr, DInt i when i >= 0 && i < Array.length arr ->
             arr.(i)
+        | DArray arr, DInt i ->
+            indexError index.loc ~size:(Array.length arr) i
         | _ ->
             error "Invalid array access" )
   | LTuple _ ->
@@ -2202,6 +2389,8 @@ and compileLexpAssign (ctx : compile_ctx) (lexp : lexp) : dvalue array -> dvalue
         match (fe fr, fi fr) with
         | DArray arr, DInt i when i >= 0 && i < Array.length arr ->
             arr.(i) <- val_
+        | DArray arr, DInt i ->
+            indexError index.loc ~size:(Array.length arr) i
         | DList list_ref, DInt i ->
             let old_list = !list_ref in
             let len = CCList.length old_list in
@@ -2211,8 +2400,8 @@ and compileLexpAssign (ctx : compile_ctx) (lexp : lexp) : dvalue array -> dvalue
               | _ :: rest ->
                   list_ref := before @ [val_] @ rest
               | [] ->
-                  error "List index out of bounds for assignment"
-            else error "List index out of bounds"
+                  indexError index.loc ~size:len i
+            else indexError index.loc ~size:len i
         | _ ->
             error "Invalid array or list assignment" )
   | LTuple lexps -> (
@@ -2239,6 +2428,8 @@ let callCompiledFunctionByIdx (prog : iprog) (sample_rate : float option) (func_
 
 (* Compile a single function definition from Prog into a compiled_func *)
 let compileProgramFunction (prog : iprog) (def : function_def) (body : stmt) : compiled_func =
+  (* The compiler evaluates the functions of the tables, so they do not use the other tables *)
+  let is_monitored = not (Map.mem def.name prog.monitors) in
   let ctx =
     { var_to_index= Map.empty
     ; next_index= 0
@@ -2246,6 +2437,7 @@ let compileProgramFunction (prog : iprog) (def : function_def) (body : stmt) : c
     ; constant_names= prog.constant_names
     ; function_names= prog.ifunction_names
     ; external_functions= prog.external_functions
+    ; is_monitored
     ; prog }
   in
   let param_indices = CCList.map (fun (p : param) -> addVar ctx p.name) def.args in
@@ -2271,6 +2463,7 @@ let processStatement (prog : iprog) (stmt : top_stmt) : unit =
         ; constant_names= prog.constant_names
         ; function_names= prog.ifunction_names
         ; external_functions= prog.external_functions
+        ; is_monitored= false
         ; prog }
       in
       let compiled = compileExp ctx exp in
@@ -2294,6 +2487,7 @@ let processStatement (prog : iprog) (stmt : top_stmt) : unit =
             prog.ifunction_names <- Map.add def.name idx prog.ifunction_names ;
             idx
       in
+      Option.iter (fun monitor -> prog.monitors <- Map.add def.name monitor prog.monitors) (prog.make_monitor prog def) ;
       let cfunc = compileProgramFunction prog def body in
       addCompiledFunction prog func_idx cfunc ;
       (* Check if this function is a candidate for inlining *)
@@ -2410,6 +2604,8 @@ let registerFunctions (iprog : iprog) (prog : top_stmt list) : unit =
     (fun (stmt : top_stmt) ->
       match stmt.top with
       | TopFunction (def, _) ->
+          let display_name = Option.value ~default:def.name def.info.original_name in
+          iprog.display_names <- Map.add def.name display_name iprog.display_names ;
           if not (Map.mem def.name iprog.ifunction_names) then begin
             let func_idx = Map.cardinal iprog.ifunction_names in
             iprog.ifunction_names <- Map.add def.name func_idx iprog.ifunction_names
@@ -2420,13 +2616,35 @@ let registerFunctions (iprog : iprog) (prog : top_stmt list) : unit =
 
 (* Full pipeline from Prog AST to compiled iprog.
    Two-pass: first register all function names, then process everything. *)
-let transformProgram ?(limit : limit option) (prog : top_stmt list) : iprog =
-  let iprog = createEmptyProgram ?limit () in
+let transformProgram ?(limit : limit option) ?(mode : mode option)
+    ?(make_monitor : (iprog -> function_def -> monitor option) option) (prog : top_stmt list) : iprog =
+  let iprog = createEmptyProgram ?limit ?mode ?make_monitor () in
   (* First pass: register all function names so forward references work *)
   registerFunctions iprog prog ;
   (* Second pass: process all statements *)
   processStatements iprog prog ;
+  (* The constants are also evaluated by the compiler, without the tables *)
+  iprog.runtime.findings <- Map.empty ;
   iprog
+
+(* The first NaN of the evaluations that were made since the last time *)
+let takeNanOrigin (iprog : iprog) : nan_origin option =
+  let origin = iprog.runtime.nan_origin in
+  iprog.runtime.nan_origin <- None ;
+  origin
+
+let describeNan ({operation; nan_loc; nan_calls} : nan_origin) : string =
+  Printf.sprintf "The first NaN is the result of %s%s" operation (describePlaces (Some nan_loc) nan_calls)
+
+let nanWarning ({operation; nan_loc; nan_calls} : nan_origin) : Util.Error.warning option =
+  let msg = Printf.sprintf "The result has NaN. The first one is here: %s is not a number." operation in
+  if isKnownLoc nan_loc then Some (Util.Error.makeWarning ~notes:(callNotes nan_calls) NotANumber msg nan_loc) else None
+
+(* The warnings of the monitors in the evaluations that were made since the last time *)
+let takeFindings (iprog : iprog) : Util.Error.warning list =
+  let findings = Map.values iprog.runtime.findings |> CCList.of_iter |> CCList.map snd in
+  iprog.runtime.findings <- Map.empty ;
+  findings
 
 (* ---- Public Entry Points ---- *)
 

@@ -81,7 +81,7 @@ let limited (subject : subject) (functions : string list) (calls : string list) 
       Ok values
   | exception Error.Errors errors ->
       Error (Error.reportErrors errors)
-  | exception Core.Interpreter.Runtime_error msg ->
+  | exception Core.Interpreter.Runtime_error {msg; _} ->
       Error msg
 
 let optimized subject calls = evaluate subject calls []

@@ -1558,11 +1558,111 @@ fun outside() @[test(expected = 1)] { val a = [1, 2]; val i = 2; return a[i]; }|
       ; "Unit.same_memory: ok"
       ; "Unit.close: ok"
       ; "Unit.far: expected 0.3 (tolerance 1e-06) but got 0.25"
-      ; "Unit.invalid: expected 0. (tolerance 1e-06) but got nan"
+      ; "Unit.invalid: expected 0. (tolerance 1e-06) but got nan. The first NaN is the result of 0 / 0 (Unit.vult:7)"
       ; "Unit.is_true: ok"
       ; "Unit.is_false: expected true but got false"
       ; "Unit.text: expected \"a\" but got \"b\""
-      ; "Unit.outside: runtime error: getArrayElement: Invalid array access. size = 2 index = 2" ]
+      ; "Unit.outside: runtime error: The index is 2 here, out of range: the size of the array is 2 (Unit.vult:11)" ]
+    in
+    assert_equal ~printer:print_lines expected (CCList.map describe (run_tests code))
+
+  let checked_code =
+    {|fun half(x : real) : real { return sqrt(x - 2.0) / x; }
+fun get(a : array(real, 3), i : int) : real { return a[i]; }
+fun read(i : int) : real { val a = [1.0, 2.0, 3.0]; return get(a, i); }
+fun write(i : int) : real { mem a : array(real, 4); a[i] = 1.0; return a[0]; }
+fun get_list(i : int) : real { val l : list(real); list_append(l, 1.0); return list_get(l, i); }
+fun square(x : real) : real @[table(min = 0.0, max = 1.0, size = 16)] { return x * x; }
+fun squares() : real { return square(0.5) + square(2.0); }
+fun saturates(x : real) : real @[table(min = -4.0, max = 4.0, size = 128)] { return tanh(x); }
+fun intended(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, bound_check = true)] { return x * x; }
+fun unchecked(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, bound_check = false)] { return x * x; }
+fun sloped(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1)] { return x * x; }
+fun guarded(x : real) : real { val y = half(x); return if not(abs(y) < 1.0e30) then 0.0 else y; }
+constant nine = square(3.0);
+fun constant_table() : real { return nine; }
+fun decay(x : real) : real { mem y; y = y * 0.5 + log(x); return y; }
+fun samples() : real { _ = d:decay(1.0); _ = d:decay(-1.0); return d:decay(1.0); }
+fun noise() : real { return sqrt(random() - 2.0); }|}
+
+  (* The problems found while an expression is evaluated, with the lines of the calls, and its value *)
+  let evaluate (expression : string) : string list =
+    let describe (loc : Loc.t) ({msg; code; notes; _} : Error.problem) =
+      let lines = CCList.map (fun (note : Error.note) -> string_of_int (Loc.line note.note_loc)) notes in
+      Printf.sprintf "%s %i<%s: %s" (Error.codeName code) (Loc.line loc) (String.concat "," lines) msg
+    in
+    let output = function
+      | Args.Warnings warnings ->
+          CCList.map (fun (w : Error.warning) -> describe w.loc w.problem) warnings
+      | Args.Errors errors ->
+          let print = function Error.PointedError (loc, problem) -> describe loc problem | SimpleError msg -> msg in
+          CCList.map print errors
+      | Args.EvalResult value ->
+          [value]
+      | _ ->
+          []
+    in
+    CCList.concat_map output (Driver.Cli.driver {(args_for "Run.vult" checked_code) with eval= Some expression})
+
+  let test_run_checks _ =
+    let check expression expected = assert_equal ~msg:expression ~printer:print_lines expected (evaluate expression) in
+    let index line calls index size =
+      [ Printf.sprintf
+          "index-out-of-range %i<%s: Runtime error: The index is %i here, out of range: the size of the array is %i."
+          line calls index size ]
+    in
+    let table name input rest value =
+      [ Printf.sprintf "table-input 1<: The input of the table 'Run.%s' is %g here, but its range is 0 to 1%s." name
+          input rest
+      ; value ]
+    in
+    check "Run.read(5)" (index 2 "3,1" 5 3) ;
+    check "Run.write(-1)" (index 4 "1" (-1) 4) ;
+    check "Run.get_list(1)" (index 5 "1" 1 1) ;
+    check "Run.get_list(-1)" (index 5 "1" (-1) 1) ;
+    check "Run.half(1.0)"
+      ["not-a-number 1<1: The result has NaN. The first one is here: sqrt(-1) is not a number."; "nan"] ;
+    check "Run.samples()"
+      ["not-a-number 15<16,1: The result has NaN. The first one is here: log(-1) is not a number."; "nan"] ;
+    check "Run.square(3.0)" (table "square" 3.0 ": the generated code returns 1 instead of 9" "9.") ;
+    check "Run.sloped(2.0)" (table "sloped" 2.0 ": the generated code returns 2.9375 instead of 4" "4.") ;
+    check "Run.unchecked(1.5)" (table "unchecked" 1.5 " and it has 'bound_check = false'" "2.25") ;
+    check "Run.squares()"
+      [ "table-input 7<1: The input of the table 'Run.square' is 2 here, but its range is 0 to 1: the generated code \
+         returns 1 instead of 4."
+      ; "4.25" ]
+
+  (* The values that are handled by the program, or that are the same in the generated code *)
+  let test_run_checks_valid _ =
+    let check expression expected =
+      assert_equal ~msg:expression ~printer:print_lines [expected] (evaluate expression)
+    in
+    check "Run.saturates(50.0)" "1." ;
+    check "Run.intended(5.0)" "25." ;
+    check "Run.square(1.0)" "1." ;
+    check "Run.guarded(1.0)" "0." ;
+    check "Run.constant_table()" "9."
+
+  (* The second evaluation, which finds the operation, uses the same random numbers *)
+  let test_run_checks_random _ =
+    Random.init 3 ;
+    let input = Random.float 1.0 -. 2.0 in
+    Random.init 3 ;
+    let expected =
+      Printf.sprintf "not-a-number 17<1: The result has NaN. The first one is here: sqrt(%g) is not a number." input
+    in
+    assert_equal ~printer:print_lines [expected; "nan"] (evaluate "Run.noise()")
+
+  let test_failure_origin _ =
+    let code =
+      {|fun half(x : real) : real { return sqrt(x - 2.0) / x; }
+fun with_nan() @[test] { return half(1.0) == 1.0; }
+fun without_nan() @[test] { return half(3.0) == 1.0; }|}
+    in
+    let expected =
+      [ "Unit.with_nan: expected true but got false. The first NaN is the result of sqrt(-1) (Unit.vult:1, called from \
+         Unit.vult:2)"
+      ; "Unit.without_nan: expected true but got false" ]
     in
     assert_equal ~printer:print_lines expected (CCList.map describe (run_tests code))
 
@@ -1678,6 +1778,10 @@ external Sig.wave(i : int) : real|}
   let get () =
     "tools"
     >::: [ "test_results" >:: test_results
+         ; "run_checks" >:: test_run_checks
+         ; "run_checks_valid" >:: test_run_checks_valid
+         ; "run_checks_random" >:: test_run_checks_random
+         ; "failure_origin" >:: test_failure_origin
          ; "test_with_code" >:: test_with_code
          ; "test_not_generated" >:: test_not_generated
          ; "signatures" >:: test_signatures

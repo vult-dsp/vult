@@ -147,14 +147,15 @@ let findExcesses (table : table) (value : Value_ranges.value) : excess list =
 
 let sizeOf ({expected; returned; _} : difference) : float = Float.abs (expected -. returned)
 
+(* What the table returns for an input beyond the end of the line *)
+let valueOn ({edge; value; slope} : line) (input : float) : float = value +. (slope *. (input -. edge))
+
 let findDifferences (table : table) (results : results) (excess : excess) : difference list =
-  let {edge; value; slope}, furthest =
+  let line, furthest =
     match excess with Below input -> (results.below, input) | Above input -> (results.above, input)
   in
-  let compare input =
-    Option.map (fun expected -> {input; expected; returned= value +. (slope *. (input -. edge))}) (table.eval input)
-  in
-  CCList.filter_map compare (points 16 edge furthest)
+  let compare input = Option.map (fun expected -> {input; expected; returned= valueOn line input}) (table.eval input) in
+  CCList.filter_map compare (points 16 line.edge furthest)
 
 (* The largest difference, when it is not accepted *)
 let findWorst (table : table) (excesses : excess list) : difference option =
@@ -172,29 +173,64 @@ let describe (table : table) (excesses : excess list) : string =
     (String.concat " or " (CCList.map print excesses))
     table.min table.max
 
+let hintOf (table : table) : string =
+  match table.clipping with
+  | Disabled ->
+      "Clip the input, or remove 'bound_check = false'."
+  | Automatic when table.continues ->
+      "A table with 'order = 1' continues with the slope of the last cell. Add 'bound_check = true' to hold the value \
+       at the end, clip the input, or change the range of the table."
+  | Automatic | Requested ->
+      "Change the range of the table, or add 'bound_check = true' to it if this is intended."
+
+let makeWarning ?(notes : Util.Error.note list option) (table : table) (msg : string) (call : Util.Loc.t) :
+    Util.Error.warning =
+  Util.Error.makeWarning ~advice:{hint= hintOf table; fix= None} ?notes TableInput msg call
+
 let warningOf (table : table) (call : Util.Loc.t) (excesses : excess list) : Util.Error.warning option =
-  let warning msg hint = Util.Error.makeWarning ~advice:{hint; fix= None} TableInput msg call in
-  let compared hint =
-    Option.map
-      (fun {input; expected; returned} ->
-        let description = describe table excesses in
-        warning (Printf.sprintf "%s: for %g it returns %g instead of %g." description input returned expected) hint )
-      (findWorst table excesses)
-  in
   match (excesses, table.clipping) with
   | [], _ | _, Requested ->
       None
   | _, Disabled ->
-      Some
-        (warning
-           (describe table excesses ^ " and it has 'bound_check = false'.")
-           "Clip the input, or remove 'bound_check = false'." )
-  | _, Automatic when table.continues ->
-      compared
-        "A table with 'order = 1' continues with the slope of the last cell. Add 'bound_check = true' to hold the \
-         value at the end, clip the input, or change the range of the table."
+      Some (makeWarning table (describe table excesses ^ " and it has 'bound_check = false'.") call)
   | _, Automatic ->
-      compared "Change the range of the table, or add 'bound_check = true' to it if this is intended."
+      Option.map
+        (fun {input; expected; returned} ->
+          let description = describe table excesses in
+          let msg = Printf.sprintf "%s: for %g it returns %g instead of %g." description input returned expected in
+          makeWarning table msg call )
+        (findWorst table excesses)
+
+(* ---- Evaluations *)
+
+let compareInput (table : table) ~(input : float) ~(result : float) : Interpreter.finding option =
+  let finding size reason : Interpreter.finding =
+    let describe call notes =
+      let input = Printf.sprintf "The input of the table '%s' is %g here" table.name input in
+      makeWarning ~notes table (Printf.sprintf "%s, but its range is %g to %g%s." input table.min table.max reason) call
+    in
+    {size; describe}
+  in
+  match table.clipping with
+  | Requested ->
+      None
+  | Disabled ->
+      let distance = Float.max (table.min -. input) (input -. table.max) in
+      Some (finding distance " and it has 'bound_check = false'")
+  | Automatic ->
+      Option.bind (Lazy.force table.results) (fun results ->
+          let returned = valueOn (if input < table.min then results.below else results.above) input in
+          let size = Float.abs (result -. returned) in
+          if size > tolerance *. results.size then
+            Some (finding size (Printf.sprintf ": the generated code returns %g instead of %g" returned result))
+          else None )
+
+let monitor (iprog : Interpreter.iprog) (def : function_def) : Interpreter.monitor option =
+  let monitorOf (table : table) : Interpreter.monitor =
+    let margin = marginOf table in
+    {low= table.min -. margin; high= table.max +. margin; compare= compareInput table}
+  in
+  if Tags.has def.tags "table" then Option.map monitorOf (tableOf iprog def) else None
 
 let comparePositions (a : Util.Error.warning) (b : Util.Error.warning) : int =
   let position (w : Util.Error.warning) = (Util.Loc.file w.loc, w.loc.start_pos.pos_cnum) in

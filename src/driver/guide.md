@@ -16,6 +16,13 @@ Add `-i path` for each directory with modules, `-samplerate 44100` when the eval
 `samplerate()`, and `-format json` to get the results as JSON. The exit code is 1 when there are
 errors or failed tests.
 
+`-eval` and `-run-tests` also report the place, the values and the calls of these problems:
+
+- an index out of the range of its array, which stops the evaluation. The generated code does not check it.
+- the first operation that gives NaN, when the result has NaN or the test fails
+- an input outside of the range of a table, when the generated code gives another value. They evaluate the
+  original function, not the table.
+
 ## Functions and variables
 
 ```vult

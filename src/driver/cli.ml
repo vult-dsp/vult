@@ -181,15 +181,49 @@ let generateCode args (stmts, iprog, acc) =
 (* Reports the runtime errors of an evaluation (constants, -eval, -render) as errors *)
 let reportRuntimeErrors (f : unit -> 'a) : 'a =
   try f () with
-  | Interpreter.Runtime_error msg ->
-      Error.raiseErrorMsg ("Runtime error: " ^ msg)
+  | Interpreter.Runtime_error {msg; loc= Some loc; calls} when Interpreter.isKnownLoc loc ->
+      Error.raiseError ~code:IndexOutOfRange ~notes:(Interpreter.callNotes calls) ("Runtime error: " ^ msg) loc
+  | Interpreter.Runtime_error failure ->
+      Error.raiseErrorMsg ("Runtime error: " ^ Interpreter.describeFailure failure)
   | Division_by_zero ->
       Error.raiseErrorMsg "Runtime error: Integer division by zero"
 
 (* Compiles the program for the interpreter *)
-let compileForInterpreter ?(limit : Interpreter.limit option) (args : args) (prog : Prog.top_stmt list) :
-    Interpreter.iprog =
-  Interpreter.transformProgram ?limit (Tables.expandWaves args prog)
+let compileForInterpreter ?(limit : Interpreter.limit option) ?(mode : Interpreter.mode option) (args : args)
+    (prog : Prog.top_stmt list) : Interpreter.iprog =
+  (* Only the evaluations that show a result compare it with the one of the generated tables *)
+  let make_monitor =
+    if args.tables && (Option.is_some args.eval || args.run_tests) then Some Table_inputs.monitor else None
+  in
+  Interpreter.transformProgram ?limit ?mode ?make_monitor (Tables.expandWaves args prog)
+
+let asWarnings (warnings : Error.warning list) : output list =
+  match warnings with [] -> [] | _ :: _ -> [Warnings warnings]
+
+(* Evaluates the expression of -eval. When there is a problem, it is evaluated again in a slower way that finds the place
+   and the calls. *)
+let evaluate (args : args) env (prog : Prog.top_stmt list) (iprog : Interpreter.iprog) (expression : string) :
+    output list =
+  let random = Random.get_state () in
+  let evaluateIn iprog = Interpreter.evaluateMainExpression args env iprog expression in
+  let evaluateTraced () =
+    let traced = compileForInterpreter ~mode:Traced args prog in
+    Random.set_state random ;
+    let result = evaluateIn traced in
+    let origin = Interpreter.takeNanOrigin traced in
+    let nan = if Interpreter.containsNan result then Option.bind origin Interpreter.nanWarning else None in
+    (result, Option.to_list nan @ Interpreter.takeFindings traced)
+  in
+  let result, warnings =
+    match evaluateIn iprog with
+    | result when CCList.is_empty (Interpreter.takeFindings iprog) && not (Interpreter.containsNan result) ->
+        (result, [])
+    | _ ->
+        evaluateTraced ()
+    | exception Interpreter.Runtime_error _ ->
+        evaluateTraced ()
+  in
+  asWarnings warnings @ [EvalResult (Interpreter.printDvalue result)]
 
 let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog * output list =
   let env, stmts = Toprog.convert args env stmts in
@@ -200,11 +234,7 @@ let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog
   let eval_out =
     match args.eval with
     | Some fn ->
-        let result =
-          Util.Profile.time "Eval" (fun () ->
-              reportRuntimeErrors (fun () -> Interpreter.evaluateMainExpression args env iprog fn) )
-        in
-        [EvalResult (Interpreter.printDvalue result)]
+        Util.Profile.time "Eval" (fun () -> reportRuntimeErrors (fun () -> evaluate args env prog iprog fn))
     | None ->
         []
   in
@@ -235,10 +265,13 @@ let findTableWarnings (args : args) env stmts : Error.warning list =
 let inputNames (args : args) : string list = CCList.map (function File name | Code (name, _) -> name) args.files
 
 (* Runs the tests declared in the files given by the user *)
-let runTests (args : args) env stmts : output =
+let runTests (args : args) env stmts : output list =
   let tests = UnitTest.find (inputNames args) stmts in
-  let _, iprog, _ = compileCode args env stmts in
-  TestResults (CCList.map (TestRunner.run args iprog) tests)
+  let prog, fast, _ = compileCode args env stmts in
+  let traced = lazy (compileForInterpreter ~mode:Traced args prog) in
+  let results = CCList.map (TestRunner.run args {fast; traced}) tests in
+  let warnings = if Lazy.is_val traced then Interpreter.takeFindings (Lazy.force traced) else [] in
+  asWarnings warnings @ [TestResults results]
 
 let version = Version.version
 
@@ -279,7 +312,7 @@ let driver (args : args) : output list =
             else if args.dtoprog then
               let _, prog = Toprog.convert args env stmts in
               warnings @ [Prog (Pla.print (Prog.Print.print_prog prog))]
-            else if args.run_tests then warnings @ [runTests args env stmts]
+            else if args.run_tests then warnings @ runTests args env stmts
             else warnings @ (compileCode args env stmts |> generateCode args)
   with Error.Errors errors when args.debug = false -> [Errors errors]
 

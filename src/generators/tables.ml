@@ -172,8 +172,9 @@ let displayName (def : function_def) = match def.info.original_name with Some na
    -samplerate flag) is reported at the table function. *)
 let callTable loc display iprog fun_index (arg : Core.Interpreter.dvalue) =
   try Core.Interpreter.callFunctionEntry iprog fun_index [arg]
-  with Core.Interpreter.Runtime_error msg ->
-    Error.raiseError (Printf.sprintf "The table function '%s' cannot be evaluated: %s" display msg) loc
+  with Core.Interpreter.Runtime_error failure ->
+    let reason = Core.Interpreter.describeFailure failure in
+    Error.raiseError (Printf.sprintf "The table function '%s' cannot be evaluated: %s" display reason) loc
 
 let calculateIntRealTables loc iprog ~display name min max precision =
   let size = max - min in

@@ -37,6 +37,7 @@ type code =
   | MemoryReset
   | IndexOutOfRange
   | TableInput
+  | NotANumber
   | MissingReturn
   | DivisionByZero
   | ShiftCount
@@ -92,6 +93,8 @@ let codeName (code : code) : string =
       "index-out-of-range"
   | TableInput ->
       "table-input"
+  | NotANumber ->
+      "not-a-number"
   | MissingReturn ->
       "missing-return"
   | DivisionByZero ->
@@ -264,8 +267,8 @@ let makeError ?(code = Other) ?(advice : advice option) ?(notes = []) (msg : str
 
 let syntaxError ?(advice : advice option) ((loc, msg) : Loc.t * string) : t = makeError ~code:Syntax ?advice msg loc
 
-let makeWarning ?(advice : advice option) (code : code) (msg : string) (loc : Loc.t) : warning =
-  {loc; problem= {msg; code; advice; notes= []}}
+let makeWarning ?(advice : advice option) ?(notes = []) (code : code) (msg : string) (loc : Loc.t) : warning =
+  {loc; problem= {msg; code; advice; notes}}
 
 let fixedOutOfRange (value : float) : string =
   Printf.sprintf "Value '%f' is out of range for fixed-point numbers. Must be between -32768 and 32767" value
