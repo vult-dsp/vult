@@ -24,3 +24,6 @@ fun accepted(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1
 fun accurate(x : real) : real @[table(min = 0.0, max = 1.0, size = 32)] { return sin(x * 12.0); }
 fun always(x : real) : real @[table(min = 0.0, max = 1.0, size = 2)] { return 0.1 + x * 0.0; }
 fun parabola(x : real) : real @[table(min = 0.0, max = 1.0, size = 1)] { return x * x; }
+
+// The cell where the function is not defined is not compared
+fun undefined(x : real) : real @[table(min = -1.1, max = 1.0, size = 4)] { return sqrt(x); }

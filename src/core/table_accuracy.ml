@@ -67,10 +67,12 @@ let measureCell (table : table) ~(cells : int) (cell : int) : difference list =
   let compareWith polynomial u =
     Option.map (fun (u, expected) -> {input= inputOf u; expected; returned= polynomial u}) (evaluate u)
   in
-  match polynomialOf (CCList.filter_map evaluate nodes) with
-  | Some polynomial ->
+  let defined = CCList.filter_map evaluate nodes in
+  let isComplete = CCList.compare_lengths defined nodes = 0 in
+  match polynomialOf defined with
+  | Some polynomial when isComplete ->
       CCList.filter_map (compareWith polynomial) between
-  | None ->
+  | Some _ | None ->
       []
 
 (* The cells to measure: all of them, or some at the same distance with the first and the last ones *)
@@ -84,8 +86,11 @@ let cellOf (table : table) ~(cells : int) (input : float) : int =
   let cell = (input -. table.min) /. (table.max -. table.min) *. float_of_int cells in
   max 0 (min (cells - 1) (int_of_float cell))
 
+(* The first one of the largest differences. The ones that are only larger because of the rounding are ignored, since it
+   depends on the processor. *)
 let largest (first : difference) (rest : difference list) : difference =
-  CCList.fold_left (fun a b -> if sizeOf b > sizeOf a then b else a) first rest
+  let isLarger a b = sizeOf a > sizeOf b *. (1.0 +. 1e-9) in
+  CCList.fold_left (fun a b -> if isLarger b a then b else a) first rest
 
 (* The differences with a number of cells. Besides the chosen cells, it measures the ones of other inputs. *)
 let measure (table : table) ~(cells : int) (inputs : float list) : difference list =
