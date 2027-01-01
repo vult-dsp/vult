@@ -181,6 +181,9 @@ fun sine(phase : real) : real { return sineTable(clip(phase, 0.0, 1.0)); }
 external fastTanh(x : real) : real "fast_tanh";
 ```
 
+The compiler warns when a table differs from its function by more than 1% of the range of its results, and proposes a
+`size`. Use `max_error` to accept more or less, e.g. `max_error = 0.05` for 5%.
+
 A table function has one argument. `@[save]` after a `mem` variable includes it in the saved state.
 
 ## Builtin functions

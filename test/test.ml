@@ -124,7 +124,14 @@ let parser_files =
   ; "unbound.vult" ]
 
 let warnings_files =
-  ["unused.vult"; "same_position.vult"; "lint.vult"; "ranges.vult"; "mistakes.vult"; "deep.vult"; "table_inputs.vult"]
+  [ "unused.vult"
+  ; "same_position.vult"
+  ; "lint.vult"
+  ; "ranges.vult"
+  ; "mistakes.vult"
+  ; "deep.vult"
+  ; "table_inputs.vult"
+  ; "table_accuracy.vult" ]
 
 let errors_files =
   [ "error1.vult"
@@ -261,7 +268,8 @@ let errors_files =
   ; "error135.vult"
   ; "error136.vult"
   ; "error137.vult"
-  ; "error138.vult" ]
+  ; "error138.vult"
+  ; "error139.vult" ]
 
 let template_files =
   [ "sf_f.vult"

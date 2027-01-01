@@ -37,7 +37,9 @@
   Verify
   Ranges
   Value_ranges
-  Table_inputs)
+  Table_function
+  Table_inputs
+  Table_accuracy)
  (libraries util pparser pla)
  (flags
   (:standard -w -30))

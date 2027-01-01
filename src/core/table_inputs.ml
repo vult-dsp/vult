@@ -27,26 +27,14 @@
    the functions that do the same, like 'tanh' when it is clipped, so the original function is evaluated there to know
    whether it has another value. *)
 
-open Prog
-module Tags = Pparser.Ptags
+open Table_function
 module Map = Util.Maps.Map
-
-type clipping = Automatic | Requested | Disabled
 
 (* What the table returns beyond one end: 'value + slope * (x - edge)' *)
 type line = {edge: float; value: float; slope: float}
 
 (* The values of the original function that are needed to compare it *)
 type results = {size: float  (** between the smallest and the largest one *); below: line; above: line}
-
-type table =
-  { name: string
-  ; min: float
-  ; max: float
-  ; clipping: clipping
-  ; continues: bool  (** with the slope of the last cell, instead of being clipped *)
-  ; eval: float -> float option
-  ; results: results option Lazy.t }
 
 (* The furthest input beyond each end of the table *)
 type excess = Below of float | Above of float
@@ -67,30 +55,7 @@ let marginOf (table : table) : float =
   | Disabled ->
       1e-5 *. Float.max width (Float.max (Float.abs table.min) (Float.abs table.max))
 
-(* The functions can take very long, or not end, for the inputs that they do not expect *)
-let max_steps = 10_000
-
-(* The value of the original function. The points where it is not defined cannot be compared. *)
-let evalFunction (iprog : Interpreter.iprog) (name : string) : float -> float option =
- fun x ->
-  match Map.find_opt name iprog.ifunction_names with
-  | None ->
-      None
-  | Some index -> (
-    match Interpreter.callFunctionWithLimit iprog ~steps:max_steps index [DReal x] with
-    | DReal y when Float.is_finite y ->
-        Some y
-    | _ ->
-        None
-    | exception (Interpreter.Runtime_error _ | Division_by_zero) ->
-        None )
-
-(* [count] + 1 points between two inputs, including them *)
-let points (count : int) (first : float) (last : float) : float list =
-  CCList.init (count + 1) (fun i -> first +. ((last -. first) *. float_of_int i /. float_of_int count))
-
-let findResults ~(eval : float -> float option) ~(continues : bool) ~(min : float) ~(max : float) (cells : int) :
-    results option =
+let findResults ({min; max; cells; continues; eval; _} : table) : results option =
   let cell = (max -. min) /. float_of_int cells in
   let lineFrom edge inner =
     match (eval edge, eval inner) with
@@ -106,37 +71,10 @@ let findResults ~(eval : float -> float option) ~(continues : bool) ~(min : floa
   | _ ->
       None
 
-let tableOf (iprog : Interpreter.iprog) (def : function_def) : table option =
-  let params =
-    Tags.[("min", TypeReal); ("max", TypeReal); ("size", TypeInt); ("order", TypeInt); ("bound_check", TypeBool)]
-  in
-  match def with
-  | {args= [{t= {t= (TReal | TFix16) as input; _}; _}]; t= _, {t= output; _}; _} -> (
-    match Tags.getParameterList def.tags "table" params with
-    | [Some (Real min); Some (Real max); Some (Int size); order; bound_check] when size > 0 && min < max ->
-        let clipping =
-          match bound_check with Some (Bool false) -> Disabled | Some (Bool true) -> Requested | _ -> Automatic
-        in
-        let continues = match (order, input, output) with Some (Int 1), TReal, TReal -> true | _ -> false in
-        let eval = evalFunction iprog def.name in
-        let results = lazy (findResults ~eval ~continues ~min ~max size) in
-        let name = Option.value ~default:def.name def.info.original_name in
-        Some {name; min; max; clipping; continues; eval; results}
-    | _ ->
-        None )
-  (* The tables of integers have one value for each input *)
-  | _ ->
-      None
+(* A table and the results of its function, which are evaluated when they are needed *)
+type compared = {table: table; results: results option Lazy.t}
 
-let findTables (iprog : Interpreter.iprog) (prog : prog) : table Map.t =
-  let add tables (top : top_stmt) =
-    match top.top with
-    | TopFunction (def, _) when Tags.has def.tags "table" ->
-        Map.update def.name (fun _ -> tableOf iprog def) tables
-    | TopFunction _ | TopExternal _ | TopType _ | TopAlias _ | TopConstant _ ->
-        tables
-  in
-  CCList.fold_left add Map.empty prog
+let comparedOf (table : table) : compared = {table; results= lazy (findResults table)}
 
 let findExcesses (table : table) (value : Value_ranges.value) : excess list =
   let margin = marginOf table in
@@ -158,8 +96,8 @@ let findDifferences (table : table) (results : results) (excess : excess) : diff
   CCList.filter_map compare (points 16 line.edge furthest)
 
 (* The largest difference, when it is not accepted *)
-let findWorst (table : table) (excesses : excess list) : difference option =
-  Option.bind (Lazy.force table.results) (fun results ->
+let findWorst ({table; results} : compared) (excesses : excess list) : difference option =
+  Option.bind (Lazy.force results) (fun results ->
       match CCList.flat_map (findDifferences table results) excesses with
       | [] ->
           None
@@ -187,7 +125,8 @@ let makeWarning ?(notes : Util.Error.note list option) (table : table) (msg : st
     Util.Error.warning =
   Util.Error.makeWarning ~advice:{hint= hintOf table; fix= None} ?notes TableInput msg call
 
-let warningOf (table : table) (call : Util.Loc.t) (excesses : excess list) : Util.Error.warning option =
+let warningOf ({table; _} as compared : compared) (call : Util.Loc.t) (excesses : excess list) :
+    Util.Error.warning option =
   match (excesses, table.clipping) with
   | [], _ | _, Requested ->
       None
@@ -199,11 +138,11 @@ let warningOf (table : table) (call : Util.Loc.t) (excesses : excess list) : Uti
           let description = describe table excesses in
           let msg = Printf.sprintf "%s: for %g it returns %g instead of %g." description input returned expected in
           makeWarning table msg call )
-        (findWorst table excesses)
+        (findWorst compared excesses)
 
 (* ---- Evaluations *)
 
-let compareInput (table : table) ~(input : float) ~(result : float) : Interpreter.finding option =
+let compareInput ({table; results} : compared) ~(input : float) ~(result : float) : Interpreter.finding option =
   let finding size reason : Interpreter.finding =
     let describe call notes =
       let input = Printf.sprintf "The input of the table '%s' is %g here" table.name input in
@@ -218,24 +157,25 @@ let compareInput (table : table) ~(input : float) ~(result : float) : Interprete
       let distance = Float.max (table.min -. input) (input -. table.max) in
       Some (finding distance " and it has 'bound_check = false'")
   | Automatic ->
-      Option.bind (Lazy.force table.results) (fun results ->
+      Option.bind (Lazy.force results) (fun results ->
           let returned = valueOn (if input < table.min then results.below else results.above) input in
           let size = Float.abs (result -. returned) in
           if size > tolerance *. results.size then
             Some (finding size (Printf.sprintf ": the generated code returns %g instead of %g" returned result))
           else None )
 
-let monitor (iprog : Interpreter.iprog) (def : function_def) : Interpreter.monitor option =
+let monitor (iprog : Interpreter.iprog) (def : Prog.function_def) : Interpreter.monitor option =
   let monitorOf (table : table) : Interpreter.monitor =
     let margin = marginOf table in
-    {low= table.min -. margin; high= table.max +. margin; compare= compareInput table}
+    {low= table.min -. margin; high= table.max +. margin; compare= compareInput (comparedOf table)}
   in
   if Tags.has def.tags "table" then Option.map monitorOf (tableOf iprog def) else None
 
-let check (iprog : Interpreter.iprog) (prog : prog) : Util.Error.warning list =
-  let tables = findTables iprog prog in
+let check (iprog : Interpreter.iprog) (prog : Prog.prog) : Util.Error.warning list =
+  let tables = Map.map comparedOf (findTables iprog prog) in
   let checkInput ({table= {name; _}; call; value} : Value_ranges.input) =
-    Option.bind (Map.find_opt name tables) (fun table -> warningOf table call (findExcesses table value))
+    Option.bind (Map.find_opt name tables) (fun ({table; _} as compared) ->
+        warningOf compared call (findExcesses table value) )
   in
   if Map.is_empty tables then []
   else CCList.filter_map checkInput (Value_ranges.tableInputs prog) |> Util.Error.sortWarnings

@@ -100,15 +100,33 @@ let checkWaveFile (includes : string list) loc (file : string) (channels : int) 
             ^ ") does not match the actual number of the channels in the file (" ^ string_of_int wave.channels ^ ")" )
             loc )
 
+let checkMaxError loc (v : Tags.value option) =
+  match v with
+  | None ->
+      ()
+  | Some (Tags.Real max_error) when max_error > 0.0 ->
+      ()
+  | Some _ ->
+      Util.Error.raiseError
+        "The value of 'max_error' must be larger than 0. It is relative to the range of the results, e.g. 0.05 is 5%."
+        loc
+
 let checkRealTable subst (def : function_def) =
   let loc = def.loc in
   let params =
-    Tags.[("size", TypeInt); ("min", TypeReal); ("max", TypeReal); ("order", TypeInt); ("bound_check", TypeBool)]
+    Tags.
+      [ ("size", TypeInt)
+      ; ("min", TypeReal)
+      ; ("max", TypeReal)
+      ; ("order", TypeInt)
+      ; ("bound_check", TypeBool)
+      ; ("max_error", TypeReal) ]
   in
   match Tags.getParameterList def.tags "table" params with
-  | Tags.[Some (Int size); Some (Real _); Some (Real _); order; bound_check] ->
+  | Tags.[Some (Int size); Some (Real _); Some (Real _); order; bound_check; max_error] ->
       checkBoundCheck loc bound_check ;
       checkOrder loc order ;
+      checkMaxError loc max_error ;
       if size < 0 then Util.Error.raiseError "The size of the table cannot be negative" loc ;
       let param = checkInputParam loc def.args in
       let requirement = "Tables declared with real 'min' and 'max' require 'real' or 'fix16' on both sides." in

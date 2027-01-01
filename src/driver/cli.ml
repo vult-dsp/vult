@@ -111,13 +111,16 @@ let isSuccess (output : output) : bool =
 (* With the flag -verify, reports the bugs of the stage of the compiler that produced the program *)
 let verify (args : args) (stage : string) (prog : Prog.top_stmt list) : unit = if args.verify then Verify.run stage prog
 
-let checkTableInputs (args : args) iprog (stmts : Prog.top_stmt list) : output list =
+(* The warnings about the accuracy of the tables and about their inputs *)
+let findTableWarnings iprog (stmts : Prog.top_stmt list) : Error.warning list =
+  Error.sortWarnings (Table_accuracy.check iprog stmts @ Table_inputs.check iprog stmts)
+
+let asWarnings (warnings : Error.warning list) : output list =
+  match warnings with [] -> [] | _ :: _ -> [Warnings warnings]
+
+let checkTables (args : args) iprog (stmts : Prog.top_stmt list) : output list =
   if args.tables && (args.check || args.code <> NoCode) then
-    match Util.Profile.time "Check table inputs" (fun () -> Table_inputs.check iprog stmts) with
-    | [] ->
-        []
-    | warnings ->
-        [Warnings warnings]
+    asWarnings (Util.Profile.time "Check tables" (fun () -> findTableWarnings iprog stmts))
   else []
 
 let generateCode args (stmts, iprog, acc) =
@@ -137,13 +140,15 @@ let generateCode args (stmts, iprog, acc) =
         false
   in
   let stmts = if has_fixed then stmts else Passes.fix16ToReal stmts in
+  (* The tables depend on the types of the target. Without one, the warnings are about C++. *)
+  let checked = match args.code with NoCode -> original | _ -> stmts in
   (* The tables were checked after type checking; -check skips their (slow) evaluation *)
   let stmts =
     if args.tables && not args.check then Util.Profile.time "Generate Tables" (fun () -> Tables.create args iprog stmts)
     else stmts
   in
   (* After the tables are created, because it runs their functions, which can use random numbers *)
-  let acc = checkTableInputs args iprog original @ acc in
+  let acc = checkTables args iprog checked @ acc in
   let acc = if args.dranges then acc @ [Message (Value_ranges.report stmts)] else acc in
   let acc = if args.dtables then acc @ [Prog (Pla.print (Prog.Print.print_prog stmts))] else acc in
   (* -check runs every stage that can report an error, but does not generate code *)
@@ -196,9 +201,6 @@ let compileForInterpreter ?(limit : Interpreter.limit option) ?(mode : Interpret
     if args.tables && (Option.is_some args.eval || args.run_tests) then Some Table_inputs.monitor else None
   in
   Interpreter.transformProgram ?limit ?mode ?make_monitor (Tables.expandWaves args prog)
-
-let asWarnings (warnings : Error.warning list) : output list =
-  match warnings with [] -> [] | _ :: _ -> [Warnings warnings]
 
 (* Evaluates the expression of -eval. When there is a problem, it is evaluated again in a slower way that finds the place
    and the calls. *)
@@ -258,11 +260,11 @@ let compileCode (args : args) env stmts : Prog.top_stmt list * Interpreter.iprog
 let max_constant_steps = 1_000_000
 
 (* The warnings that need the whole program, for the tools that do not generate code *)
-let findTableWarnings (args : args) env stmts : Error.warning list =
+let analyzeTables (args : args) env stmts : Error.warning list =
   let _, stmts = Toprog.convert args env stmts in
   let prog = Passes.run args stmts in
   let iprog = compileForInterpreter ~limit:(Remaining max_constant_steps) args prog in
-  Table_inputs.check iprog (Constants.evaluate iprog prog)
+  findTableWarnings iprog (Constants.evaluate iprog prog)
 
 (* The names of the files given by the user, without the modules they use *)
 let inputNames (args : args) : string list = CCList.map (function File name | Code (name, _) -> name) args.files

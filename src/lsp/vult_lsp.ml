@@ -373,7 +373,7 @@ module Analysis = struct
   (** The warnings about the inputs of the tables. A problem in the stages after the type inference is only
       reported by the compiler. *)
   let table_warnings (args : Args.args) (elaborated : elaborated option) : Error.warning list =
-    match Option.map (fun {env; stmts} -> Driver.Cli.findTableWarnings args env stmts) elaborated with
+    match Option.map (fun {env; stmts} -> Driver.Cli.analyzeTables args env stmts) elaborated with
     | Some warnings ->
         warnings
     | None ->

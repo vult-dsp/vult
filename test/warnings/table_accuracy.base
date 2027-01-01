@@ -1,0 +1,24 @@
+4:4: The table 'Table_accuracy.coarse' is not accurate: for 0.8025 it returns -0.329579 instead of -0.203785, a difference of 6.99% of the range of its results. Use 'size = 16', or accept the difference with 'max_error'.
+// Not enough cells
+fun coarse(x : real) : real @[table(min = 0.0, max = 1.0, size = 4)] { return sin(x * 12.0); }
+    ^^^^^^
+
+7:4: The table 'Table_accuracy.lines' is not accurate: for 0.65625 it returns 0.930302 instead of 0.999779, a difference of 3.49% of the range of its results. Use 'size = 32', or accept the difference with 'max_error'.
+// The same size with lines
+fun lines(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1)] { return sin(x * 12.0); }
+    ^^^^^
+
+10:4: The table 'Table_accuracy.fixedLines' is not accurate: for 0.911765 it returns -0.936972 instead of -0.998521, a difference of 3.11% of the range of its results. Use 'size = 32', or accept the difference with 'max_error'.
+// The tables of fixed-point numbers use lines
+fun fixedLines(x : fix16) : fix16 @[table(min = 0.0, max = 1.0, size = 16)] { return sin(x * 12.0x); }
+    ^^^^^^^^^^
+
+13:4: The table 'Table_accuracy.jump' is not accurate: for 0.300156 it returns 0.5418 instead of 1, a difference of 45.8% of the range of its results. The function changes too fast there for a table. Change its range, or accept the difference with 'max_error'.
+// No size is enough
+fun jump(x : real) : real @[table(min = 0.0, max = 1.0, size = 64)] { return if x > 0.3 then 1.0 else 0.0; }
+    ^^^^
+
+16:4: The table 'Table_accuracy.strict' is not accurate: for 0.799375 it returns -0.163581 instead of -0.166937, a difference of 0.168% of the range of its results. Use 'size = 64', or accept the difference with 'max_error'.
+// Stricter than the default
+fun strict(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, max_error = 0.0001)] { return sin(x * 12.0); }
+    ^^^^^^

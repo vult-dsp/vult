@@ -37,6 +37,7 @@ type code =
   | MemoryReset
   | IndexOutOfRange
   | TableInput
+  | TableAccuracy
   | NotANumber
   | MissingReturn
   | DivisionByZero
@@ -93,6 +94,8 @@ let codeName (code : code) : string =
       "index-out-of-range"
   | TableInput ->
       "table-input"
+  | TableAccuracy ->
+      "table-accuracy"
   | NotANumber ->
       "not-a-number"
   | MissingReturn ->

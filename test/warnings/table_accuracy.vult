@@ -1,0 +1,26 @@
+// The differences between the tables and their functions
+
+// Not enough cells
+fun coarse(x : real) : real @[table(min = 0.0, max = 1.0, size = 4)] { return sin(x * 12.0); }
+
+// The same size with lines
+fun lines(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1)] { return sin(x * 12.0); }
+
+// The tables of fixed-point numbers use lines
+fun fixedLines(x : fix16) : fix16 @[table(min = 0.0, max = 1.0, size = 16)] { return sin(x * 12.0x); }
+
+// No size is enough
+fun jump(x : real) : real @[table(min = 0.0, max = 1.0, size = 64)] { return if x > 0.3 then 1.0 else 0.0; }
+
+// Stricter than the default
+fun strict(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, max_error = 0.0001)] { return sin(x * 12.0); }
+
+// The difference is accepted
+fun accepted(x : real) : real @[table(min = 0.0, max = 1.0, size = 16, order = 1, max_error = 0.1)] {
+   return sin(x * 12.0);
+}
+
+// Accurate, constant and exact
+fun accurate(x : real) : real @[table(min = 0.0, max = 1.0, size = 32)] { return sin(x * 12.0); }
+fun always(x : real) : real @[table(min = 0.0, max = 1.0, size = 2)] { return 0.1 + x * 0.0; }
+fun parabola(x : real) : real @[table(min = 0.0, max = 1.0, size = 1)] { return x * x; }

@@ -490,10 +490,6 @@ let checkInputVariables (loc : Loc.t) (args : param list) : exp =
   let p = checkInputParam loc args in
   C.eid p.name p.t
 
-let optimizeSize (n : int) =
-  let l = Float.log2 (float_of_int n) in
-  if l = floor l then n + 1 else n
-
 let makeTable iprog (def : function_def) =
   let params =
     Tags.[("size", TypeInt); ("min", TypeReal); ("max", TypeReal); ("order", TypeInt); ("bound_check", TypeBool)]
@@ -517,7 +513,7 @@ let makeTable iprog (def : function_def) =
       (* Fixed point defaults to the cheaper linear interpolation; an explicit order = 2
          falls through to the generic quadratic path, which also handles fix16. *)
       | (None | Some (Int 1)), {t= TFix16; _}, {t= TFix16; _} ->
-          let size = optimizeSize size in
+          let size = Core.Table_function.fixedCells size in
           let points = size + 1 in
           let result = calculateTablesOrder1Fixed loc iprog ~display def.name size min max out_precision in
           let new_body =
