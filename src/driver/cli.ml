@@ -216,12 +216,15 @@ let evaluate (args : args) env (prog : Prog.top_stmt list) (iprog : Interpreter.
   in
   let result, warnings =
     match evaluateIn iprog with
-    | result when CCList.is_empty (Interpreter.takeFindings iprog) && not (Interpreter.containsNan result) ->
-        (result, [])
-    | _ ->
-        evaluateTraced ()
     | exception Interpreter.Runtime_error _ ->
         evaluateTraced ()
+    | result -> (
+      match Interpreter.takeFindings iprog with
+      | [] when not (Interpreter.containsNan result) ->
+          (result, [])
+      (* The traced program has more nested calls, so it can reach their limit *)
+      | findings -> (
+        try evaluateTraced () with Interpreter.Runtime_error _ -> (result, findings) ) )
   in
   asWarnings warnings @ [EvalResult (Interpreter.printDvalue result)]
 

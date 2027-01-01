@@ -232,14 +232,10 @@ let monitor (iprog : Interpreter.iprog) (def : function_def) : Interpreter.monit
   in
   if Tags.has def.tags "table" then Option.map monitorOf (tableOf iprog def) else None
 
-let comparePositions (a : Util.Error.warning) (b : Util.Error.warning) : int =
-  let position (w : Util.Error.warning) = (Util.Loc.file w.loc, w.loc.start_pos.pos_cnum) in
-  CCPair.compare String.compare Int.compare (position a) (position b)
-
 let check (iprog : Interpreter.iprog) (prog : prog) : Util.Error.warning list =
   let tables = findTables iprog prog in
   let checkInput ({table= {name; _}; call; value} : Value_ranges.input) =
     Option.bind (Map.find_opt name tables) (fun table -> warningOf table call (findExcesses table value))
   in
   if Map.is_empty tables then []
-  else CCList.filter_map checkInput (Value_ranges.tableInputs prog) |> CCList.sort comparePositions
+  else CCList.filter_map checkInput (Value_ranges.tableInputs prog) |> Util.Error.sortWarnings

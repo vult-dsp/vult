@@ -270,6 +270,12 @@ let syntaxError ?(advice : advice option) ((loc, msg) : Loc.t * string) : t = ma
 let makeWarning ?(advice : advice option) ?(notes = []) (code : code) (msg : string) (loc : Loc.t) : warning =
   {loc; problem= {msg; code; advice; notes}}
 
+(** The warnings in the order of the code *)
+let sortWarnings (warnings : warning list) : warning list =
+  let position (w : warning) = (Loc.file w.loc, w.loc.start_pos.pos_cnum) in
+  let compare a b = CCPair.compare String.compare Int.compare (position a) (position b) in
+  CCList.stable_sort compare warnings
+
 let fixedOutOfRange (value : float) : string =
   Printf.sprintf "Value '%f' is out of range for fixed-point numbers. Must be between -32768 and 32767" value
 

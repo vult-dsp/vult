@@ -77,6 +77,14 @@ let run (args : Args.args) ({fast; traced} : programs) (test : UnitTest.test) : 
     Option.map (addNanOrigin (Interpreter.takeNanOrigin traced)) failure
   in
   let failure =
-    match (findFailure args fast test, Interpreter.takeFindings fast) with None, [] -> None | _ -> runTraced ()
+    match (findFailure args fast test, Interpreter.takeFindings fast) with
+    | None, [] ->
+        None
+    (* The traced program has more nested calls, so it can reach their limit *)
+    | None, _ :: _ ->
+        let _ : string option = runTraced () in
+        None
+    | Some failure, _ ->
+        Some (Option.value ~default:failure (runTraced ()))
   in
   {test= displayName test.path; loc= test.loc; failure}

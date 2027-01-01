@@ -135,6 +135,7 @@ type runtime =
   ; calls: call array (* calls.(i) is the call that is running at depth i + 1 *)
   ; mutable sample_rate: float option (* Sample rate from CLI args *)
   ; mutable limit: limit
+  ; mutable in_table: bool (* Runs the function of a table, which the generated code does not call *)
   ; mutable nan_origin: nan_origin option (* The first one, when the program is traced *)
   ; mutable findings: (float * Util.Error.warning) Map.t (* The worst one of each monitored call *) }
 
@@ -212,7 +213,6 @@ type compile_ctx =
   ; constant_names: int Map.t (* Constant name -> index *)
   ; function_names: int Map.t (* Function name -> index *)
   ; external_functions: Set.t (* External function names *)
-  ; is_monitored: bool (* Whether the calls to the functions with a monitor are compared *)
   ; prog: iprog (* Back-reference to the program being built *) }
 
 (* Exceptions *)
@@ -274,12 +274,14 @@ let countStep (rt : runtime) : unit =
 let runWithCallStack (rt : runtime) (sample_rate : float option) (f : unit -> 'a) : 'a =
   let depth = rt.depth in
   let previous_rate = rt.sample_rate in
+  let in_table = rt.in_table in
   let calls () = activeCalls rt ~above:depth in
   rt.sample_rate <- sample_rate ;
   Fun.protect
     ~finally:(fun () ->
       rt.depth <- depth ;
-      rt.sample_rate <- previous_rate )
+      rt.sample_rate <- previous_rate ;
+      rt.in_table <- in_table )
     (fun () ->
       try f () with
       | Runtime_error failure ->
@@ -308,6 +310,7 @@ let createEmptyProgram ?(limit = Unlimited) ?(mode = Fast) ?(make_monitor = fun 
       ; calls= Array.make max_call_depth {callee= ""; call_loc= Util.Loc.default}
       ; sample_rate= None
       ; limit
+      ; in_table= false
       ; nan_origin= None
       ; findings= Map.empty } }
 
@@ -2027,7 +2030,7 @@ and compileListSet (ctx : compile_ctx) (l : exp) (i : exp) (v : exp) : compiled_
 (* Function call compilation with inlining support *)
 and compileCall (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (args : exp list) : compiled_result =
   match (Map.find_opt path ctx.prog.monitors, args) with
-  | Some monitor, [arg] when ctx.is_monitored ->
+  | Some monitor, [arg] ->
       compileMonitored ctx loc path monitor arg
   | _ ->
       compilePlainCall ctx loc path args
@@ -2037,7 +2040,7 @@ and compileMonitored (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (mon
     compiled_result =
   let evaluate, arg, read = compileToTemporary ctx arg in
   let f = to_closure (compilePlainCall ctx loc path [arg]) in
-  let key = path ^ " " ^ Util.Loc.to_string_readable loc in
+  let key = path ^ " " ^ Util.Loc.to_string loc in
   let rt = ctx.prog.runtime in
   let keep {size; describe} =
     match Map.find_opt key rt.findings with
@@ -2050,15 +2053,20 @@ and compileMonitored (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (mon
   CDynamic
     (fun fr ->
       evaluate fr ;
-      let result = f fr in
-      let () =
-        match (read fr, result) with
-        | DReal input, DReal result when input < monitor.low || input > monitor.high ->
-            Option.iter keep (monitor.compare ~input ~result)
-        | _ ->
-            ()
-      in
-      result )
+      if rt.in_table then f fr
+      else (
+        rt.in_table <- true ;
+        let result = f fr in
+        let finding =
+          match (read fr, result) with
+          | DReal input, DReal result when input < monitor.low || input > monitor.high ->
+              monitor.compare ~input ~result
+          | _ ->
+              None
+        in
+        rt.in_table <- false ;
+        Option.iter keep finding ;
+        result ) )
 
 and compilePlainCall (ctx : compile_ctx) (loc : Util.Loc.t) (path : string) (args : exp list) : compiled_result =
   (* Check for inlining *)
@@ -2428,8 +2436,6 @@ let callCompiledFunctionByIdx (prog : iprog) (sample_rate : float option) (func_
 
 (* Compile a single function definition from Prog into a compiled_func *)
 let compileProgramFunction (prog : iprog) (def : function_def) (body : stmt) : compiled_func =
-  (* The compiler evaluates the functions of the tables, so they do not use the other tables *)
-  let is_monitored = not (Map.mem def.name prog.monitors) in
   let ctx =
     { var_to_index= Map.empty
     ; next_index= 0
@@ -2437,7 +2443,6 @@ let compileProgramFunction (prog : iprog) (def : function_def) (body : stmt) : c
     ; constant_names= prog.constant_names
     ; function_names= prog.ifunction_names
     ; external_functions= prog.external_functions
-    ; is_monitored
     ; prog }
   in
   let param_indices = CCList.map (fun (p : param) -> addVar ctx p.name) def.args in
@@ -2463,7 +2468,6 @@ let processStatement (prog : iprog) (stmt : top_stmt) : unit =
         ; constant_names= prog.constant_names
         ; function_names= prog.ifunction_names
         ; external_functions= prog.external_functions
-        ; is_monitored= false
         ; prog }
       in
       let compiled = compileExp ctx exp in
@@ -2642,9 +2646,9 @@ let nanWarning ({operation; nan_loc; nan_calls} : nan_origin) : Util.Error.warni
 
 (* The warnings of the monitors in the evaluations that were made since the last time *)
 let takeFindings (iprog : iprog) : Util.Error.warning list =
-  let findings = Map.values iprog.runtime.findings |> CCList.of_iter |> CCList.map snd in
+  let findings = CCList.map (fun (_, (_, warning)) -> warning) (Map.to_list iprog.runtime.findings) in
   iprog.runtime.findings <- Map.empty ;
-  findings
+  Util.Error.sortWarnings findings
 
 (* ---- Public Entry Points ---- *)
 
@@ -2781,7 +2785,10 @@ let callFunctionEntry (prog : iprog) (func_idx : int) (args : dvalue list) : dva
 (* Same as callFunctionEntry, but it is a runtime error to run more iterations and calls than the given steps *)
 let callFunctionWithLimit (prog : iprog) ~(steps : int) (func_idx : int) (args : dvalue list) : dvalue =
   let limit = prog.runtime.limit in
+  let nan_origin = prog.runtime.nan_origin in
   prog.runtime.limit <- Remaining steps ;
   Fun.protect
-    ~finally:(fun () -> prog.runtime.limit <- limit)
+    ~finally:(fun () ->
+      prog.runtime.limit <- limit ;
+      prog.runtime.nan_origin <- nan_origin )
     (fun () -> callCompiledFunctionByIdx prog None func_idx args)

@@ -1643,6 +1643,59 @@ fun noise() : real { return sqrt(random() - 2.0); }|}
     check "Run.guarded(1.0)" "0." ;
     check "Run.constant_table()" "9."
 
+  (* The calls are at the same position of two files *)
+  let test_run_checks_files _ =
+    let table = "fun square(x : real) : real @[table(min = 0.0, max = 1.0, size = 16)] { return x * x; }" in
+    let files =
+      [ Args.Code ("Curve.vult", table)
+      ; Args.Code ("Low.vult", "fun f() : real { return Curve.square(2.0); }")
+      ; Args.Code ("Top.vult", "fun f() : real { return Curve.square(3.0); }") ]
+    in
+    let results = Driver.Cli.driver {(args_for "" "") with files; eval= Some "Low.f() + Top.f()"} in
+    let places = function
+      | Args.Warnings warnings ->
+          CCList.map (fun (w : Error.warning) -> Loc.file w.loc) warnings
+      | _ ->
+          []
+    in
+    assert_equal ~printer:print_lines ["Low.vult"; "Top.vult"] (CCList.concat_map places results)
+
+  (* The generated code calls 'inner' only to create the table of 'outer' *)
+  let test_run_checks_nested _ =
+    let code =
+      {|fun inner(x : real) : real @[table(min = 0.0, max = 1.0, size = 16)] { return x * x; }
+fun helper(x : real) : real { return inner(x) + 1.0; }
+fun outer(x : real) : real @[table(min = 0.0, max = 8.0, size = 16)] { return helper(x) + x; }
+fun f() : real { return outer(20.0); }|}
+    in
+    let results = Driver.Cli.driver {(args_for "Nested.vult" code) with eval= Some "Nested.f()"} in
+    let lines = function
+      | Args.Warnings warnings ->
+          CCList.map (fun (w : Error.warning) -> string_of_int (Loc.line w.loc)) warnings
+      | _ ->
+          []
+    in
+    assert_equal ~printer:print_lines ["4"] (CCList.concat_map lines results)
+
+  (* The functions that are not inlined in the second evaluation reach the limit of nested calls *)
+  let test_run_checks_depth _ =
+    let code =
+      {|fun half(x : real) : real { return x * 0.5; }
+fun down(n : int) : real { if (n <= 0) { return sqrt(half(0.0 - 1.0)); } return down(n - 1); }|}
+    in
+    let evaluate n =
+      match CCList.rev (Driver.Cli.driver {(args_for "Deep.vult" code) with eval= Some n}) with
+      | Args.EvalResult _ :: _ ->
+          true
+      | _ ->
+          false
+    in
+    let calls = CCList.init 60 (fun n -> Printf.sprintf "Deep.down(%i)" n) in
+    let fast n = evaluate (Printf.sprintf "clip(%s, 0.0, 1.0)" n) in
+    assert_equal ~printer:string_of_int
+      (CCList.length (CCList.filter fast calls))
+      (CCList.length (CCList.filter evaluate calls))
+
   (* The second evaluation, which finds the operation, uses the same random numbers *)
   let test_run_checks_random _ =
     Random.init 3 ;
@@ -1780,6 +1833,9 @@ external Sig.wave(i : int) : real|}
     >::: [ "test_results" >:: test_results
          ; "run_checks" >:: test_run_checks
          ; "run_checks_valid" >:: test_run_checks_valid
+         ; "run_checks_files" >:: test_run_checks_files
+         ; "run_checks_nested" >:: test_run_checks_nested
+         ; "run_checks_depth" >:: test_run_checks_depth
          ; "run_checks_random" >:: test_run_checks_random
          ; "failure_origin" >:: test_failure_origin
          ; "test_with_code" >:: test_with_code
